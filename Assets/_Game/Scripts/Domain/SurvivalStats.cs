@@ -13,6 +13,9 @@ namespace Game4h15.Domain
         public const long TicketSellerPrice = 8800;
 
         public int CurrentDay = 1;
+        public int AscensionLevel = 0;      // 0..5 ("Tháng Cô Hồn")
+        public bool IsEndlessMode = false;
+        public AgencyTier CurrentAgencyTier = AgencyTier.Tier4_WoodenStall;
         public long Money = 1500000;
         public long TotalDebtRemaining = 25000000;
         public long LoanSharkDebt = 0;
@@ -36,8 +39,11 @@ namespace Game4h15.Domain
         public OmenType TodayOmen = OmenType.Calm;
         public string NextDayOccultGuaranteedTwoDigits = ""; // From Lộc Âm pact!
         public string TodayOccultGuaranteedTwoDigits = "";
+        public string FortuneTellerHintTail = "";            // From Thầy bói dạo!
 
         public List<string> OwnedUpgrades = new List<string>();
+        public List<string> EquippedRelics = new List<string>();
+        public StoryBlackboard Blackboard = new StoryBlackboard();
 
         public bool HasUpgrade(string id) => OwnedUpgrades.Contains(id);
 
@@ -63,21 +69,38 @@ namespace Game4h15.Domain
 
         public long GetWeeklyDebtInstallmentForDay(int day)
         {
+            double ascMult = 1.0 + AscensionLevel * 0.15;
+            if (IsEndlessMode && day > MaxDays)
+            {
+                if (day % 7 != 0) return 0;
+                int endlessWeek = (day - MaxDays) / 7;
+                return (long)(8000000 * Math.Pow(1.22, endlessWeek) * ascMult);
+            }
             if (TotalDebtRemaining <= 0) return 0;
-            if (day == 7) return Math.Min(4000000, TotalDebtRemaining);
-            if (day == 14) return Math.Min(6000000, TotalDebtRemaining);
-            if (day == 21) return Math.Min(7000000, TotalDebtRemaining);
+            if (day == 7) return Math.Min((long)(4000000 * ascMult), TotalDebtRemaining);
+            if (day == 14) return Math.Min((long)(6000000 * ascMult), TotalDebtRemaining);
+            if (day == 21) return Math.Min((long)(7000000 * ascMult), TotalDebtRemaining);
             if (day == 30) return TotalDebtRemaining;
             return 0;
         }
 
         public int GetNextDebtDueDay()
         {
+            if (IsEndlessMode && CurrentDay > MaxDays)
+                return ((CurrentDay - 1) / 7 + 1) * 7;
             if (TotalDebtRemaining <= 0) return -1;
             if (CurrentDay <= 7) return 7;
             if (CurrentDay <= 14) return 14;
             if (CurrentDay <= 21) return 21;
             return 30;
+        }
+
+        public void UpdateAgencyTierForDay()
+        {
+            if (CurrentDay >= 60) CurrentAgencyTier = AgencyTier.Tier1_MekongMaster;
+            else if (CurrentDay >= 45) CurrentAgencyTier = AgencyTier.Tier2_TownAgency;
+            else if (CurrentDay >= 31) CurrentAgencyTier = AgencyTier.Tier3_FloatingMarket;
+            else CurrentAgencyTier = AgencyTier.Tier4_WoodenStall;
         }
 
         public bool IsFullMoonDay()

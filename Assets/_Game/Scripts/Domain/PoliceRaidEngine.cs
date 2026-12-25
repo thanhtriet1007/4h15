@@ -34,13 +34,15 @@ namespace Game4h15.Domain
             return _rng.NextDouble() < chance;
         }
 
-        public PoliceRaidState StartRaid(SurvivalStats stats, UnderworldEngine underworld, bool hasEarlyWarning)
+        public PoliceRaidState StartRaid(SurvivalStats stats, UnderworldEngine underworld, bool hasEarlyWarning, float extraHideSeconds = 0f)
         {
+            float baseTime = hasEarlyWarning ? 8.0f : 4.5f;
+            float ascPenalty = stats.AscensionLevel * 0.35f;
             var raid = new PoliceRaidState
             {
                 IsActive = true,
                 InPanicHidePhase = true,
-                HideTimeRemaining = hasEarlyWarning ? 8.0f : 4.5f,
+                HideTimeRemaining = Math.Max(2.5f, baseTime + extraHideSeconds - ascPenalty),
                 InspectorLine = hasEarlyWarning
                     ? "Thằng Tí đạp xe hét lớn: 'CHỦ QUẦY ƠI! VỎ LÃI CÔNG AN ĐANG CẬP BẾN!!' — Giấu tang vật ngay!"
                     : "TIẾNG CÒI HÚ SÁT BẾN ĐÒ! Trung Úy Hùng bước lên cầu gỗ — CHỈ CÒN VÀI GIÂY ĐỂ GIẤU ĐỒ!"
@@ -113,12 +115,12 @@ namespace Game4h15.Domain
             return (false, CurrentRaid.InspectorLine);
         }
 
-        public (bool arrested, string outcome) ResolveCaughtRaid(string action, SurvivalStats stats)
+        public (bool arrested, string outcome) ResolveCaughtRaid(string action, SurvivalStats stats, float penaltyScale = 1.0f)
         {
             // action: "bribe", "fine", "surrender"
             int severity = CurrentRaid.FoundEvidence.Count;
-            long fineAmount = 1500000 * severity;
-            long bribeAmount = 1000000 * severity;
+            long fineAmount = (long)(1500000 * severity * penaltyScale);
+            long bribeAmount = (long)(1000000 * severity * penaltyScale);
 
             if (action == "bribe")
             {

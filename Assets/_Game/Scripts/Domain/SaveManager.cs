@@ -17,9 +17,10 @@ namespace Game4h15.Domain
         /// </summary>
         public static SavePayload Capture(GameSessionController session)
         {
+            session.Stats.EquippedRelics = new System.Collections.Generic.List<string>(session.Relics.ActiveRelicIds);
             return new SavePayload
             {
-                Version = 1,
+                Version = 2,
                 Stats = session.Stats,
                 SavedTimestampUtc = DateTime.UtcNow.ToString("O")
             };
@@ -29,7 +30,10 @@ namespace Game4h15.Domain
         {
             if (session == null || payload == null || payload.Stats == null) return;
             var s = payload.Stats;
-            session.Stats.CurrentDay = Math.Max(1, Math.Min(SurvivalStats.MaxDays, s.CurrentDay));
+            session.Stats.CurrentDay = Math.Max(1, s.CurrentDay);
+            session.Stats.AscensionLevel = Math.Max(0, Math.Min(5, s.AscensionLevel));
+            session.Stats.IsEndlessMode = s.IsEndlessMode;
+            session.Stats.CurrentAgencyTier = s.CurrentAgencyTier;
             session.Stats.Money = s.Money;
             session.Stats.TotalDebtRemaining = Math.Max(0, s.TotalDebtRemaining);
             session.Stats.LoanSharkDebt = Math.Max(0, s.LoanSharkDebt);
@@ -41,6 +45,9 @@ namespace Game4h15.Domain
             session.Stats.UnlockedCounterfeit = s.UnlockedCounterfeit;
             session.Stats.NextDayOccultGuaranteedTwoDigits = s.NextDayOccultGuaranteedTwoDigits ?? "";
             session.Stats.OwnedUpgrades = s.OwnedUpgrades != null ? new System.Collections.Generic.List<string>(s.OwnedUpgrades) : new System.Collections.Generic.List<string>();
+            session.Stats.EquippedRelics = s.EquippedRelics != null ? new System.Collections.Generic.List<string>(s.EquippedRelics) : new System.Collections.Generic.List<string>();
+            session.Stats.Blackboard = s.Blackboard ?? new StoryBlackboard();
+            session.Relics.RestoreActive(session.Stats.EquippedRelics);
             session.BeginDay(session.Stats.CurrentDay);
         }
     }

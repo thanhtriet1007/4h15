@@ -18,7 +18,7 @@
 ## 3. Danh Mục Assets Đã Tạo (100% Trong `Assets/Resources/`)
 - **Key Art (`Docs/Art/`):** Banner 16:9 & App Icon 1:1 cho itch.io / Mobile Store.
 - **Backgrounds (`Resources/Sprites/Backgrounds/`):** 4 khung cảnh bến sông theo thời gian (`bg_morning`, `bg_noon`, `bg_sunset_415`, `bg_night_occult`) + lớp nước động + mưa rào + xuồng tam bản + vỏ lãi Công An + Ghe Ma.
-- **Kiosk & Props (`Resources/Sprites/Props/`):** Mặt quầy gỗ, bàn thờ Ông Địa (4 trạng thái: thường, lộc cuốn tàn, tắt đèn cảnh báo, nứt/ám nghiệp), Radio 16:15, Lịch bloc, Kính lúp, Đèn UV, Dao lam, Hồ dán, Sổ Mơ, Sổ Lô Đề, Tờ Vé Số (6 màu theo 6 đài), Tiền Việt & Tiền Âm Phủ.
+- **Kiosk & Props (`Resources/Sprites/Props/`):** Mặt quầy gỗ, bàn thờ Ông Địa (4 trạng thái: thường, lộc cuốn tàn, tắt đèn cảnh báo, nứt/ám nghiệp), Radio 16:15, Lịch bloc, Kính lúp, Đèn UV, Dao lam, Hồ dán, Sổ Mơ, Sổ Lô Đề, Tờ Vé Số (6 màu theo 6 đài), Tiền Việt, **Tiền 500k thật & Tiền Giả 500k**, Tiền Âm Phủ, **Nhẫn Cưới 18K**, **Bàn Tay Kẻ Trộm Dàn Cảnh**, **Đèn Dầu Hột Vịt (Cúp Điện)**, **Báo Tin Xóm Sông**, **Bùa Vía Quán**.
 - **Characters (`Resources/Sprites/NPC/`):** 10 chân dung Pixel Art riêng biệt + biến thể khách thường (Cô Ba, Thằng Tí, Chú Sáu, Bảy Dao Lam, Trung Úy Hùng, Công An Chìm, Ông Tư, Anh Hai Bến Phà, Ghe Ma, Khách Miền Tây).
 - **Audio (`Resources/Audio/`):**
   - Ambient: `amb_river_day.wav`, `amb_rain_tinroof.wav`, `amb_occult_night.wav`

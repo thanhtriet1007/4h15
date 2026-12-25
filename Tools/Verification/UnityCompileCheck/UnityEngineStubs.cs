@@ -182,6 +182,7 @@ namespace UnityEngine
         public static int Clamp(int v, int min, int max) => Math.Max(min, Math.Min(max, v));
         public static float Clamp01(float v) => Clamp(v, 0f, 1f);
         public static float Max(float a, float b) => Math.Max(a, b);
+        public static float Min(float a, float b) => Math.Min(a, b);
         public static float Sin(float f) => (float)Math.Sin(f);
         public static float Repeat(float t, float len) => t % len;
         public static float PingPong(float t, float len) => t % len;

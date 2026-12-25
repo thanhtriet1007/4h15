@@ -691,9 +691,82 @@ def generate_kiosk_and_props():
             d.line([(15, 15), (33, 33)], fill=col, width=4)
             d.line([(33, 15), (15, 33)], fill=col, width=4)
         else:
-            # Star emblem
             d.polygon([(24, 10), (28, 20), (38, 20), (30, 27), (33, 37), (24, 31), (15, 37), (18, 27), (10, 20), (20, 20)], fill=col)
         save_img(img, os.path.join("Props", name))
+
+    # 7. New Gritty Street Event & Roguelite Props!
+    # 500k Real vs Fake Polymer Banknote (96x48)
+    for is_fake in (False, True):
+        img = Image.new("RGBA", (96, 48), P["trans"])
+        d = ImageDraw.Draw(img)
+        bg = (96, 132, 152, 255) if is_fake else (44, 138, 178, 255)
+        bd = (68, 86, 98, 255) if is_fake else (22, 82, 122, 255)
+        d.rectangle([2, 2, 93, 45], fill=bg, outline=P["outline"])
+        d.rectangle([5, 5, 90, 42], outline=bd)
+        # Clear polymer window (real has crisp glowing cyan/gold strip; fake looks smudged opaque!)
+        if not is_fake:
+            d.rectangle([70, 9, 85, 38], fill=(160, 232, 248, 220), outline=P["gold_hi"])
+            d.line([(46, 5), (46, 42)], fill=P["gold_hi"], width=2)  # security thread!
+            d.ellipse([12, 11, 36, 36], fill=(120, 196, 222, 255), outline=P["gold"])
+        else:
+            d.rectangle([70, 9, 85, 38], fill=(128, 140, 144, 255), outline=P["gray_d"])
+            d.ellipse([12, 11, 36, 36], fill=(112, 134, 144, 255), outline=P["gray_d"])
+            # Subtle red ink smudge visible on closer UV look
+            d.rectangle([44, 18, 52, 28], fill=(168, 72, 72, 180))
+        d.rectangle([48, 15, 66, 23], fill=P["paper_hi"])
+        save_img(img, os.path.join("Props", "money_500k_fake.png" if is_fake else "money_500k_real.png"))
+
+    # 18K Gold Wedding Ring on red pouch (48x48)
+    img = Image.new("RGBA", (48, 48), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([6, 26, 42, 44], radius=5, fill=P["lacquer_dark"], outline=P["outline"])
+    d.ellipse([12, 8, 36, 32], outline=P["outline"], width=6)
+    d.ellipse([13, 9, 35, 31], outline=P["gold"], width=4)
+    d.arc([14, 10, 34, 30], 200, 320, fill=P["gold_hi"], width=2)
+    d.point((16, 12), fill=P["steel_hi"])
+    save_img(img, os.path.join("Props", "wedding_ring.png"))
+
+    # Sneaky Thief Hand grabbing tickets (72x56)
+    img = Image.new("RGBA", (72, 56), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 22, 24, 42], fill=P["black"], outline=P["outline"])  # dark sleeve
+    d.ellipse([18, 18, 46, 44], fill=P["skin_tan"], outline=P["outline"])  # palm
+    for fy in (14, 22, 30, 38):
+        d.rectangle([38, fy, 66, fy + 6], fill=P["skin_tan"], outline=P["outline"])
+        d.rectangle([60, fy + 1, 65, fy + 5], fill=P["skin"])
+    save_img(img, os.path.join("Props", "thief_hand.png"))
+
+    # Vietnamese Oil Lamp (Đèn Dầu Hột Vịt) (48x64)
+    img = Image.new("RGBA", (48, 64), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.ellipse([4, 4, 44, 44], fill=(255, 200, 80, 65))  # warm glow
+    d.ellipse([14, 6, 34, 36], fill=(240, 232, 210, 110), outline=P["steel_hi"])  # glass chimney
+    d.polygon([(24, 15), (20, 28), (28, 28)], fill=P["sunset_low"])
+    d.polygon([(24, 19), (22, 28), (26, 28)], fill=P["gold_hi"])
+    d.rectangle([16, 34, 32, 40], fill=P["gold_dark"], outline=P["outline"])
+    d.ellipse([10, 38, 38, 60], fill=P["river_light"], outline=P["outline"])
+    d.rectangle([12, 56, 36, 61], fill=P["wood_dark"], outline=P["outline"])
+    save_img(img, os.path.join("Props", "oil_lamp.png"))
+
+    # Morning Newspaper (Tin Xóm Sông) (64x56)
+    img = Image.new("RGBA", (64, 56), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([4, 4, 60, 52], fill=P["paper"], outline=P["outline"])
+    d.rectangle([8, 8, 56, 18], fill=P["lacquer_red"])
+    d.rectangle([8, 22, 32, 38], fill=P["wood_mid"], outline=P["ink"])
+    for ly in range(22, 48, 5):
+        sx = 36 if ly < 40 else 8
+        d.line([(sx, ly), (56, ly)], fill=P["ink"])
+    save_img(img, os.path.join("Props", "newspaper_morning.png"))
+
+    # East Asian Relic Amulet Charm (48x48)
+    img = Image.new("RGBA", (48, 48), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.line([(24, 2), (24, 10)], fill=P["lacquer_hi"], width=2)
+    d.polygon([(12, 10), (36, 10), (40, 16), (40, 36), (34, 44), (14, 44), (8, 36), (8, 16)], fill=P["lacquer_red"], outline=P["gold_hi"])
+    d.rectangle([14, 15, 34, 38], outline=P["gold"])
+    d.ellipse([19, 21, 29, 31], fill=P["gold_hi"], outline=P["lacquer_dark"])
+    save_img(img, os.path.join("Props", "relic_charm.png"))
 
 
 def draw_npc_portrait(filename, skin, skin_s, shirt, shirt_s, hair, hat=None, accessory=None, mood="normal", ghostly=False):

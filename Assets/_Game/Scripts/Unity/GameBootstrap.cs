@@ -72,6 +72,7 @@ namespace Game4h15.Unity
         private void BuildRuntimeGame()
         {
             _session = new GameSessionController(415);
+            _session.SetMetaProfile(UnitySaveBridge.LoadMeta());
 
             var audioGo = new GameObject("AudioController");
             audioGo.transform.SetParent(transform, false);
@@ -133,7 +134,13 @@ namespace Game4h15.Unity
             _session.OnStateChanged += HandleStateChanged;
             _session.OnToastMessage += msg => _riverView.ShowToast(msg);
             _session.OnPoliceRaidTriggered += _ => _drawersView.OpenPoliceRaidModal();
-            _session.OnEndingTriggered += _ => _drawersView.OpenEndingModal();
+            _session.OnHaggleStarted += _ => _drawersView.OpenHaggleModal();
+            _session.OnRelicDraftOffered += _ => _drawersView.OpenRelicDraftModal();
+            _session.OnEndingTriggered += _ =>
+            {
+                UnitySaveBridge.SaveMeta(_session.Meta);
+                _drawersView.OpenEndingModal();
+            };
 
             // Open on Title Screen!
             HandleStateChanged();

@@ -13,6 +13,8 @@ namespace Game4h15.Unity
         private RectTransform _policeBoatRt;
         private RectTransform _ghostBoatRt;
         private Image _rainOverlay;
+        private Image _powerOutageOverlay;
+        private Image _oilLampProp;
         private Image _altarImg;
         private Image _radioImg;
         private Image _npcPortrait;
@@ -87,6 +89,16 @@ namespace Game4h15.Unity
             _rainOverlay.raycastTarget = false;
             _rainOverlay.gameObject.SetActive(false);
 
+            // Power Outage Storm atmospheric dark oil-lamp overlay!
+            _powerOutageOverlay = UIBuilder.CreatePanel("PowerOutageOverlay", win, Vector2.zero, Vector2.one, new Color(0.03f, 0.02f, 0.04f, 0.62f));
+            _powerOutageOverlay.raycastTarget = false;
+            _powerOutageOverlay.gameObject.SetActive(false);
+
+            _oilLampProp = UIBuilder.CreatePanel("OilLamp", win, new Vector2(0.155f, 0.03f), new Vector2(0.22f, 0.34f), Color.white, "Sprites/Props/oil_lamp");
+            _oilLampProp.preserveAspect = true;
+            _oilLampProp.raycastTarget = false;
+            _oilLampProp.gameObject.SetActive(false);
+
             // Left interactive Ông Địa Altar
             var altarBtn = UIBuilder.CreateRect("AltarHotspot", win, new Vector2(0.015f, 0.04f), new Vector2(0.155f, 0.72f), Vector2.zero, Vector2.zero);
             _altarImg = altarBtn.gameObject.AddComponent<Image>();
@@ -149,7 +161,9 @@ namespace Game4h15.Unity
             var st = _session.Stats;
             string dow = _session.Lottery.GetVietnameseDayOfWeek(st.CurrentDay);
 
-            _hudDayTime.text = $"Ngày {st.CurrentDay}/30 ({dow}) · {_session.Clock.FormattedTime}";
+            string tierShort = st.IsEndlessMode ? $" [{MorningNewspaperEngine.GetAgencyTierName(st.CurrentAgencyTier)}]" : "";
+            string ascTag = st.AscensionLevel > 0 ? $" · Cô Hồn {st.AscensionLevel}" : "";
+            _hudDayTime.text = $"Ngày {st.CurrentDay}{(st.IsEndlessMode ? "∞" : "/30")} ({dow}) · {_session.Clock.FormattedTime}{tierShort}{ascTag}";
             string loanStr = st.LoanSharkDebt > 0 ? $" | <color=#FF5555>Nợ nóng: {SurvivalStats.FormatVnd(st.LoanSharkDebt)}</color>" : "";
             _hudMoneyDebt.text = $"Vốn: <color=#FFE47A>{SurvivalStats.FormatVnd(st.Money)}</color> | Nợ nhà: {SurvivalStats.FormatVnd(st.TotalDebtRemaining)}{loanStr}";
 
@@ -169,8 +183,11 @@ namespace Game4h15.Unity
             bool isNight = _session.Clock.CurrentMinute >= 17 * 60 + 30;
             _audio?.SetAmbientForWeather(_session.Weather, isNight);
 
-            // Weather & special boats
+            // Weather, power outage & special boats
             _rainOverlay.gameObject.SetActive(_session.Weather == WeatherType.TropicalRain);
+            bool darkOutage = _session.IsPowerOutageDarkNow;
+            if (_powerOutageOverlay != null) _powerOutageOverlay.gameObject.SetActive(darkOutage);
+            if (_oilLampProp != null) _oilLampProp.gameObject.SetActive(darkOutage || _session.Relics.NegatesPowerOutage());
             bool showGhost = _session.Weather == WeatherType.OccultMist ||
                              (_session.ActiveEncounter != null && _session.ActiveEncounter.Intent == CustomerIntent.GhostBoatCustomer);
             _ghostBoatRt.gameObject.SetActive(showGhost);
@@ -231,6 +248,11 @@ namespace Game4h15.Unity
             if (_rainOverlay != null && _rainOverlay.gameObject.activeSelf)
             {
                 _rainOverlay.color = new Color(1f, 1f, 1f, 0.52f + Mathf.Sin(t * 14f) * 0.12f);
+            }
+            if (_powerOutageOverlay != null && _powerOutageOverlay.gameObject.activeSelf)
+            {
+                // Flickering warm oil lamp darkness during Mekong rainstorm blackout
+                _powerOutageOverlay.color = new Color(0.05f, 0.03f, 0.02f, 0.54f + Mathf.Sin(t * 11.3f) * 0.07f);
             }
 
             if (_toastTimer > 0f)

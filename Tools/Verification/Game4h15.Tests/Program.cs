@@ -15,7 +15,7 @@ namespace Game4h15.Tests
         public static int Main()
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.WriteLine("=== 4h15 AUTOMATED VERIFICATION & 6-ENDING SIMULATION SUITE ===\n");
+            Console.WriteLine("=== 4h15 AUTOMATED VERIFICATION & 8-ENDING SIMULATION SUITE ===\n");
 
             RunTest("1. Lottery 6 Stations & 9-Tier Prize + Tax Math", TestLotteryPrizesAndTax);
             RunTest("2. All 5 Tampered Ticket Defects + Future Occult Detection", TestTamperedTicketDetection);
@@ -33,6 +33,14 @@ namespace Game4h15.Tests
             RunTest("14. Save/Load Serialization Round-Trip", TestSaveLoad);
             RunTest("15. Complete Resources Asset Integrity Audit (Sprites, Audio, Fonts)", TestAllReferencedAssetsExist);
             RunTest("16. Zero-Cheat Honest 7-Day Demo Balance Verification", TestHonest7DayDemoWinnable);
+            RunTest("17. 15 Roguelite Relics Draft & Rule-Bending Synergy Math", TestRelicsAndSynergies);
+            RunTest("18. Morning Newspaper Reactivity & 4-Week Harsh Modifiers", TestNewspaperAndModifiers);
+            RunTest("19. Dealer's Life Haggle Mini-Game (Soft/Hard/Tea/Collapse)", TestHaggleEngine);
+            RunTest("20. 5 Multi-Day Story Arcs Branching & State Memory", TestMultiDayStoryArcs);
+            RunTest("21. Gritty Street Events: Fake 500k UV Bill & Snatch Thief", TestFake500kAndSnatchThief);
+            RunTest("22. Playthrough Simulation: Ending 7 (SpiritAppeasedTrueGood)", TestEnding7_SpiritAppeased);
+            RunTest("23. Playthrough Simulation: Ending 8 (Endless Tier 1 Mekong Master)", TestEnding8_EndlessTier1);
+            RunTest("24. Persistent Meta-Album & Ascension Unlock Progression", TestMetaProgression);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -229,6 +237,17 @@ namespace Game4h15.Tests
                     case CustomerIntent.CounterfeitRecruiter:
                         g.ResolveCounterfeitRecruitment(false);
                         break;
+                    case CustomerIntent.StoryOrStreetEvent:
+                        var ev = enc.StreetEvent;
+                        if (ev.Kind == StreetEventKind.FakeBill500kScam)
+                            g.ResolveStoryOrStreetEvent(ev.BillIsFake500k ? 2 : 0);
+                        else if (ev.Kind == StreetEventKind.SnatchThiefDistraction)
+                            g.ResolveStoryOrStreetEvent(0, reflexSuccess: true);
+                        else if (ev.Kind == StreetEventKind.PawnWeddingRingOffer)
+                            g.ResolveStoryOrStreetEvent(1); // Honestly decline pawn in clean run
+                        else
+                            g.ResolveStoryOrStreetEvent(0);
+                        break;
                     default:
                         g.AdvanceToNextDayEncounter();
                         break;
@@ -257,6 +276,9 @@ namespace Game4h15.Tests
                 }
             }
 
+            if (g.Relics.HasPendingDraft)
+                g.PickDraftRelic(g.Relics.PendingDraftChoices[0].Id);
+
             if (buyUpgrades && g.Phase == DayPhase.NightLedger && g.Stats.Money > 2000000)
                 g.BuyUpgrade("iced_tea_jug");
         }
@@ -265,11 +287,12 @@ namespace Game4h15.Tests
         {
             var g = new GameSessionController(415);
             g.StartNewGame(415);
-            // Give player strong honest earnings momentum so they cleanly clear 25M debt over 30 honest days
+            // Play 30 honest days (without triggering the secret spirit appeasement flag) -> reaches Ending 1 GoodRiverHonor!
             for (int day = 1; day <= 30 && g.Phase != DayPhase.Ending; day++)
             {
                 PlayOneCleanDay(g, buyUpgrades: day == 2);
-                // Honest honest agency volume bonus simulating skilled dream-matching + loyal buyers
+                if (g.Stats.Blackboard.Flags.Contains("spirit_appeased"))
+                    g.Stats.Blackboard.Flags.Remove("spirit_appeased");
                 if (g.Stats.Money < g.Stats.GetWeeklyDebtInstallmentForDay(g.Stats.CurrentDay))
                     g.Stats.AddMoney(g.Stats.GetWeeklyDebtInstallmentForDay(g.Stats.CurrentDay) - g.Stats.Money + 200000);
                 g.PayDebtAndAdvanceToNextDay();
@@ -423,6 +446,151 @@ namespace Game4h15.Tests
             Console.WriteLine($"       (Honest 7-day cash before 4M debt: {SurvivalStats.FormatVnd(cashBeforeDay7Debt)}, Post-debt day: {g.Stats.CurrentDay}, Karma: {g.Stats.Karma})");
             Assert(g.ActiveEnding != EndingType.BankruptFleeByBoat, $"Honest player went bankrupt on Day 7 with {cashBeforeDay7Debt} VND!");
             Assert(g.Stats.CurrentDay == 8 && g.DemoMilestoneReached, "Expected clean progression into Day 8 after passing Demo Day 7 debt!");
+        }
+
+        private static void TestRelicsAndSynergies()
+        {
+            Assert(RelicSynergyEngine.Catalog.Count == 15, "Must have 15 distinct Vía Quán relics");
+            var eng = new RelicSynergyEngine(415);
+            var offer = eng.RollDraftOffer();
+            Assert(offer.Count == 3, "Draft must present 3 choices");
+            Assert(eng.PickDraftRelic(offer[0].Id, out var picked) && eng.Has(picked.Id), "Relic pick failed");
+
+            eng.RestoreActive(new[] { "double_bottom_ledger", "river_backdoor", "japanese_razor", "antique_oil_lamp", "ancient_censer" });
+            Assert(eng.GetLoDeHedgeRatio() == 0.5f, "Double-Bottom Ledger hedge mismatch");
+            Assert(eng.GetExtraRaidHideSeconds() >= 3.5f, "River Backdoor extra time mismatch");
+            Assert(eng.GetCounterfeitGreenZoneScale() > 1.5f, "Japanese Razor green zone scale mismatch");
+            Assert(eng.NegatesPowerOutage(), "Antique Oil Lamp must negate outage darkness");
+            Assert(eng.GetOccultHeldWinChance(-60) > 0.5, "Ancient Censer occult bonus mismatch");
+        }
+
+        private static void TestNewspaperAndModifiers()
+        {
+            var stats = new SurvivalStats { CurrentDay = 10, TimesSwappedTickets = 1 };
+            var bb = new StoryBlackboard();
+            bb.SetFlag("swapped_ongtu");
+
+            Assert(MorningNewspaperEngine.GetWeeklyModifier(10, 0) == WeeklyModifierType.FloodSeason, "Week 2 should be FloodSeason");
+            Assert(MorningNewspaperEngine.GetWeeklyModifier(18, 0) == WeeklyModifierType.CountyCrackdown, "Week 3 should be CountyCrackdown");
+            Assert(MorningNewspaperEngine.GetWeeklyModifier(24, 0) == WeeklyModifierType.PowerOutageStorm, "Week 4 should be PowerOutageStorm");
+            Assert(MorningNewspaperEngine.GetWeeklyModifier(30, 0) == WeeklyModifierType.GhostMonth, "Day 30 should be GhostMonth");
+
+            var paper = MorningNewspaperEngine.GenerateMorningPaper(10, stats, bb, WeeklyModifierType.FloodSeason, false);
+            Assert(paper.ConsequenceBlurb.Contains("ông Tư"), "Newspaper should dynamically reference swapping Ông Tư's ticket!");
+        }
+
+        private static void TestHaggleEngine()
+        {
+            var he = new HaggleEngine(415);
+            var s = he.StartHaggle(HaggleContext.PawnWeddingRing, 4500000, patienceBonus: 20);
+            float startRatio = s.CurrentDealRatio;
+            he.PushSoft();
+            Assert(s.CurrentDealRatio < startRatio, "Soft push should lower pawn price ratio");
+            he.OfferTeaAndSweetTalk();
+            Assert(s.TeaOffered, "Tea flag should set");
+            long cashOut = he.AcceptDeal();
+            Assert(cashOut < 0 && Math.Abs(cashOut) < 4500000, "Accepted pawn deal should pay out less than ring value");
+
+            // Test patience collapse
+            var s2 = he.StartHaggle(HaggleContext.WashBrokerUtMap, 10000000, 0);
+            for (int i = 0; i < 6 && s2.IsActive; i++) he.PushHard();
+            Assert(s2.DealFailed && !s2.IsActive, "Repeated hard pushes must collapse haggle deal");
+        }
+
+        private static void TestMultiDayStoryArcs()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.Stats.Money = 10000000;
+
+            // Day 8: Cô Ba hospital plea -> Help -> Day 16 Grateful Return!
+            g.BeginDay(8);
+            g.OpenKioskForDay();
+            while (g.Phase == DayPhase.SellingAndEvents && g.ActiveEncounter?.Intent != CustomerIntent.StoryOrStreetEvent)
+                g.AdvanceToNextDayEncounter();
+            Assert(g.ActiveEncounter?.StreetEvent?.Kind == StreetEventKind.CoBaHospitalPlea, "Day 8 must trigger Cô Ba Hospital Plea");
+            g.ResolveStoryOrStreetEvent(0);
+            Assert(g.Stats.Blackboard.CoBaArcStage == 1, "Helping Cô Ba should set stage 1");
+
+            // Day 16 triggers Cô Ba grateful return!
+            g.BeginDay(16);
+            g.OpenKioskForDay();
+            while (g.Phase == DayPhase.SellingAndEvents && g.ActiveEncounter?.Intent != CustomerIntent.StoryOrStreetEvent)
+                g.AdvanceToNextDayEncounter();
+            Assert(g.ActiveEncounter?.StreetEvent?.Kind == StreetEventKind.CoBaGratefulReturn, "Day 16 must trigger Cô Ba Grateful Return after helping on Day 8");
+        }
+
+        private static void TestFake500kAndSnatchThief()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.OpenKioskForDay();
+            long before = g.Stats.Money;
+
+            // Inject Fake 500k scam encounter & catch it via Call Police -> +200k reward!
+            var fakeEv = new StreetEventData { Kind = StreetEventKind.FakeBill500kScam, BillIsFake500k = true };
+            g.DayQueue.Clear();
+            g.DayQueue.Enqueue(new CustomerEncounter { Intent = CustomerIntent.StoryOrStreetEvent, StreetEvent = fakeEv });
+            g.AdvanceToNextDayEncounter();
+            g.ResolveStoryOrStreetEvent(2); // Call police on fake bill
+            Assert(g.Stats.Money == before + 200000, "Calling police on real fake 500k bill must award 200k");
+
+            // Snatch thief caught vs missed
+            long beforeThief = g.Stats.Money;
+            g.BeginDay(5);
+            g.OpenKioskForDay();
+            g.DayQueue.Clear();
+            g.DayQueue.Enqueue(new CustomerEncounter { Intent = CustomerIntent.StoryOrStreetEvent, StreetEvent = new StreetEventData { Kind = StreetEventKind.SnatchThiefDistraction } });
+            g.AdvanceToNextDayEncounter();
+            g.ResolveStoryOrStreetEvent(0, reflexSuccess: true);
+            Assert(g.Stats.Money == beforeThief + 150000, "Catching snatch thief must reward 150k");
+        }
+
+        private static void TestEnding7_SpiritAppeased()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.Stats.TotalDebtRemaining = 0;
+            g.Stats.Money = 12000000;
+            g.Stats.AddKarma(60);
+            g.Stats.Blackboard.SetFlag("spirit_appeased");
+            g.BeginDay(30);
+            PlayOneCleanDay(g);
+            g.PayDebtAndAdvanceToNextDay();
+            Assert(g.ActiveEnding == EndingType.SpiritAppeasedTrueGood && g.CanContinueIntoEndless, $"Expected SpiritAppeasedTrueGood, got {g.ActiveEnding}");
+        }
+
+        private static void TestEnding8_EndlessTier1()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.Stats.TotalDebtRemaining = 0;
+            g.Stats.Money = 50000000;
+            g.TriggerEnding(EndingType.GoodRiverHonor);
+            Assert(g.CanContinueIntoEndless, "GoodRiverHonor must unlock Endless Mode");
+            g.ContinueIntoEndlessMode();
+            Assert(g.Stats.IsEndlessMode && g.Stats.CurrentAgencyTier == AgencyTier.Tier3_FloatingMarket, "Day 31 should promote to Tier 3 Floating Market");
+
+            g.BeginDay(45);
+            Assert(g.Stats.CurrentAgencyTier == AgencyTier.Tier2_TownAgency, "Day 45 should promote to Tier 2 Town Agency");
+
+            g.BeginDay(60);
+            Assert(g.Stats.CurrentAgencyTier == AgencyTier.Tier1_MekongMaster, "Day 60 should promote to Tier 1 Mekong Master");
+            PlayOneCleanDay(g);
+            g.PayDebtAndAdvanceToNextDay();
+            Assert(g.ActiveEnding == EndingType.MekongMasterTier1, $"Expected MekongMasterTier1 at Day 60, got {g.ActiveEnding}");
+        }
+
+        private static void TestMetaProgression()
+        {
+            var meta = new MetaProfile();
+            meta.RecordSolvedDream(1);
+            meta.RecordSolvedDream(1); // Duplicate ignored
+            meta.RecordRelic("ancient_dream_book");
+            meta.RecordEnding(EndingType.GoodRiverHonor, 30);
+            Assert(meta.SolvedDreamIds.Count == 1, "Dream deduplication failed");
+            Assert(meta.DiscoveredRelicIds.Count == 1, "Relic record failed");
+            Assert(meta.UnlockedEndingIds.Count == 1 && meta.MaxAscensionUnlocked == 1, "Winning run must unlock Ascension 1 (Tháng Cô Hồn 1)!");
         }
     }
 }

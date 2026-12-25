@@ -62,7 +62,8 @@ namespace Game4h15.Domain
         SellerConsignment = 7,        // Cô Ba / Thằng Tí / Chú Sáu
         CounterfeitRecruiter = 8,     // Lão Bảy "Dao Lam"
         GhostBoatCustomer = 9,        // Người lái Ghe Ma (Tiền âm phủ & Lộc Âm)
-        LoanSharkVisit = 10           // Anh Hai Bến Phà
+        LoanSharkVisit = 10,          // Anh Hai Bến Phà
+        StoryOrStreetEvent = 11       // Multi-day story arcs & gritty street events!
     }
 
     public enum SellerSettlementChoice
@@ -103,7 +104,9 @@ namespace Game4h15.Domain
         ArrestedInPrison = 3,       // Bóc Lịch Trong Trại
         BankruptFleeByBoat = 4,     // Bể Hụi Bỏ Xứ
         OccultGhostKeeper = 5,      // Chủ Quầy Bến Đò Ma
-        JackpotMiracle = 6          // Trời Cho Đổi Đời
+        JackpotMiracle = 6,         // Trời Cho Đổi Đời
+        SpiritAppeasedTrueGood = 7, // Giải Oan Khúc Sông (True Secret Good Ending!)
+        MekongMasterTier1 = 8       // Tổng Đại Lý Cấp 1 Miền Tây (Endless Ascension!)
     }
 
     [Serializable]
@@ -268,6 +271,7 @@ namespace Game4h15.Domain
         public LoDeBetType RequestedBetType;
         public long RequestedBetStake;
         public string SellerId;
+        public StreetEventData StreetEvent;     // Non-null when Intent == StoryOrStreetEvent
         public bool IsStoryScripted;
         public bool IsResolved;
     }

@@ -26,6 +26,16 @@ namespace Game4h15.Unity
         private Image _ghostMoneyOverlayImg;
         private Image _draggableLensImg;
 
+        // Interactive 500k Bill UV Inspection & Snatch Thief Reflex state
+        private bool _billUvChecked;
+        private Image _bill500kImg;
+        private Text _bill500kReadout;
+        private bool _thiefReflexActive;
+        private float _thiefTimer;
+        private float _thiefMaxTime;
+        private RectTransform _thiefHandRt;
+        private Text _thiefTimerText;
+
         public void Build(
             Transform root,
             GameSessionController session,
@@ -53,6 +63,7 @@ namespace Game4h15.Unity
         public void Refresh()
         {
             if (_session == null || _workspaceRoot == null) return;
+            _thiefReflexActive = false;
             ClearChildren(_workspaceRoot);
 
             switch (_session.Phase)
@@ -77,49 +88,54 @@ namespace Game4h15.Unity
 
         private void BuildMorningPrepView()
         {
-            var left = UIBuilder.CreatePanel("StationsCard", _workspaceRoot, new Vector2(0.0f, 0.04f), new Vector2(0.56f, 0.96f), UIPalette.WoodDark);
-            var stations = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
-            string stList = "";
-            foreach (var s in stations)
-                stList += $"• <b>{s.DisplayName}</b> ({s.Code}) — {s.RegionFlavor}\n";
+            // Left: Morning Newspaper (Tin Xóm Sông) reacting to yesterday's choices + Weekly Modifier!
+            var paper = _session.TodayPaper;
+            var left = UIBuilder.CreatePanel("MorningPaperCard", _workspaceRoot, new Vector2(0.0f, 0.04f), new Vector2(0.62f, 0.96f), UIPalette.Paper);
+            var pOut = left.gameObject.AddComponent<Outline>();
+            pOut.effectColor = UIPalette.LacquerRed;
+            pOut.effectDistance = new Vector2(2f, -2f);
 
-            string omenLine = _session.Altar.DescribeOmen(_session.Stats.TodayOmen);
+            var stations = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
+            string stLine = string.Join(" · ", stations.ConvertAll(s => $"<b>{s.DisplayName} ({s.Code})</b>"));
+            string modLine = _session.ActiveWeeklyModifier != WeeklyModifierType.None
+                ? $"\n<color=#B02026><b>⚠ LUẬT TUẦN: {MorningNewspaperEngine.GetModifierLabel(_session.ActiveWeeklyModifier)}</b></color>"
+                : "";
             string occultHint = string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits)
                 ? ""
-                : $"\n<color=#44ECB8><b>★ LỘC ÂM BÁO TRƯỚC: Chiều nay ĐẶC BIỆT về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]!</b></color>";
-
-            string dueWarn = "";
+                : $"\n<color=#0E6B52><b>★ LỘC ÂM BÁO TRƯỚC: Đặc Biệt hôm nay về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]!</b></color>";
             int nextDue = _session.Stats.GetNextDebtDueDay();
-            if (nextDue > 0)
-            {
-                long amt = _session.Stats.GetWeeklyDebtInstallmentForDay(nextDue);
-                dueWarn = $"\n<color=#FFE47A>Mốc trả nợ gần nhất: Ngày {nextDue} ({SurvivalStats.FormatVnd(amt)})</color>";
-            }
+            string dueWarn = nextDue > 0
+                ? $" | Mốc nợ Ngày {nextDue}: <b>{SurvivalStats.FormatVnd(_session.Stats.GetWeeklyDebtInstallmentForDay(nextDue))}</b>"
+                : "";
 
-            UIBuilder.CreateText(
-                "MorningInfo", left.transform,
-                $"<color=#FFE47A><b>SÁNG NGÀY {_session.Stats.CurrentDay} — 3 ĐÀI MỞ THƯỞNG 16:15</b></color>\n{stList}\n<i>Điềm Ông Địa:</i> {omenLine}{occultHint}{dueWarn}",
-                16, UIPalette.PaperLight, TextAnchor.UpperLeft);
+            string paperTxt = paper != null
+                ? $"<color=#B02026><b>{paper.IssueTitle} — {paper.LeadHeadline}</b></color>{modLine}\n" +
+                  $"• <i>{paper.ConsequenceBlurb}</i>\n" +
+                  $"• <b>Gợi ý hôm nay:</b> {paper.TodayForecastHint}\n" +
+                  $"• <b>3 Đài 16:15:</b> {stLine}{dueWarn}{occultHint}"
+                : $"3 Đài hôm nay: {stLine}";
+
+            UIBuilder.CreateText("MorningInfo", left.transform, paperTxt, 14, UIPalette.Ink, TextAnchor.UpperLeft);
 
             // Right morning ritual buttons
-            var right = UIBuilder.CreateRect("MorningActions", _workspaceRoot, new Vector2(0.58f, 0.04f), new Vector2(1f, 0.96f), Vector2.zero, Vector2.zero);
+            var right = UIBuilder.CreateRect("MorningActions", _workspaceRoot, new Vector2(0.64f, 0.04f), new Vector2(1f, 0.96f), Vector2.zero, Vector2.zero);
             UIBuilder.CreateButton("TearCalBtn", right,
                 _session.Stats.HasTornCalendarToday ? "✓ ĐÃ XÉ LỊCH HÔM NAY" : "1. XÉ TỜ LỊCH BLOC ĐỎ",
                 _session.Stats.HasTornCalendarToday ? UIPalette.WoodMid : UIPalette.LacquerRed,
                 UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_calendar_tear"); _session.TearCalendar(); },
-                17, new Vector2(0f, 0.68f), new Vector2(1f, 0.98f));
+                16, new Vector2(0f, 0.68f), new Vector2(1f, 0.98f));
 
             UIBuilder.CreateButton("LightIncenseBtn", right,
                 _session.Stats.HasOfferedIncenseToday ? "✓ ĐÃ THẮP NHANG ÔNG ĐỊA" : "2. THẮP NHANG XIN ĐIỀM ÔNG ĐỊA",
                 _session.Stats.HasOfferedIncenseToday ? UIPalette.WoodMid : UIPalette.Gold,
                 _session.Stats.HasOfferedIncenseToday ? UIPalette.Paper : UIPalette.Ink,
                 () => { _audio?.PlaySfx("sfx_match_incense"); _session.PerformAltarOffering("incense"); },
-                17, new Vector2(0f, 0.35f), new Vector2(1f, 0.64f));
+                16, new Vector2(0f, 0.35f), new Vector2(1f, 0.64f));
 
             UIBuilder.CreateButton("OpenShopBtn", right, "MỞ SẠP ĐÓN KHÁCH (08:00) ▶",
                 UIPalette.SafeGreen, Color.white,
                 () => { _audio?.PlaySfx("sfx_drawer_open"); _selectedHeldIds.Clear(); _session.OpenKioskForDay(); },
-                20, new Vector2(0f, 0.0f), new Vector2(1f, 0.31f));
+                19, new Vector2(0f, 0.0f), new Vector2(1f, 0.31f));
         }
 
         private void BuildActiveEncounterView()
@@ -151,6 +167,125 @@ namespace Game4h15.Unity
                 case CustomerIntent.GhostBoatCustomer:
                     BuildGhostBoatDesk(enc);
                     break;
+                case CustomerIntent.StoryOrStreetEvent:
+                    BuildStoryOrStreetEventDesk(enc);
+                    break;
+            }
+        }
+
+        private void BuildStoryOrStreetEventDesk(CustomerEncounter enc)
+        {
+            var ev = enc.StreetEvent;
+            if (ev == null) return;
+
+            // Special tactile Event 1: Fake 500k Bill UV Inspection!
+            if (ev.Kind == StreetEventKind.FakeBill500kScam)
+            {
+                _billUvChecked = _session.Relics.AutoDetectsCounterfeitAndFakeBill();
+                var left = UIBuilder.CreatePanel("BillInspectBox", _workspaceRoot, new Vector2(0.01f, 0.06f), new Vector2(0.46f, 0.96f), UIPalette.WoodDark);
+                string initSprite = (_billUvChecked && ev.BillIsFake500k) ? "Sprites/Props/money_500k_fake" : "Sprites/Props/money_500k_real";
+                _bill500kImg = UIBuilder.CreatePanel("BillImg", left.transform, new Vector2(0.06f, 0.30f), new Vector2(0.94f, 0.92f), Color.white, initSprite);
+                _bill500kImg.preserveAspect = true;
+
+                UIBuilder.CreateButton("UVBillBtn", left.transform, "CHIẾU ĐÈN UV SOI TỜ 500.000đ", UIPalette.UVPurple, Color.white, () =>
+                {
+                    _audio?.PlaySfx("sfx_ui_click");
+                    _billUvChecked = true;
+                    _bill500kImg.sprite = AssetRegistry.LoadSprite(ev.BillIsFake500k ? "Sprites/Props/money_500k_fake" : "Sprites/Props/money_500k_real");
+                    if (_bill500kReadout != null)
+                        _bill500kReadout.text = ev.BillIsFake500k
+                            ? "<color=#FF4444><b>[ĐÈN UV] TIỀN GIẢ 100%!! Không có dây bảo hiểm vàng, cửa sổ polymer đục ngầu!</b></color>"
+                            : "<color=#88EE99><b>[ĐÈN UV] TIỀN POLYMER THẬT! Dây bảo hiểm phát sáng rõ nét!</b></color>";
+                }, 15, new Vector2(0.06f, 0.04f), new Vector2(0.94f, 0.26f));
+
+                var right = UIBuilder.CreatePanel("BillActions", _workspaceRoot, new Vector2(0.48f, 0.06f), new Vector2(0.99f, 0.96f), UIPalette.WoodDark);
+                string autoMsg = _billUvChecked
+                    ? (ev.BillIsFake500k ? "<color=#FF4444><b>[Kính Lúp Ba Tầng] PHÁT HIỆN NGAY TỜ 500K GIẢ!</b></color>" : "<color=#88EE99><b>[Kính Lúp Ba Tầng] Tờ 500k thật!</b></color>")
+                    : "Khách giục thối gấp 400.000đ! Hãy chiếu Đèn UV bên trái kiểm tra kỹ tờ 500k trước khi quyết định!";
+                _bill500kReadout = UIBuilder.CreateText("BillReadout", right.transform, autoMsg, 15, UIPalette.PaperLight, TextAnchor.UpperLeft, false, new Vector2(0.03f, 0.64f), new Vector2(0.97f, 0.96f));
+
+                UIBuilder.CreateButton("BOpt0", right.transform, ev.OptionALabel, UIPalette.SafeGreen, Color.white, () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveStoryOrStreetEvent(0); }, 14, new Vector2(0.03f, 0.42f), new Vector2(0.97f, 0.62f));
+                UIBuilder.CreateButton("BOpt1", right.transform, ev.OptionBLabel, UIPalette.Gold, UIPalette.Ink, () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveStoryOrStreetEvent(1); }, 14, new Vector2(0.03f, 0.22f), new Vector2(0.97f, 0.40f));
+                UIBuilder.CreateButton("BOpt2", right.transform, ev.OptionCLabel, UIPalette.LacquerRed, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_police_siren"); _session.ResolveStoryOrStreetEvent(2); }, 14, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.20f));
+                return;
+            }
+
+            // Special tactile Event 2: Snatch Thief 2.2s Reflex Mini-Game!
+            if (ev.Kind == StreetEventKind.SnatchThiefDistraction)
+            {
+                _thiefReflexActive = true;
+                _thiefMaxTime = 2.4f + _session.Relics.GetReactionBonusSeconds();
+                _thiefTimer = _thiefMaxTime;
+
+                var box = UIBuilder.CreatePanel("ThiefBox", _workspaceRoot, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f), UIPalette.LacquerDark);
+                var outl = box.gameObject.AddComponent<Outline>();
+                outl.effectColor = UIPalette.DangerRed;
+                outl.effectDistance = new Vector2(3f, -3f);
+
+                var hand = UIBuilder.CreatePanel("ThiefHand", box.transform, new Vector2(0.05f, 0.24f), new Vector2(0.28f, 0.86f), Color.white, "Sprites/Props/thief_hand");
+                hand.preserveAspect = true;
+                _thiefHandRt = hand.rectTransform;
+
+                _thiefTimerText = UIBuilder.CreateText("ThiefClock", box.transform,
+                    $"<color=#FFE47A><b>CƯỚP GIẬT MÓC XẤP VÉ!</b></color>\nBẤM CHỤP TAY KẺ TRỘM TRONG <b>{_thiefTimer:0.0}s</b>!",
+                    22, Color.white, TextAnchor.MiddleCenter, true, new Vector2(0.30f, 0.50f), new Vector2(0.96f, 0.94f));
+
+                UIBuilder.CreateButton("GrabThiefBtn", box.transform, "CHỤP CỨNG TAY KẺ TRỘM NGAY!!", UIPalette.DangerRed, UIPalette.GoldBright, () =>
+                {
+                    _thiefReflexActive = false;
+                    _audio?.PlaySfx("sfx_drawer_slam");
+                    _session.ResolveStoryOrStreetEvent(0, reflexSuccess: true);
+                }, 22, new Vector2(0.30f, 0.10f), new Vector2(0.94f, 0.46f));
+                return;
+            }
+
+            // General Story Arc / Street Event Choices with Contextual Prop Icon
+            var card = UIBuilder.CreatePanel("StoryEventCard", _workspaceRoot, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.96f), UIPalette.WoodDark);
+            string propSprite = ev.Kind == StreetEventKind.PawnWeddingRingOffer || ev.Kind == StreetEventKind.PawnRingWifeCrying
+                ? "Sprites/Props/wedding_ring"
+                : (ev.Kind == StreetEventKind.RiverSpiritOldTicket || ev.Kind == StreetEventKind.RiverSpiritFinalVow ? "Sprites/Props/altar_cursed" : "Sprites/Props/newspaper_morning");
+
+            var icon = UIBuilder.CreatePanel("EvProp", card.transform, new Vector2(0.02f, 0.18f), new Vector2(0.18f, 0.84f), Color.white, propSprite);
+            icon.preserveAspect = true;
+
+            UIBuilder.CreateText("EvTitle", card.transform, $"<color=#FFE47A><b>{ev.Title}</b></color>", 18, UIPalette.GoldBright, TextAnchor.UpperLeft, true, new Vector2(0.20f, 0.76f), new Vector2(0.98f, 0.96f));
+
+            var btnArea = UIBuilder.CreateRect("EvButtons", card.transform, new Vector2(0.20f, 0.06f), new Vector2(0.98f, 0.74f), Vector2.zero, Vector2.zero);
+            var vlg = btnArea.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 8f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = true;
+
+            if (!string.IsNullOrEmpty(ev.OptionALabel))
+                UIBuilder.CreateButton("OptA", btnArea, ev.OptionALabel, UIPalette.SafeGreen, Color.white, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(0); }, 15);
+            if (!string.IsNullOrEmpty(ev.OptionBLabel))
+                UIBuilder.CreateButton("OptB", btnArea, ev.OptionBLabel, UIPalette.LacquerRed, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(1); }, 15);
+            if (!string.IsNullOrEmpty(ev.OptionCLabel))
+                UIBuilder.CreateButton("OptC", btnArea, ev.OptionCLabel, UIPalette.WoodMid, UIPalette.PaperLight, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(2); }, 15);
+        }
+
+        private void Update()
+        {
+            if (_thiefReflexActive)
+            {
+                _thiefTimer -= Time.unscaledDeltaTime;
+                float prog = 1f - Mathf.Clamp01(_thiefTimer / Mathf.Max(0.1f, _thiefMaxTime));
+                if (_thiefHandRt != null)
+                {
+                    float x = Mathf.Clamp(0.04f + prog * 0.20f, 0.04f, 0.25f);
+                    _thiefHandRt.anchorMin = new Vector2(x, 0.24f);
+                    _thiefHandRt.anchorMax = new Vector2(x + 0.22f, 0.86f);
+                }
+                if (_thiefTimerText != null)
+                    _thiefTimerText.text = $"<color=#FFE47A><b>CƯỚP GIẬT MÓC XẤP VÉ!</b></color>\nBẤM CHỤP TAY KẺ TRỘM TRONG <b>{Mathf.Max(0f, _thiefTimer):0.0}s</b>!";
+                if (_thiefTimer <= 0f)
+                {
+                    _thiefReflexActive = false;
+                    _audio?.PlaySfx("sfx_lose_thud");
+                    _session.ResolveStoryOrStreetEvent(0, reflexSuccess: false);
+                }
             }
         }
 
@@ -264,6 +399,8 @@ namespace Game4h15.Unity
                 omenHint = " <color=#88EE99>[★ TÀN NHANG CUỐN TRÒN — ÔM VÉ DỄ TRÚNG!]</color>";
             if (!string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits))
                 omenHint += $" <color=#44ECB8>[★ LỘC ÂM ĐUÔI: {_session.Stats.TodayOccultGuaranteedTwoDigits}]</color>";
+            if (!string.IsNullOrEmpty(_session.Stats.FortuneTellerHintTail))
+                omenHint += $" <color=#FFE47A>[★ QUẺ THẦY BÓI: {_session.Stats.FortuneTellerHintTail}]</color>";
 
             UIBuilder.CreateText("CutoffHead", _workspaceRoot,
                 $"<color=#FFE47A><b>15:45 CHỐT SỔ TRẢ VÉ Ế</b></color> — Chạm vé để <b>ÔM CẦU MAY (-8.5k)</b> (Đang ôm: {_selectedHeldIds.Count}){omenHint}",

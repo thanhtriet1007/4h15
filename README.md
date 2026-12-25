@@ -33,17 +33,18 @@ Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** p
 - **Cao Trào Radio 16:15:** 3 đài tỉnh mở thưởng mỗi ngày theo cơ cấu đầy đủ từ **Giải Tám → Giải Đặc Biệt (2 tỷ)** kèm thuế TNCN 10%.
 - **Soi Vé Giả kiểu *Papers, Please*:** Kéo **Kính Lúp** (có *+70px Mobile Finger Offset* để ngón tay không che số) và chiếu **Đèn UV** phát hiện 5 loại gian lận: *cạo số bằng dao lam, dán keo ghép số, sai ngày mở thưởng, quá hạn 30 ngày, giấy giả mất hoa văn bảo an*.
 
-### Cái "Đời" Trần Trụi — Tích Cực ↔ Tiêu Cực
-- **Mạng Lưới Người Bán Dạo (Cô Ba, Thằng Tí, Chú Sáu):** Chọn **trả sòng phẳng & nhận lại vé ế ngày mưa** (Thằng Tí trung thành sẽ báo sớm 8 giây khi thấy Công An!) hay **cắt xén hoa hồng, ép ôm vé ế, quỵt trắng tiền, đẩy vé giả đi đổi thế thân**.
-- **Sổ Ghi Lô Đề Ngầm Dưới Gầm Bàn:** Ghi *Bao Lô / Đầu Đuôi* ăn tiền xác nóng — nhưng chiều 16:15 nổ số là **bể hụi** phải vay nóng **Anh Hai Bến Phà** (lãi 25%), đồng thời phải tinh mắt né **Công An Chìm** cải trang gài bẫy!
-- **Lén Tráo Vé Trúng Thưởng (Ông Tư Mắt Mờ):** Thử thách lương tâm sinh tử khi ông lão mắt mờ mang tờ vé trúng **Giải Nhất / Độc Đắc** nhờ dò — chọn **Trả thật** hay chơi mini-game **Đánh lạc hướng & Tráo vé dưới gầm bàn** rồi đẩy qua cò **Út Mập** rửa vé!
-- **Đường Dây Làm Giả Vé Số (Lão Bảy "Dao Lam"):** Mini-game thao tác tay **Cạo dao lam + Căn dán keo** chế vé giả tuồn sang tỉnh khác chia 50/50.
-- **Công An Xã Ập Vô Kiểm Tra (7-Second Panic Hide):** Khi nghe còi vỏ lãi Công An cập bến, bạn chỉ có vài giây để ném sổ lô đề vô xô nước, giấu dao lam sau bàn thờ Ông Địa — bị phát hiện thì chọn **đút lót, nộp phạt hay đi tù**!
+### Cái "Đời" Trần Trụi — Tích Cực ↔ Tiêu Cực & 5 Tuyến Truyện Dài Kỳ
+- **Bản Tin Sáng ("Tin Xóm Sông"):** Phản ánh trực tiếp hậu quả hành động hôm qua (tráo vé Ông Tư, cứu hay ép Cô Ba, chơi bẩn sạp đối thủ...) & báo trước luật khắc nghiệt trong ngày.
+- **5 Tuyến Truyện Dài Kỳ Xuyên 30 Ngày:** *Cô Ba & cháu sốt xuất huyết* · *Anh Hai Bến Phà đòi bảo kê / làm Thư Ký Đề* · *Gã nghiện số cầm nhẫn cưới 18K & người vợ bế con ra khóc* · *Cạnh tranh bẩn với Sạp Cô Sáu Mập bên kia sông* · *Bí mật tờ vé Độc Đắc 10 năm trước sau bàn thờ Ông Địa*.
+- **Mini-Game Mặc Cả & Đọc Vị (*Dealer's Life*):** Ép giá nhẹ / chặt chém gắt / mời trà đá hồi kiên nhẫn khi cầm nhẫn cưới, chia phần Lão Bảy hoặc rửa vé với Út Mập.
+- **Biến Cố Đột Xuất Theo 4 Tuần:** Soi **Tiền Giả 500k** dưới đèn UV trước khi thối 400k · **Dàn Cảnh Móc Vé** (chụp tay kẻ trộm trong 2.4 giây!) · **Cúp Điện Chiều Mưa** (soi vé dưới ánh đèn dầu lập lòe!) · **Khách Say Quậy Quầy** · **Thầy Bói Dạo** · **Công An Chìm nói giọng miền Tây rặt** trong tuần cao điểm truy quét!
+- **Mạng Lưới Người Bán Dạo (Cô Ba, Thằng Tí, Chú Sáu):** Trả sòng phẳng (Thằng Tí báo sớm 8 giây khi thấy vỏ lãi Công An) hay cắt xén, ép ôm vé ế, quỵt trắng tiền, đẩy vé giả thế thân.
+- **Sổ Lô Đề Gầm Bàn · Tráo Vé Ông Tư · Đường Dây Dao Lam · Công An Ập Vô (7-Second Panic Hide).**
 
-### Tâm Linh Á Đông & 6 Kết Cục (Multiple Endings)
-- **Bàn Thờ Ông Địa – Thần Tài:** Thắp nhang, cúng cà phê sữa đá, chuối xiêm mỗi sáng nhận điềm báo thật (*Tàn nhang cuốn tròn = Đại cát*, *Nhang tắt = Cảnh báo vé giả/Công An*, *Tượng nứt & bát nhang lạnh = Nghiệp quá nặng*).
-- **Ghe Ma & Giao Kèo Lộc Âm (Ngày Rằm / Karma Âm):** Soi đèn UV phát hiện *Tiền Âm Phủ*; nhận **Lộc Âm** biết trước 2 số đuôi Đặc Biệt ngày mai, nhưng lập đủ 3 giao kèo sẽ mở khóa kết cục bí mật!
-- **6 Kết Cục Đầy Đủ:** *Nghĩa Tình Bến Nước* · *Ông Trùm Ngầm Miền Tây* · *Bóc Lịch Trong Trại* · *Bể Hụi Bỏ Xứ* · *Chủ Quầy Bến Đò Ma (Bí Mật)* · *Trời Cho Đổi Đời (Trúng Độc Đắc)*.
+### Chống Chán & Chơi Lại Vô Tận (Roguelite Build × Endless × 8 Kết Cục)
+- **15 Thẻ "Vía Quán / Bùa Nghề" (Pick 1 of 3 mỗi vài ngày, cầm tối đa 5 thẻ):** Tạo 5 Build chơi khác hẳn nhau (*Thầy Giải Mộng*, *Thư Ký Đề đẩy 50% rủi ro*, *Bậc Thầy Dao Lam chế vé Giải Ba*, *Quỷ Lộc Âm*, *Cò Bến Phà*).
+- **Chế Độ Leo Cấp Đại Lý (Endless Mode):** Qua Ngày 30 tiếp tục leo từ **Cấp 4 Sạp Gỗ → Cấp 3 Chợ Nổi → Cấp 2 Thị Trấn → Cấp 1 Tổng Đại Lý Miền Tây** (Ngày 60) với **4 Luật Tuần Khắc Nghiệt** xoay vòng (*Mùa Nước Nổi, Cao Điểm Truy Quét, Bão Cúp Điện, Tháng Cô Hồn*).
+- **Tủ Kỷ Vật (Meta-Progression Xuyên Lượt) & Độ Khó Tháng Cô Hồn (0 → 5):** Lưu vĩnh viễn bộ sưu tập **8 Kết Cục** (gồm **Kết Cục 7 Bí Mật: Giải Oan Khúc Sông** & **Kết Cục 8: Tổng Đại Lý Cấp 1**), **30/30 Sổ Mơ**, **15/15 Vía Quán**.
 
 ---
 
@@ -60,7 +61,7 @@ Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** p
 │   │       ├── Unity/                      # UI 16:9 Mobile/WebGL, Mini-Games, Audio, SaveBridge
 │   │       └── Editor/                     # ProjectSetupTool (auto-config Pixel Art & Mobile)
 │   └── Resources/
-│       ├── Sprites/                        # 57 Pixel Art sprites + TextureImporter .meta chuẩn Point
+│       ├── Sprites/                        # 64 Pixel Art sprites + TextureImporter .meta chuẩn Point
 │       ├── Audio/                          # 18 WAV files (Sông nước, Mưa mái tôn, Ngũ cung, Radio 16:15, SFX)
 │       └── Fonts/                          # Be Vietnam Pro & Chakra Petch (SIL OFL — full dấu tiếng Việt)
 ├── Docs/
@@ -75,7 +76,7 @@ Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** p
 │   ├── generate_unity_metas.py             # Tool đồng bộ .meta Point-filter cho Unity
 │   └── Verification/
 │       ├── UnityCompileCheck/              # Kiểm tra biên dịch Roslyn toàn bộ C# Unity + Editor
-│       └── Game4h15.Tests/                 # 16 Automated Tests & mô phỏng 30 ngày cho cả 6 Kết Cục
+│       └── Game4h15.Tests/                 # 24 Automated Tests & mô phỏng 60 ngày cho cả 8 Kết Cục
 ├── Packages/manifest.json                  # Unity 6 LTS (URP 2D, Pixel Perfect, Input System, uGUI)
 └── ProjectSettings/                        # Cấu hình Unity 6 & Build Settings
 ```
@@ -95,7 +96,7 @@ Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** p
 # Kiểm tra biên dịch toàn bộ script Domain + Unity + Editor (0 Warning, 0 Error)
 dotnet build Tools/Verification/UnityCompileCheck/UnityCompileCheck.csproj
 
-# Chạy 16 Unit Test, mô phỏng cả 6 kết cục & kiểm tra toàn vẹn 134 Asset References
+# Chạy 24 Unit Test, mô phỏng cả 8 kết cục & kiểm tra toàn vẹn toàn bộ Asset References
 dotnet run --project Tools/Verification/Game4h15.Tests/Game4h15.Tests.csproj
 ```
 

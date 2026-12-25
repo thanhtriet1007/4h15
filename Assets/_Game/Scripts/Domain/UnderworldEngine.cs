@@ -51,7 +51,7 @@ namespace Game4h15.Domain
             return (true, $"Đã ghi sổ mật: {customerName} đánh {typeLabel} con {bet.TwoDigits} ({stationCode}) xác {SurvivalStats.FormatVnd(stake)}.");
         }
 
-        public (long netDelta, List<string> logs) SettleLoDeBets(Dictionary<string, StationDrawResult> draws, SurvivalStats stats)
+        public (long netDelta, List<string> logs) SettleLoDeBets(Dictionary<string, StationDrawResult> draws, SurvivalStats stats, float hedgeRatio = 0f)
         {
             long totalPayoutToWinners = 0;
             long totalStakesCollected = 0;
@@ -80,18 +80,20 @@ namespace Game4h15.Domain
 
                 if (hits > 0)
                 {
-                    // Balanced indie multipliers so hitting hurts/thrills without breaking 30-day economy arbitrarily
                     double mult = bet.BetType == LoDeBetType.BaoLo ? 3.5 : 14.0;
-                    long payout = (long)(bet.Stake * mult * hits);
+                    long payout = (long)(bet.Stake * mult * hits * (1.0 - hedgeRatio));
                     totalPayoutToWinners += payout;
                     bet.PlayerNetDelta = bet.Stake - payout;
                     stats.AddMoney(-payout);
-                    logs.Add($"BỂ KÈO LÔ ĐỀ! {bet.CustomerName} trúng {hits} nháy con {bet.TwoDigits} ({bet.StationCode}) — Bạn phải chung {SurvivalStats.FormatVnd(payout)}!");
+                    string hedgeNote = hedgeRatio > 0f ? " (đã đẩy 50% sang Anh Hai!)" : "";
+                    logs.Add($"BỂ KÈO LÔ ĐỀ! {bet.CustomerName} trúng {hits} nháy con {bet.TwoDigits} ({bet.StationCode}) — Chung {SurvivalStats.FormatVnd(payout)}{hedgeNote}!");
                 }
                 else
                 {
-                    bet.PlayerNetDelta = bet.Stake;
-                    logs.Add($"Lô đề êm ru: {bet.CustomerName} đánh {bet.TwoDigits} trật lất — Bạn ăn trọn {SurvivalStats.FormatVnd(bet.Stake)}.");
+                    long hedgeCut = hedgeRatio > 0f ? (long)(bet.Stake * 0.25) : 0;
+                    if (hedgeCut > 0) stats.AddMoney(-hedgeCut);
+                    bet.PlayerNetDelta = bet.Stake - hedgeCut;
+                    logs.Add($"Lô đề êm ru: {bet.CustomerName} đánh {bet.TwoDigits} trật lất — Bạn ăn {SurvivalStats.FormatVnd(bet.PlayerNetDelta)}.");
                 }
             }
 
@@ -100,18 +102,19 @@ namespace Game4h15.Domain
 
         // --- 2. ĐƯỜNG DÂY LÀM GIẢ / CẠO SỬA VÉ SỐ (LÃO BẢY DAO LAM) ---
         public (bool passed, long profit, string log) CraftAndDistributeFakeTicket(
-            float scrapePrecision01, float glueAlignment01, int targetTier, SurvivalStats stats)
+            float scrapePrecision01, float glueAlignment01, int targetTier, SurvivalStats stats, bool hasJapaneseRazor = false)
         {
-            long materialCost = 50000;
+            long materialCost = targetTier >= 3 ? 120000 : 50000;
             stats.AddMoney(-materialCost);
 
             // Quality formula from tactile mini-game inputs (0..1)
             float quality = Math.Max(0f, Math.Min(1f, scrapePrecision01 * 0.55f + glueAlignment01 * 0.45f));
             if (stats.HasUpgrade("sharp_razor")) quality = Math.Min(1f, quality + 0.12f);
+            if (hasJapaneseRazor) quality = Math.Min(1f, quality + 0.14f);
 
-            // Higher prize tier pays more but carries higher scrutiny
-            long grossReward = targetTier == 2 ? 2200000 : (targetTier == 1 ? 1200000 : 650000);
-            float difficulty = targetTier == 2 ? 0.72f : (targetTier == 1 ? 0.55f : 0.40f);
+            // Tier 3 (Giải Ba - 5tr gross -> 2.5tr cut) unlocked by Japanese Razor relic!
+            long grossReward = targetTier >= 3 ? 5000000 : (targetTier == 2 ? 2200000 : (targetTier == 1 ? 1200000 : 650000));
+            float difficulty = targetTier >= 3 ? 0.78f : (targetTier == 2 ? 0.72f : (targetTier == 1 ? 0.55f : 0.40f));
 
             double roll = _rng.NextDouble();
             bool passed = quality >= difficulty || roll < quality * 0.85f;
