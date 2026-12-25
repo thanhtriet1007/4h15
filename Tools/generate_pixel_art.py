@@ -568,33 +568,116 @@ def generate_kiosk_and_props():
             d.rectangle([cx, cy, cx + 4, cy + 4], fill=accent)
         save_img(img, os.path.join("Props", f"ticket_{code}.png"))
 
-    # Ticket Inspection Overlays (Scraped, Glued, UV Security Watermark)
-    # Scrape mark (32x28)
-    img = Image.new("RGBA", (32, 28), P["trans"])
+    # Ticket Inspection Overlays (High-Contrast Scraped, Glued, Rain Stain, UV Security Watermark)
+    # 1. Scrape mark (40x36) — crisp dark-crimson razor scratches + white chalky torn pulp (never obscures digit!)
+    img = Image.new("RGBA", (40, 36), P["trans"])
     d = ImageDraw.Draw(img)
-    for sy in range(4, 24, 2):
-        d.line([(5, sy), (27, sy + (sy % 3 - 1))], fill=(255, 250, 235, 210))
-    d.rectangle([6, 5, 26, 23], outline=(190, 60, 50, 200))
+    d.rectangle([2, 2, 37, 33], outline=(210, 42, 42, 230), width=2)
+    for sy in range(5, 31, 4):
+        d.line([(5, sy), (34, sy + (1 if sy % 8 == 1 else -1))], fill=(255, 245, 220, 175))
+        d.line([(6, sy + 1), (33, sy + 1)], fill=(195, 36, 36, 215))
+    # Jagged paper fuzz on edges
+    for fx in (4, 12, 24, 32):
+        d.point((fx, 4), fill=(255, 255, 255, 240))
+        d.point((fx + 1, 31), fill=(255, 255, 255, 240))
     save_img(img, os.path.join("Props", "tamper_scrape.png"))
 
-    # Glued seam (32x28)
-    img = Image.new("RGBA", (32, 28), P["trans"])
+    # 2. Glued seam (40x36) — glossy amber glue rim + cut-paper double seam (keeps digit readable!)
+    img = Image.new("RGBA", (40, 36), P["trans"])
     d = ImageDraw.Draw(img)
-    d.rectangle([3, 3, 28, 24], fill=(225, 205, 150, 145), outline=(110, 72, 32, 220))
-    d.line([(4, 23), (27, 23)], fill=(80, 48, 22, 220))
+    d.rectangle([2, 2, 37, 33], outline=(185, 118, 28, 245), width=2)
+    d.rectangle([4, 4, 35, 31], outline=(255, 224, 120, 210), width=1)
+    # Glue beads along corners
+    for cx, cy in [(3, 3), (33, 3), (3, 29), (33, 29)]:
+        d.rectangle([cx, cy, cx + 3, cy + 3], fill=(240, 190, 75, 220))
+    d.line([(3, 34), (36, 34)], fill=(110, 58, 18, 240))
     save_img(img, os.path.join("Props", "tamper_glue.png"))
 
-    # UV Watermark (160x80)
+    # 3. Harmless rainwater stain (48x32) — subtle tea/raindrop ring for Week 2+ legit worn tickets
+    img = Image.new("RGBA", (48, 32), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.ellipse([4, 4, 42, 28], fill=(186, 158, 118, 55), outline=(156, 126, 86, 95))
+    d.ellipse([10, 8, 36, 24], outline=(168, 140, 98, 70))
+    save_img(img, os.path.join("Props", "ticket_stain.png"))
+
+    # 4. Vivid Fluorescent UV Watermark (160x80) — glowing cyan-violet Mekong lotus + security fiber strips!
     img = Image.new("RGBA", (160, 80), P["trans"])
     d = ImageDraw.Draw(img)
-    d.ellipse([64, 22, 96, 58], outline=P["uv_glow"], width=2)
-    d.polygon([(80, 26), (70, 44), (90, 44)], outline=P["occult_glow"])
-    for px in range(20, 142, 12):
-        d.point((px, 16), fill=P["occult_glow"])
-        d.point((px, 66), fill=P["occult_glow"])
+    # Glowing security lotus seal in center-right
+    d.ellipse([60, 18, 102, 62], fill=(68, 236, 184, 45), outline=(92, 248, 210, 250), width=2)
+    d.ellipse([64, 22, 98, 58], outline=(185, 128, 255, 240), width=1)
+    d.polygon([(81, 22), (71, 46), (91, 46)], fill=(68, 236, 184, 90), outline=(140, 255, 225, 255))
+    d.polygon([(68, 34), (66, 48), (77, 48)], outline=(185, 128, 255, 255))
+    d.polygon([(94, 34), (85, 48), (96, 48)], outline=(185, 128, 255, 255))
+    # Horizontal fluorescent security fiber dashes top & bottom
+    for px in range(16, 144, 10):
+        d.rectangle([px, 14, px + 5, 16], fill=(92, 248, 210, 245))
+        d.rectangle([px, 65, px + 5, 67], fill=(185, 128, 255, 245))
+    # Vertical UV thread
+    for py in range(18, 64, 4):
+        d.rectangle([126, py, 128, py + 2], fill=(92, 248, 210, 250))
     save_img(img, os.path.join("Props", "ticket_uv_watermark.png"))
 
-    # 6. Tools & Books
+    # 5. Spatial UV Spotlight Beam (96x96) — soft glowing violet-cyan radial spotlight centered at (48,48)!
+    img = Image.new("RGBA", (96, 96), P["trans"])
+    px_u = img.load()
+    for yy in range(96):
+        for xx in range(96):
+            dx = (xx - 48) / 46.0
+            dy = (yy - 48) / 46.0
+            dist = math.sqrt(dx * dx + dy * dy)
+            if dist <= 1.0:
+                fall = (1.0 - dist) ** 1.6
+                r = int(158 + 30 * fall)
+                g = int(92 + 120 * fall)
+                b = 255
+                a = int(165 * fall)
+                px_u[xx, yy] = (r, g, b, a)
+    save_img(img, os.path.join("Props", "uv_beam_glow.png"))
+
+    # 6. Crystal-Clear Centered Loupe Ring (96x96) — optical center EXACTLY at (48,48), handle bottom-right!
+    img = Image.new("RGBA", (96, 96), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Wooden handle extending cleanly from bottom-right rim (never blocks center!)
+    d.line([(68, 68), (90, 90)], fill=P["wood_dark"], width=10)
+    d.line([(69, 69), (88, 88)], fill=P["wood_hi"], width=5)
+    # Brass magnifying ring centered at (48,48), radius 28 -> clear glass center!
+    d.ellipse([18, 18, 78, 78], fill=(220, 248, 255, 24), outline=P["outline"], width=3)
+    d.ellipse([21, 21, 75, 75], outline=P["gold"], width=4)
+    d.ellipse([24, 24, 72, 72], outline=P["gold_hi"], width=1)
+    # Subtle glass glint arc + tiny precision reticle ticks on cardinal rim
+    d.arc([28, 28, 68, 68], 205, 255, fill=(255, 255, 255, 190), width=2)
+    for rx, ry, rx2, ry2 in [(48, 22, 48, 27), (48, 69, 48, 74), (22, 48, 27, 48), (69, 48, 74, 48)]:
+        d.line([(rx, ry), (rx2, ry2)], fill=P["gold_hi"])
+    save_img(img, os.path.join("Props", "loupe_ring.png"))
+
+    # 7. Spatial UV Overlays for 500k Polymer Banknote (128x64)
+    # Real 500k under UV: bright cyan security thread + glowing green-cyan "500" seal in polymer window!
+    img = Image.new("RGBA", (128, 64), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Vertical fluorescent polymer security thread at x=58..61
+    for py in range(6, 58, 4):
+        d.rectangle([58, py, 61, py + 2], fill=(80, 255, 215, 255))
+    # Glowing fluorescent lotus & seal in right polymer window (x=90..118, y=14..50)
+    d.rectangle([88, 12, 118, 52], fill=(64, 242, 200, 55), outline=(92, 255, 225, 255), width=2)
+    d.ellipse([95, 20, 111, 44], outline=(195, 145, 255, 255), width=2)
+    d.polygon([(103, 22), (98, 36), (108, 36)], fill=(120, 255, 230, 220))
+    # Glowing micro-fibers across bill
+    for fx, fy in [(18, 16), (34, 44), (46, 22), (74, 48), (80, 18)]:
+        d.line([(fx, fy), (fx + 5, fy - 2)], fill=(92, 255, 225, 240))
+    save_img(img, os.path.join("Props", "bill_500k_uv_real.png"))
+
+    # Fake 500k under UV: NO security thread, dull blotchy magenta paper-brightener glare, dead opaque window!
+    img = Image.new("RGBA", (128, 64), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Cheap bleached paper glows blotchy violet-red, NO thread, opaque smudged window
+    d.rectangle([6, 6, 122, 58], fill=(225, 70, 145, 85), outline=(255, 80, 120, 210), width=2)
+    d.rectangle([88, 12, 118, 52], fill=(32, 14, 24, 175), outline=(220, 60, 80, 240), width=2)
+    d.line([(92, 16), (114, 48)], fill=(255, 90, 90, 235), width=2)
+    d.line([(114, 16), (92, 48)], fill=(255, 90, 90, 235), width=2)
+    save_img(img, os.path.join("Props", "bill_500k_uv_fake.png"))
+
+    # 8. Tools & Books (Legacy icon references kept crisp)
     # Magnifying Glass (64x64)
     img = Image.new("RGBA", (64, 64), P["trans"])
     d = ImageDraw.Draw(img)
@@ -606,10 +689,10 @@ def generate_kiosk_and_props():
     d.arc([14, 14, 34, 34], 200, 260, fill=P["steel_hi"], width=2)
     save_img(img, os.path.join("Props", "tool_magnifier.png"))
 
-    # UV Lamp (64x48)
+    # UV Lamp (64x48) — flashlight body cleanly right of beam tip
     img = Image.new("RGBA", (64, 48), P["trans"])
     d = ImageDraw.Draw(img)
-    d.polygon([(0, 8), (24, 18), (24, 30), (0, 40)], fill=(158, 84, 255, 95))
+    d.polygon([(0, 8), (24, 18), (24, 30), (0, 40)], fill=(158, 84, 255, 115))
     d.rectangle([24, 15, 36, 33], fill=P["gray_d"], outline=P["outline"])
     d.rectangle([36, 18, 60, 30], fill=P["gray_m"], outline=P["outline"])
     d.rectangle([25, 17, 29, 31], fill=P["uv_glow"])

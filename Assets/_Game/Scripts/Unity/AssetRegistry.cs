@@ -14,6 +14,22 @@ namespace Game4h15.Unity
         private static Sprite _fallbackSprite;
         private static bool _hookedFontRebuild;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            if (_hookedFontRebuild)
+            {
+                Font.textureRebuilt -= OnFontTextureRebuilt;
+                _hookedFontRebuild = false;
+            }
+            SpriteCache.Clear();
+            AudioCache.Clear();
+            _bodyFont = null;
+            _headingFont = null;
+            _titleFont = null;
+            _fallbackSprite = null;
+        }
+
         /// <summary>
         /// Pure ASCII / Lottery Digit Stamp font (Silkscreen-Regular, exact 8px multiples: 16/24/32/48).
         /// </summary>

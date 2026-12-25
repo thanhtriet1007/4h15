@@ -21,7 +21,7 @@ namespace Game4h15.Domain
                     PortraitPath = "Sprites/NPC/npc_coba",
                     Bio = "Lớn tuổi, đau chân, đi bộ bán vé khắp chợ bến đò nuôi cháu nhỏ.",
                     Loyalty = 70,
-                    DefaultTakeCount = 50
+                    DefaultTakeCount = 100
                 },
                 new SellerProfile
                 {
@@ -30,7 +30,7 @@ namespace Game4h15.Domain
                     PortraitPath = "Sprites/NPC/npc_ti",
                     Bio = "Chạy xe đạp giao trà đá & bán dạo. Nếu thương nó, nó sẽ báo tin mỗi khi thấy vỏ lãi Công An!",
                     Loyalty = 75,
-                    DefaultTakeCount = 40
+                    DefaultTakeCount = 80
                 },
                 new SellerProfile
                 {
@@ -39,7 +39,7 @@ namespace Game4h15.Domain
                     PortraitPath = "Sprites/NPC/npc_chusau",
                     Bio = "Chạy xuồng bán dọc 3 xã ven sông, lấy sỉ số lượng lớn.",
                     Loyalty = 65,
-                    DefaultTakeCount = 80
+                    DefaultTakeCount = 150
                 }
             };
         }
@@ -76,17 +76,23 @@ namespace Game4h15.Domain
 
             s.SettledToday = true;
             int sold = Math.Max(0, s.ConsignedToday - s.UnsoldToday);
-            long fairProfit = sold * (SurvivalStats.TicketSellerPrice - SurvivalStats.TicketWholesaleCost); // 300đ/tờ
+            long fairProfit = sold * (SurvivalStats.TicketSellerPrice - SurvivalStats.TicketWholesaleCost); // 500đ/tờ
 
             switch (choice)
             {
                 case SellerSettlementChoice.PayFairAndAcceptUnsold:
+                {
+                    long returnHandlingFee = s.UnsoldToday >= 15 ? s.UnsoldToday * 400 : 0; // Phí chạy ghe trả vé ế gấp giờ mưa
+                    long net = Math.Max(0, fairProfit - returnHandlingFee);
                     s.Loyalty = Math.Min(100, s.Loyalty + 8);
-                    stats.AddMoney(fairProfit);
+                    stats.AddMoney(net);
                     stats.AddKarma(6);
                     stats.AddReputation(4);
-                    return (fairProfit, 6, 0, 4,
-                        $"{s.Name} cảm kích cúi đầu: 'Cảm ơn chủ quầy thương người!' (Nhận lại {s.UnsoldToday} vé ế, lời {SurvivalStats.FormatVnd(fairProfit)}).");
+                    stats.AddMarketShare(2);
+                    string feeNote = returnHandlingFee > 0 ? $" (trừ {SurvivalStats.FormatVnd(returnHandlingFee)} phí ghe trả vé ế)" : "";
+                    return (net, 6, 0, 4,
+                        $"{s.Name} cảm kích cúi đầu: 'Cảm ơn chủ quầy thương người!' Nhận lại {s.UnsoldToday} vé ế, lời {SurvivalStats.FormatVnd(net)}{feeNote}.");
+                }
 
                 case SellerSettlementChoice.CutCommission:
                 {

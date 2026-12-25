@@ -42,6 +42,11 @@ namespace Game4h15.Tests
             RunTest("23. Playthrough Simulation: Ending 8 (Endless Tier 1 Mekong Master)", TestEnding8_EndlessTier1);
             RunTest("24. Persistent Meta-Album & Ascension Unlock Progression", TestMetaProgression);
             RunTest("25. Tactile Cash/Change Counting & Anti-Slop Diegetic Text Audit", TestTactileChangeAndAntiSlopAudit);
+            RunTest("26. Zero Negative-Money & Sign-Flip Immunity Stress Test", TestZeroNegativeMoneyStress);
+            RunTest("27. Undercover Cop Non-Softlock, Double-Click Guard & Save/Load Crime Integrity", TestSoftlockDoubleClickAndSaveIntegrity);
+            RunTest("28. Full Codebase Zero-Stat-Spoiler & Zero-Raw-Markdown Audit", TestFullCodebaseZeroStatSpoilers);
+            RunTest("29. Rival Kiosk MarketShare, Patience Timeout, WrongStation & Daily Seed", TestCompetitiveSystems);
+            RunTest("30. 30-Day Skilled vs Sloppy Economy Calibration (5 Seeds)", TestEconomyCalibration);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -160,16 +165,19 @@ namespace Game4h15.Tests
             var settle = uw.SettleLoDeBets(draws, stats);
             Assert(settle.netDelta < 0, "Forced Special tail hit should make player lose money on DauDuoi");
 
-            // Counterfeit crafting (high precision should pass)
+            // Counterfeit crafting (refill cash after DauDuoi wipeout, high precision should pass, 2nd craft same day blocked!)
+            stats.Money = 250000;
             var cf = uw.CraftAndDistributeFakeTicket(0.95f, 0.95f, 0, stats);
             Assert(cf.passed && cf.profit > 0, "High precision Tier 0 counterfeit should pass");
+            var cf2 = uw.CraftAndDistributeFakeTicket(0.95f, 0.95f, 0, stats);
+            Assert(!cf2.passed && cf2.profit == 0, "Second counterfeit craft on same day must be blocked!");
 
             // Ticket swap
             var draw = draws.Values.First();
             var bigTicket = lot.BuildWinningTicketForDraw(draw, "Prize1");
             var prize = lot.EvaluateTicketAgainstDraw(bigTicket, draw);
             var swapOk = uw.AttemptTicketSwap(true, 0.85f, bigTicket, prize, stats);
-            Assert(swapOk.swappedCleanly && swapOk.washedCash > 0 && stats.Karma < 0, "Ticket swap should wash cash & drop karma");
+            Assert(swapOk.swappedCleanly && swapOk.washedCash > 0 && stats.Karma < 0 && uw.StolenTicketsWaitingWash.Count == 1, "Ticket swap should wash cash, store wash evidence & drop karma");
         }
 
         private static void TestPoliceRaid()
@@ -178,12 +186,13 @@ namespace Game4h15.Tests
             var uw = new UnderworldEngine(415);
             var raidEng = new PoliceRaidEngine(415);
 
-            // Case A: Hide everything cleanly -> pass
+            // Case A: Hide everything cleanly -> pass (with secret_lock, HiddenDrawer is 100% safe!)
+            stats.OwnedUpgrades.Add("secret_lock");
             raidEng.StartRaid(stats, uw, hasEarlyWarning: true);
-            Assert(raidEng.CurrentRaid.HideTimeRemaining >= 7.5f, "Early warning should give ~8s");
-            raidEng.HideAllContraband(HidingSpot.BehindAltar);
-            var inspect = raidEng.RunInspection(stats);
-            Assert(inspect.cleanPass, "Hiding all items behind altar/water bucket should pass clean at Heat 65");
+            Assert(raidEng.CurrentRaid.HideTimeRemaining >= 6.0f, "Early warning should give ~6.5s");
+            raidEng.HideAllContraband(HidingSpot.HiddenDrawer);
+            var inspect = raidEng.RunInspection(stats, uw);
+            Assert(inspect.cleanPass, "Hiding all items in secret_lock drawer/water bucket should pass clean at Heat 65");
 
             // Case B: Leave exposed -> caught -> surrender -> arrest
             raidEng.StartRaid(stats, uw, hasEarlyWarning: false);
@@ -204,18 +213,18 @@ namespace Game4h15.Tests
             Assert(stats.OccultPactCount == 1 && stats.NextDayOccultGuaranteedTwoDigits.Length == 2, "Occult pact must grant 2-digit tomorrow hint");
         }
 
-        private static void PlayOneCleanDay(GameSessionController g, bool buyUpgrades = false)
+        private static void PlayOneCleanDay(GameSessionController g, bool buyUpgrades = false, bool sloppy = false)
         {
             g.TearCalendar();
             g.PerformAltarOffering("incense");
             g.OpenKioskForDay();
 
             int safety = 0;
-            while (g.Phase == DayPhase.SellingAndEvents && safety++ < 25)
+            while (g.Phase == DayPhase.SellingAndEvents && safety++ < 30)
             {
                 if (g.PoliceRaid.CurrentRaid != null && g.PoliceRaid.CurrentRaid.IsActive)
                 {
-                    g.PoliceRaid.HideAllContraband();
+                    g.PoliceRaid.HideAllContraband(HidingSpot.HiddenDrawer);
                     var res = g.FinishRaidHidingAndInspect();
                     if (!res.clean) g.ResolveRaidCaughtDecision("fine");
                     continue;
@@ -226,8 +235,28 @@ namespace Game4h15.Tests
                 {
                     case CustomerIntent.BuyNormalTicket:
                     case CustomerIntent.BuyFromDream:
-                        g.SellRackTicketToActiveCustomer(g.RackTickets[0].TicketId);
+                    {
+                        var picked = new List<string>();
+                        if (!sloppy && enc.Intent == CustomerIntent.BuyFromDream)
+                        {
+                            var match = g.RackTickets.FirstOrDefault(t => g.DreamBook.EvaluateDreamSale(enc.DreamId, t).matchedNumber);
+                            if (match != null) picked.Add(match.TicketId);
+                        }
+                        else if (!sloppy && !string.IsNullOrEmpty(enc.RequestedStationCode))
+                        {
+                            var match = g.RackTickets.FirstOrDefault(t => t.StationCode == enc.RequestedStationCode);
+                            if (match != null) picked.Add(match.TicketId);
+                        }
+                        foreach (var t in g.RackTickets)
+                        {
+                            if (picked.Count >= Math.Max(1, enc.TicketsRequestedCount)) break;
+                            if (!picked.Contains(t.TicketId)) picked.Add(t.TicketId);
+                        }
+                        long exactChange = Math.Max(0, enc.CashOffered - picked.Count * SurvivalStats.TicketRetailPrice);
+                        float elapsed = sloppy ? (enc.PatienceSeconds * 0.85f) : (enc.PatienceSeconds * 0.30f);
+                        g.SellTicketsWithChange(picked, exactChange, elapsed);
                         break;
+                    }
                     case CustomerIntent.SellerConsignment:
                         g.ResolveSellerEncounter(SellerSettlementChoice.PayFairAndAcceptUnsold);
                         break;
@@ -239,16 +268,31 @@ namespace Game4h15.Tests
                         g.ResolveCounterfeitRecruitment(false);
                         break;
                     case CustomerIntent.StoryOrStreetEvent:
+                    {
                         var ev = enc.StreetEvent;
+                        int choice = 0;
                         if (ev.Kind == StreetEventKind.FakeBill500kScam)
-                            g.ResolveStoryOrStreetEvent(ev.BillIsFake500k ? 2 : 0);
+                            choice = sloppy ? 0 : (ev.BillIsFake500k ? 2 : 0);
                         else if (ev.Kind == StreetEventKind.SnatchThiefDistraction)
-                            g.ResolveStoryOrStreetEvent(0, reflexSuccess: true);
+                        {
+                            g.ResolveStoryOrStreetEvent(0, reflexSuccess: !sloppy);
+                            break;
+                        }
                         else if (ev.Kind == StreetEventKind.PawnWeddingRingOffer)
-                            g.ResolveStoryOrStreetEvent(1); // Honestly decline pawn in clean run
+                            choice = 1;
+                        else if (ev.Kind == StreetEventKind.AnhHaiProtectionRacket)
+                            choice = 2;
+                        else if (ev.Kind == StreetEventKind.WanderingFortuneTeller)
+                            choice = 1;
                         else
-                            g.ResolveStoryOrStreetEvent(0);
+                        {
+                            long c0 = g.GetStoryChoiceCost(ev, 0);
+                            if (!g.Stats.CanAfford(c0))
+                                choice = string.IsNullOrEmpty(ev.OptionCLabel) ? 1 : 2;
+                        }
+                        g.ResolveStoryOrStreetEvent(choice);
                         break;
+                    }
                     default:
                         g.AdvanceToNextDayEncounter();
                         break;
@@ -273,7 +317,10 @@ namespace Game4h15.Tests
                 {
                     g.TodayDraws.TryGetValue(enc.PresentedTicket.StationCode, out var draw);
                     bool legit = g.Lottery.IsTicketLegitimateForPayout(enc.PresentedTicket, draw, g.Stats.CurrentDay, out _);
-                    g.ResolvePrizeClaim(legit ? "pay" : "call_police");
+                    if (sloppy && !legit && (g.Stats.CurrentDay % 3 == 0))
+                        g.ResolvePrizeClaim("pay");
+                    else
+                        g.ResolvePrizeClaim(legit ? "pay" : "call_police");
                 }
             }
 
@@ -460,10 +507,10 @@ namespace Game4h15.Tests
 
             eng.RestoreActive(new[] { "double_bottom_ledger", "river_backdoor", "japanese_razor", "antique_oil_lamp", "ancient_censer" });
             Assert(eng.GetLoDeHedgeRatio() == 0.5f, "Double-Bottom Ledger hedge mismatch");
-            Assert(eng.GetExtraRaidHideSeconds() >= 3.5f, "River Backdoor extra time mismatch");
+            Assert(eng.GetExtraRaidHideSeconds() >= 2.0f, "River Backdoor extra time mismatch");
             Assert(eng.GetCounterfeitGreenZoneScale() > 1.5f, "Japanese Razor green zone scale mismatch");
             Assert(eng.NegatesPowerOutage(), "Antique Oil Lamp must negate outage darkness");
-            Assert(eng.GetOccultHeldWinChance(-60) > 0.5, "Ancient Censer occult bonus mismatch");
+            Assert(eng.GetOccultHeldWinChance(-75) >= 0.35, "Ancient Censer occult bonus mismatch");
         }
 
         private static void TestNewspaperAndModifiers()
@@ -493,10 +540,20 @@ namespace Game4h15.Tests
             long cashOut = he.AcceptDeal();
             Assert(cashOut < 0 && Math.Abs(cashOut) < 4500000, "Accepted pawn deal should pay out less than ring value");
 
-            // Test patience collapse
-            var s2 = he.StartHaggle(HaggleContext.WashBrokerUtMap, 10000000, 0);
-            for (int i = 0; i < 6 && s2.IsActive; i++) he.PushHard();
-            Assert(s2.DealFailed && !s2.IsActive, "Repeated hard pushes must collapse haggle deal");
+            // Test patience collapse & confirm FinishHaggleAndContinue(false) resolves encounter cleanly (no infinite retry!)
+            var gH = new GameSessionController(415);
+            gH.StartNewGame(415);
+            gH.BeginDay(9);
+            gH.OpenKioskForDay();
+            while (gH.Phase == DayPhase.SellingAndEvents && gH.ActiveEncounter?.StreetEvent?.Kind != StreetEventKind.PawnWeddingRingOffer)
+                gH.AdvanceToNextDayEncounter();
+            var ringEnc = gH.ActiveEncounter;
+            Assert(ringEnc != null && ringEnc.StreetEvent.Kind == StreetEventKind.PawnWeddingRingOffer, "Day 9 must trigger PawnWeddingRingOffer");
+            gH.ResolveStoryOrStreetEvent(0); // Start haggle
+            for (int i = 0; i < 8 && gH.Haggle.Current.IsActive; i++) gH.Haggle.PushHard();
+            Assert(gH.Haggle.Current.DealFailed && !gH.Haggle.Current.IsActive, "Repeated hard pushes must collapse haggle deal");
+            gH.FinishHaggleAndContinue(false);
+            Assert(ringEnc.IsResolved && gH.ActiveEncounter != ringEnc, "Failed haggle must resolve & advance encounter (no infinite retry!)");
         }
 
         private static void TestMultiDayStoryArcs()
@@ -535,7 +592,7 @@ namespace Game4h15.Tests
             g.DayQueue.Enqueue(new CustomerEncounter { Intent = CustomerIntent.StoryOrStreetEvent, StreetEvent = fakeEv });
             g.AdvanceToNextDayEncounter();
             g.ResolveStoryOrStreetEvent(2); // Call police on fake bill
-            Assert(g.Stats.Money == before + 200000, "Calling police on real fake 500k bill must award 200k");
+            Assert(g.Stats.Money == before + 100000, "Calling police on real fake 500k bill must award 100k");
 
             // Snatch thief caught vs missed
             long beforeThief = g.Stats.Money;
@@ -545,7 +602,7 @@ namespace Game4h15.Tests
             g.DayQueue.Enqueue(new CustomerEncounter { Intent = CustomerIntent.StoryOrStreetEvent, StreetEvent = new StreetEventData { Kind = StreetEventKind.SnatchThiefDistraction } });
             g.AdvanceToNextDayEncounter();
             g.ResolveStoryOrStreetEvent(0, reflexSuccess: true);
-            Assert(g.Stats.Money == beforeThief + 150000, "Catching snatch thief must reward 150k");
+            Assert(g.Stats.Money == beforeThief + 120000, "Catching snatch thief must reward 120k");
         }
 
         private static void TestEnding7_SpiritAppeased()
@@ -623,6 +680,173 @@ namespace Game4h15.Tests
                 Assert(!combined.Contains("Karma") && !combined.Contains("Heat") && !combined.Contains("Uy tín"),
                     $"Found AI-slop stat spoiler in Day {day} event text: {combined}");
             }
+            Assert(g.Stats.Money >= 0, "Money must NEVER go negative!");
+        }
+
+        private static void TestZeroNegativeMoneyStress()
+        {
+            var st = new SurvivalStats { Money = 100000 };
+            Assert(!st.TrySpend(200000) && st.Money == 100000, "TrySpend must refuse unaffordable spend");
+            long em = st.ApplyMandatoryDeduction(500000);
+            Assert(st.Money == 0 && em > 0 && st.LoanSharkDebt == em, "Mandatory shortfall must convert cleanly into LoanSharkDebt with Money == 0");
+            long d0 = st.DeductUpToAvailable(300000);
+            Assert(d0 == 0 && st.Money == 0, "DeductUpToAvailable on 0 cash must stay 0");
+
+            var g = new GameSessionController(777);
+            g.StartNewGame(777);
+            g.Stats.Money = 10000;
+            g.BuyUpgrade("glass_cabinet");
+            Assert(g.Stats.Money == 10000 && !g.Stats.HasUpgrade("glass_cabinet"), "Cannot buy unaffordable upgrade");
+            g.PerformAltarOffering("banana");
+            Assert(g.Stats.Money == 10000 && !g.Stats.HasOfferedFruitToday, "Cannot buy unaffordable altar banana");
+            g.Stats.LoanSharkDebt = 500000;
+            g.PayLoanSharkDebt();
+            Assert(g.Stats.Money == 10000 && g.Stats.LoanSharkDebt == 500000, "Cannot pay unaffordable loan shark debt");
+        }
+
+        private static void TestSoftlockDoubleClickAndSaveIntegrity()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.Stats.UnlockedLoDe = true;
+            g.BeginDay(4);
+            g.OpenKioskForDay();
+            while (g.Phase == DayPhase.SellingAndEvents && g.ActiveEncounter?.Intent != CustomerIntent.UndercoverCopTrap)
+                g.AdvanceToNextDayEncounter();
+            Assert(g.ActiveEncounter?.Intent == CustomerIntent.UndercoverCopTrap, "Day 4 must have UndercoverCopTrap");
+            g.ResolveLoDeEncounter(true);
+            Assert(g.PoliceRaid.CurrentRaid.IsActive && g.ActiveEncounter == null, "Undercover trap must clear ActiveEncounter before raid!");
+            g.Stats.OwnedUpgrades.Add("secret_lock");
+            g.PoliceRaid.HideAllContraband(HidingSpot.HiddenDrawer);
+            var inspect = g.FinishRaidHidingAndInspect();
+            Assert(inspect.clean && g.ActiveEncounter != null && g.ActiveEncounter.Intent != CustomerIntent.UndercoverCopTrap,
+                "Surviving Undercover Cop raid must advance cleanly to next encounter without softlock!");
+
+            var enc = g.ActiveEncounter;
+            if (enc != null && (enc.Intent == CustomerIntent.BuyFromDream || enc.Intent == CustomerIntent.BuyNormalTicket))
+            {
+                string tid = g.RackTickets[0].TicketId;
+                g.SellTicketsWithChange(new List<string> { tid }, enc.ExpectedChange);
+                Assert(enc.IsResolved, "Encounter must be marked resolved after first click");
+                Assert(g.Stats.Money >= 0, "Money never negative after sale");
+            }
+
+            g.Stats.TimesSwappedTickets = 2;
+            g.Stats.TimesCaughtCounterfeit = 1;
+            g.Stats.TimesScammedSellers = 3;
+            g.Stats.MarketShare = 67;
+            g.Sellers.Sellers[0].Loyalty = 22;
+            g.Sellers.Sellers[0].HasQuit = true;
+            var payload = SaveSerializer.Capture(g);
+
+            var g2 = new GameSessionController(415);
+            SaveSerializer.RestoreStats(g2, payload);
+            Assert(g2.Stats.TimesSwappedTickets == 2 && g2.Stats.TimesCaughtCounterfeit == 1 && g2.Stats.TimesScammedSellers == 3,
+                "Save/Load must restore crime counters!");
+            Assert(g2.Stats.MarketShare == 67 && g2.Sellers.Sellers[0].Loyalty == 22 && g2.Sellers.Sellers[0].HasQuit,
+                "Save/Load must restore MarketShare & seller quit/loyalty state!");
+        }
+
+        private static void TestFullCodebaseZeroStatSpoilers()
+        {
+            string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
+            string scriptsRoot = Path.Combine(repoRoot, "Assets", "_Game", "Scripts");
+            var badPatterns = new[]
+            {
+                new Regex(@"[+-]\d+\s*(Karma|Heat|Uy tín|Nghiệp)", RegexOptions.IgnoreCase),
+                new Regex(@"Heat\s*x1\.4", RegexOptions.IgnoreCase),
+                new Regex(@"\(Thầy thật", RegexOptions.IgnoreCase),
+                new Regex(@"\(TRUE SECRET\)|\(ASCENSION\)|\(ENDLESS\)", RegexOptions.IgnoreCase),
+                new Regex(@"`10k\.\.100k`")
+            };
+            var violations = new List<string>();
+            foreach (var cs in Directory.GetFiles(scriptsRoot, "*.cs", SearchOption.AllDirectories))
+            {
+                string[] lines = File.ReadAllLines(cs);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string ln = lines[i].Trim();
+                    if (ln.StartsWith("//") || ln.StartsWith("///")) continue;
+                    foreach (var rx in badPatterns)
+                    {
+                        if (rx.IsMatch(ln))
+                            violations.Add($"{Path.GetFileName(cs)}:{i + 1}: {ln}");
+                    }
+                }
+            }
+            Assert(violations.Count == 0, "Found AI-slop stat spoilers:\n  " + string.Join("\n  ", violations));
+        }
+
+        private static void TestCompetitiveSystems()
+        {
+            var d1 = new GameSessionController();
+            var d2 = new GameSessionController();
+            d1.StartDailyChallenge();
+            d2.StartDailyChallenge();
+            Assert(d1.Stats.IsDailyChallenge && d1.Stats.RunSeed == d2.Stats.RunSeed, "Daily challenge must use deterministic YYYYMMDD seed");
+            Assert(d1.RackTickets[0].Digits == d2.RackTickets[0].Digits, "Daily challenge rack tickets must match identically across runs");
+
+            d1.OpenKioskForDay();
+            int shareBefore = d1.Stats.MarketShare;
+            int repBefore = d1.Stats.Reputation;
+            d1.HandleCustomerPatienceTimeout();
+            Assert(d1.Stats.MarketShare < shareBefore && d1.Stats.Reputation < repBefore, "Patience timeout must cost MarketShare & Reputation");
+
+            var lot = new LotteryEngine(415);
+            var draws = lot.RunDailyDraw(8);
+            var list = draws.Values.ToList();
+            var wrongStTicket = lot.BuildWinningTicketForDraw(list[0], "Prize5", TamperType.WrongStationMismatch, overrideWrongStation: lot.GetStationByCode(list[1].StationCode));
+            Assert(!lot.IsTicketLegitimateForPayout(wrongStTicket, list[1], 8, out string reason) && reason.Contains("Sai đài"),
+                "WrongStationMismatch must be flagged by IsTicketLegitimateForPayout");
+        }
+
+        private static void TestEconomyCalibration()
+        {
+            int[] seeds = { 415, 777, 1007, 2026, 8888 };
+            int skilledWins = 0;
+            int sloppyBankrupts = 0;
+            long sumW1 = 0, sumW2 = 0, sumW3 = 0, sumW4 = 0;
+
+            foreach (int seed in seeds)
+            {
+                var gs = new GameSessionController(seed);
+                gs.StartNewGame(seed, ascensionLevel: 0);
+                long w1 = 0, w2 = 0, w3 = 0, w4 = 0;
+                for (int day = 1; day <= 30 && gs.Phase != DayPhase.Ending; day++)
+                {
+                    PlayOneCleanDay(gs, buyUpgrades: false, sloppy: false);
+                    if (gs.Phase == DayPhase.NightLedger)
+                    {
+                        if (day == 7) w1 = gs.Stats.Money;
+                        if (day == 14) w2 = gs.Stats.Money;
+                        if (day == 21) w3 = gs.Stats.Money;
+                        if (day == 30) w4 = gs.Stats.Money;
+                        if (day == 2 && gs.Stats.CanAfford(400000) && !gs.Stats.HasUpgrade("uv_lamp")) gs.BuyUpgrade("uv_lamp");
+                        if (day == 8 && gs.Stats.CanAfford(650000) && !gs.Stats.HasUpgrade("iced_tea_jug")) gs.BuyUpgrade("iced_tea_jug");
+                        gs.PayDebtAndAdvanceToNextDay();
+                    }
+                    Assert(gs.Stats.Money >= 0, $"Negative money on Day {day} seed {seed}: {gs.Stats.Money}");
+                }
+                sumW1 += w1; sumW2 += w2; sumW3 += w3; sumW4 += w4;
+                if (gs.ActiveEnding == EndingType.GoodRiverHonor || gs.ActiveEnding == EndingType.SpiritAppeasedTrueGood || gs.ActiveEnding == EndingType.JackpotMiracle)
+                    skilledWins++;
+
+                var gl = new GameSessionController(seed);
+                gl.StartNewGame(seed, ascensionLevel: 0);
+                for (int day = 1; day <= 30 && gl.Phase != DayPhase.Ending; day++)
+                {
+                    PlayOneCleanDay(gl, buyUpgrades: false, sloppy: true);
+                    if (gl.Phase == DayPhase.NightLedger)
+                        gl.PayDebtAndAdvanceToNextDay();
+                    Assert(gl.Stats.Money >= 0, $"Sloppy negative money on Day {day}: {gl.Stats.Money}");
+                }
+                if (gl.ActiveEnding == EndingType.BankruptFleeByBoat)
+                    sloppyBankrupts++;
+            }
+
+            Console.WriteLine($"       (Skilled Honest avg cash before debt: W1={sumW1/seeds.Length/1e6:0.00}M/4.0M | W2={sumW2/seeds.Length/1e6:0.00}M/5.5M | W3={sumW3/seeds.Length/1e6:0.00}M/7.0M | W4={sumW4/seeds.Length/1e6:0.00}M/8.5M | Wins={skilledWins}/{seeds.Length} | Sloppy Bankrupts={sloppyBankrupts}/{seeds.Length})");
+            Assert(skilledWins >= 4, $"Skilled honest players should win at least 4/5 seeds (got {skilledWins}/5)");
+            Assert(sloppyBankrupts >= 3, $"Sloppy players should face real bankruptcy danger (got {sloppyBankrupts}/5 bankrupts)");
         }
     }
 }

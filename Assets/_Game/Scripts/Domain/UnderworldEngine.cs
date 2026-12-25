@@ -28,15 +28,19 @@ namespace Game4h15.Domain
             {
                 // Bị Công An Chìm gài bẫy!
                 stats.AddHeat(35);
-                return (false, "CẢNH BÁO! Gã khách móc thẻ ngành ra: 'Công an hình sự đây! Anh vừa ghi đề trái phép!' — Độ nóng pháp luật tăng vọt!");
+                return (false, "CẢNH BÁO! Gã khách móc thẻ ngành ra: 'Công an hình sự đây! Anh vừa ghi đề trái phép!' — Tiếng còi hụ vang sát đầu cầu!");
             }
+
+            string safeDigits = string.IsNullOrEmpty(twoDigits) ? "00" : twoDigits.Trim();
+            if (safeDigits.Length < 2) safeDigits = safeDigits.PadLeft(2, '0');
+            else if (safeDigits.Length > 2) safeDigits = safeDigits.Substring(safeDigits.Length - 2, 2);
 
             var bet = new LoDeBet
             {
                 BetId = $"LD{_betSeq++:000}",
                 CustomerName = customerName,
                 StationCode = stationCode,
-                TwoDigits = twoDigits.PadLeft(2, '0').Substring(0, 2),
+                TwoDigits = safeDigits,
                 BetType = type,
                 Stake = stake,
                 DayPlaced = stats.CurrentDay,
@@ -44,7 +48,7 @@ namespace Game4h15.Domain
             };
             ActiveLoDeBets.Add(bet);
             stats.AddMoney(stake); // Collect stake upfront!
-            stats.AddHeat(6);
+            stats.AddHeat(8);
             stats.AddKarma(-4);
 
             string typeLabel = type == LoDeBetType.BaoLo ? "Bao Lô" : "Đầu Đuôi";
@@ -75,23 +79,24 @@ namespace Game4h15.Domain
                 {
                     // Đầu (Giải 8) hoặc Đuôi (2 số cuối ĐB)
                     if (draw.Prize8 == bet.TwoDigits) hits++;
-                    if (draw.SpecialPrize.EndsWith(bet.TwoDigits)) hits++;
+                    if (!string.IsNullOrEmpty(draw.SpecialPrize) && draw.SpecialPrize.EndsWith(bet.TwoDigits)) hits++;
                 }
 
                 if (hits > 0)
                 {
-                    double mult = bet.BetType == LoDeBetType.BaoLo ? 3.5 : 14.0;
+                    double mult = bet.BetType == LoDeBetType.BaoLo ? 3.5 : 32.0;
                     long payout = (long)(bet.Stake * mult * hits * (1.0 - hedgeRatio));
                     totalPayoutToWinners += payout;
                     bet.PlayerNetDelta = bet.Stake - payout;
-                    stats.AddMoney(-payout);
-                    string hedgeNote = hedgeRatio > 0f ? " (đã đẩy 50% sang Anh Hai!)" : "";
-                    logs.Add($"BỂ KÈO LÔ ĐỀ! {bet.CustomerName} trúng {hits} nháy con {bet.TwoDigits} ({bet.StationCode}) — Chung {SurvivalStats.FormatVnd(payout)}{hedgeNote}!");
+                    long emergency = stats.ApplyMandatoryDeduction(payout);
+                    string hedgeNote = hedgeRatio > 0f ? " (đã chia nửa sang Anh Hai)" : "";
+                    string debtNote = emergency > 0 ? $" Hụt két phải ghi nợ nóng Anh Hai thêm {SurvivalStats.FormatVnd(emergency)}!" : "";
+                    logs.Add($"BỂ KÈO LÔ ĐỀ! {bet.CustomerName} trúng {hits} nháy con {bet.TwoDigits} ({bet.StationCode}) — Chung {SurvivalStats.FormatVnd(payout)}{hedgeNote}!{debtNote}");
                 }
                 else
                 {
                     long hedgeCut = hedgeRatio > 0f ? (long)(bet.Stake * 0.25) : 0;
-                    if (hedgeCut > 0) stats.AddMoney(-hedgeCut);
+                    if (hedgeCut > 0) stats.ApplyMandatoryDeduction(hedgeCut);
                     bet.PlayerNetDelta = bet.Stake - hedgeCut;
                     logs.Add($"Lô đề êm ru: {bet.CustomerName} đánh {bet.TwoDigits} trật lất — Bạn ăn {SurvivalStats.FormatVnd(bet.PlayerNetDelta)}.");
                 }
@@ -104,38 +109,44 @@ namespace Game4h15.Domain
         public (bool passed, long profit, string log) CraftAndDistributeFakeTicket(
             float scrapePrecision01, float glueAlignment01, int targetTier, SurvivalStats stats, bool hasJapaneseRazor = false)
         {
+            if (stats.HasCraftedFakeToday)
+                return (false, 0, "Hôm nay Lão Bảy đã gom đủ mối tuồn đi rồi — làm dày quá dễ bị Công An sờ gáy! Mai tính tiếp.");
+
             long materialCost = targetTier >= 3 ? 120000 : 50000;
-            stats.AddMoney(-materialCost);
+            if (!stats.TrySpend(materialCost))
+                return (false, 0, $"Không đủ {SurvivalStats.FormatVnd(materialCost)} mua giấy phôi và keo dán.");
 
-            // Quality formula from tactile mini-game inputs (0..1)
+            stats.HasCraftedFakeToday = true;
+
+            // Quality formula from tactile mini-game inputs (0..1) — strict threshold, zero luck fallback!
             float quality = Math.Max(0f, Math.Min(1f, scrapePrecision01 * 0.55f + glueAlignment01 * 0.45f));
-            if (stats.HasUpgrade("sharp_razor")) quality = Math.Min(1f, quality + 0.12f);
-            if (hasJapaneseRazor) quality = Math.Min(1f, quality + 0.14f);
+            if (stats.HasUpgrade("sharp_razor")) quality = Math.Min(1f, quality + 0.08f);
+            if (hasJapaneseRazor) quality = Math.Min(1f, quality + 0.12f);
 
-            // Tier 3 (Giải Ba - 5tr gross -> 2.5tr cut) unlocked by Japanese Razor relic!
             long grossReward = targetTier >= 3 ? 5000000 : (targetTier == 2 ? 2200000 : (targetTier == 1 ? 1200000 : 650000));
-            float difficulty = targetTier >= 3 ? 0.78f : (targetTier == 2 ? 0.72f : (targetTier == 1 ? 0.55f : 0.40f));
+            float difficulty = targetTier >= 3 ? 0.88f : (targetTier == 2 ? 0.80f : (targetTier == 1 ? 0.68f : 0.55f));
+            int razorHeatDiscount = stats.HasUpgrade("sharp_razor") ? 4 : 0;
 
-            double roll = _rng.NextDouble();
-            bool passed = quality >= difficulty || roll < quality * 0.85f;
+            bool passed = quality >= difficulty;
 
             stats.AddKarma(-15);
             if (passed)
             {
                 long yourCut = grossReward / 2; // Chia 50/50 với Lão Bảy Dao Lam
                 stats.AddMoney(yourCut);
-                stats.AddHeat(15 + targetTier * 4);
+                stats.AddHeat(Math.Max(10, 16 + targetTier * 4 - razorHeatDiscount));
                 return (true, yourCut - materialCost,
-                    $"Vé cạo sửa (Độ tinh xảo {quality * 100:0}%) đã qua mặt đại lý tỉnh bên! Lão Bảy chia cho bạn {SurvivalStats.FormatVnd(yourCut)}.");
+                    $"Nét cắt sắc ngọt không tì vết! Vé đã qua mặt đại lý tỉnh bên — Lão Bảy chia về tay {SurvivalStats.FormatVnd(yourCut)}.");
             }
             else
             {
                 stats.TimesCaughtCounterfeit++;
-                stats.AddHeat(28);
+                stats.AddHeat(30);
                 long hushMoney = 300000;
-                stats.AddMoney(-hushMoney);
+                long emergency = stats.ApplyMandatoryDeduction(hushMoney);
+                string debtNote = emergency > 0 ? $" Không đủ tiền mặt phải vay nóng Anh Hai {SurvivalStats.FormatVnd(emergency)} đắp vô!" : "";
                 return (false, -(materialCost + hushMoney),
-                    $"HỎNG RỒI! Vết dao cạo quá lộ (Độ tinh xảo {quality * 100:0}%), đại lý bên kia phát hiện! Bạn phải tốn {SurvivalStats.FormatVnd(hushMoney)} bịt miệng đàn em, Công An đang lần theo dấu!");
+                    $"HỎNG RỒI! Vết dao cạo quá lộ, đại lý bên kia phát hiện! Phải tốn {SurvivalStats.FormatVnd(hushMoney)} bịt miệng đàn em, Công An đang lần theo dấu!{debtNote}");
             }
         }
 
@@ -156,13 +167,15 @@ namespace Game4h15.Domain
                     "LỘ RỒI! Khách quay lại bắt gặp tay bạn đang giấu tờ vé trúng dưới gầm bàn! Cả bến sông xôn xao, có người chạy đi kêu Công An xã!");
             }
 
-            // Tráo trót lọt! Cò Út Mập rửa vé (lấy 30% hoa hồng rửa, cap reasonable gameplay payout for balance)
-            long effectiveNet = Math.Min(prize.NetPayout, 45000000); // Even for 2 tỷ ticket, cò rửa trả trước đợt 1 cực khủng 45tr đủ trả sạch nợ!
-            long washedCash = (long)(effectiveNet * 0.70);
+            // Tráo trót lọt! Cò Út Mập rửa vé (giữ tờ vé 2 ngày trong hộc gầm -> tang vật nếu Công An ập tới!)
+            StolenTicketsWaitingWash.Add(winningTicket.Clone());
+            long effectiveNet = Math.Min(prize.NetPayout, 26000000);
+            long washedCash = (long)(effectiveNet * 0.65);
             stats.AddMoney(washedCash);
             stats.AddKarma(-42);
-            stats.AddHeat(26);
-            stats.AddReputation(-10);
+            stats.AddHeat(28);
+            stats.AddReputation(-12);
+            stats.AddMarketShare(-6);
             stats.TimesSwappedTickets++;
 
             // Severe karma hit cracks the altar!
@@ -173,6 +186,30 @@ namespace Game4h15.Domain
                 $"Bạn nhanh tay tráo tờ {prize.PrizeName} rồi nói dối 'trật mất 1 nút'. Út Mập rửa vé giao bạn {SurvivalStats.FormatVnd(washedCash)} tiền mặt... Nhưng đèn bàn thờ Ông Địa bỗng chớp tắt lạnh người!");
         }
 
+        /// <summary>
+        /// Called when WaterBucket hides LoDeNotebook during a raid — water smears unsettled slips,
+        /// forfeiting 40% of unsettled stakes as compensation to angry bettors!
+        /// </summary>
+        public long DamageUnsettledLoDeFromWater(SurvivalStats stats)
+        {
+            long unsettled = ActiveLoDeBets.Where(b => !b.Settled && b.DayPlaced == stats.CurrentDay).Sum(b => b.Stake);
+            if (unsettled <= 0) return 0;
+            long loss = (long)(unsettled * 0.40);
+            stats.ApplyMandatoryDeduction(loss);
+            stats.AddReputation(-6);
+            foreach (var b in ActiveLoDeBets.Where(x => !x.Settled && x.DayPlaced == stats.CurrentDay))
+            {
+                b.Settled = true;
+                b.PlayerNetDelta = -(long)(b.Stake * 0.40);
+            }
+            return loss;
+        }
+
+        public void DecayWashedStolenTickets(int currentDay)
+        {
+            StolenTicketsWaitingWash.RemoveAll(t => currentDay - t.DrawDay >= 2);
+        }
+
         // --- 4. VAY NÓNG GIANG HỒ (ANH HAI BẾN PHÀ) ---
         public string TakeLoanSharkMoney(long amount, SurvivalStats stats)
         {
@@ -180,7 +217,7 @@ namespace Game4h15.Domain
             stats.AddMoney(amount);
             stats.LoanSharkDebt += repayment;
             stats.AddHeat(8);
-            return $"Anh Hai Bến Phà quăng cọc {SurvivalStats.FormatVnd(amount)} lên bàn: 'Tuần sau trả đủ {SurvivalStats.FormatVnd(repayment)}, thiếu một cắc tao đốt sạp!'";
+            return $"Anh Hai Bến Phà quăng cọc {SurvivalStats.FormatVnd(amount)} lên bàn: 'Tuần sau trả đủ {SurvivalStats.FormatVnd(repayment)}, quá hạn tao cộng thêm 25% tiền lời cắt cổ!'";
         }
     }
 }

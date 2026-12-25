@@ -60,7 +60,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Cô Ba Bán Dạo",
                     PortraitPath = "Sprites/NPC/npc_coba",
                     NarrativeText = "Cháu ơi... thằng cu Bi nhà cô sốt xuất huyết nằm ngoài trạm xá từ hôm qua, còn thiếu đúng 500 ngàn đóng tiền truyền nước. Cho cô ứng trước được hông, cô đi bán trả góp lại từng cọc!",
-                    HintText = "*Tay cô Ba run run bám mép gỗ, chiếc nón lá ướt nhẹp nước mưa.*",
+                    HintText = "<i>Tay cô Ba run run bám mép gỗ, chiếc nón lá ướt nhẹp nước mưa.</i>",
                     OptionALabel = "Đưa cô 500 ngàn lo viện phí cho cháu",
                     OptionBLabel = "Giữ cọc vé thế chấp, tính lời nóng",
                     OptionCLabel = "Lắc đầu khất — sạp cũng đang kẹt nợ"
@@ -76,7 +76,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Anh Ba Ghiền Số",
                     PortraitPath = "Sprites/NPC/npc_villager_m",
                     NarrativeText = "Coi giùm tui chỉ vàng cưới này đi chủ quầy! Thua bốn bữa liền rồi, nay tui chiêm bao thấy Thần Tài chắc cú về 79. Cầm đỡ cho tui lấy tiền gỡ lại, chiều xổ xong tui chuộc liền!",
-                    HintText = "*Mặt nhẫn vàng 18K còn khắc chữ kỷ niệm ngày cưới bên trong.*",
+                    HintText = "<i>Mặt nhẫn vàng 18K còn khắc chữ kỷ niệm ngày cưới bên trong.</i>",
                     OptionALabel = "Ngã giá cầm chiếc nhẫn",
                     OptionBLabel = "Đẩy trả lại, khuyên anh đem về cho vợ",
                     OptionCLabel = ""
@@ -92,7 +92,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Anh Hai Bến Phà",
                     PortraitPath = "Sprites/NPC/npc_anhhai",
                     NarrativeText = "Làm ăn khúc bến này mà chưa thấy chào hỏi anh em tiếng nào ta? Khách khứa dạo này ra vô tấp nập đó. Mỗi tuần đóng 300 ngàn tiền trà nước giữ yên bến bãi, tính sao?",
-                    HintText = "*Hai gã đàn em đứng khoanh tay ngay cầu gỗ phía sau.*",
+                    HintText = "<i>Hai gã đàn em đứng khoanh tay ngay cầu gỗ phía sau.</i>",
                     OptionALabel = "Đóng 300 ngàn cho êm chuyện",
                     OptionBLabel = "Xin làm chân rết ghi đề cấp dưới cho ổng",
                     OptionCLabel = "Từ chối thẳng — sạp bán vé nhà nước!"
@@ -108,7 +108,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Chị Tư",
                     PortraitPath = "Sprites/NPC/npc_villager_f",
                     NarrativeText = "Anh ơi... ổng lại đem nhẫn cưới ra đây cầm đánh số nữa phải hông anh? Trong nhà em vét sạch còn đúng 400 ngàn tiền sữa của con... Anh thương tình cho em chuộc lại, đừng đem bán tiệm vàng!",
-                    HintText = "*Đứa nhỏ ngủ gục trên vai mẹ, ngoài tiệm vàng trả chiếc nhẫn này hơn bốn triệu.*",
+                    HintText = "<i>Đứa nhỏ ngủ gục trên vai mẹ, ngoài tiệm vàng trả chiếc nhẫn này hơn bốn triệu.</i>",
                     OptionALabel = "Nhận 400 ngàn, trả nhẫn lại cho chị",
                     OptionBLabel = "Đem ra tiệm vàng bán đứt lấy hơn bốn triệu",
                     OptionCLabel = "Giữ giấy hẹn cho chị trả góp 1 triệu rưỡi"
@@ -124,7 +124,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Anh Hai Bến Phà",
                     PortraitPath = "Sprites/NPC/npc_anhhai",
                     NarrativeText = "Bữa trước nói ngọt mày hổng nghe! Tụi bây đâu, lật cái tủ kính sạp này coi nó cứng đầu được tới chiều không!",
-                    HintText = "*Cây tuýp sắt gõ cạch cạch lên mặt kính kẹp vé.*",
+                    HintText = "<i>Cây tuýp sắt gõ cạch cạch lên mặt kính kẹp vé.</i>",
                     OptionALabel = "Thổi còi gọi Công An xã xuống can thiệp",
                     OptionBLabel = "Đưa 600 ngàn dàn xếp tại chỗ",
                     OptionCLabel = ""
@@ -140,7 +140,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Thằng Tí",
                     PortraitPath = "Sprites/NPC/npc_ti",
                     NarrativeText = "Chú ơi! Bà Sáu Mập mới mở đại lý bên kia bến phà, bả đi rêu rao khắp chợ là sạp mình toàn bán vé cạo sửa với tráo vé của khách! Bả còn chèo kéo mấy cô chú bán dạo bỏ qua bển nữa!",
-                    HintText = "*Vài khách quen đi ngang đầu cầu cũng ngoái vô nhìn sạp với vẻ nghi ngại.*",
+                    HintText = "<i>Vài khách quen đi ngang đầu cầu cũng ngoái vô nhìn sạp với vẻ nghi ngại.</i>",
                     OptionALabel = "Châm bình trà đá miễn phí & treo bảng trả thưởng minh bạch",
                     OptionBLabel = "Thuê người tuồn vé giả sang sạp bả rồi mật báo Công An",
                     OptionCLabel = "Mặc kệ lời đồn, cứ bán như bình thường"
@@ -156,7 +156,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Cô Ba Bán Dạo",
                     PortraitPath = "Sprites/NPC/npc_coba",
                     NarrativeText = "Thằng cu Bi khỏe re xuất viện rồi cháu ơi! Cô đem trả đủ 500 ngàn, còn rủ mấy chị ghe trái cây chợ nổi ghé mua ủng hộ sạp cháu nguyên buổi sáng. Nải chuối xiêm đầu mùa này cô biếu cúng Ông Địa nè!",
-                    HintText = "*Ba chiếc ghe đầy ắp xoài với chôm chôm đang neo chờ trước sạp.*",
+                    HintText = "<i>Ba chiếc ghe đầy ắp xoài với chôm chôm đang neo chờ trước sạp.</i>",
                     OptionALabel = "Nhận lại tiền vốn và nải chuối cô biếu",
                     OptionBLabel = "Biếu luôn 500 ngàn đó cho cu Bi mua sữa uống",
                     OptionCLabel = ""
@@ -172,7 +172,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Lão Bảy 'Dao Lam'",
                     PortraitPath = "Sprites/NPC/npc_baydaolam",
                     NarrativeText = "Nguy rồi mày ơi! Thằng Đen đi đổi xấp vé cạo sửa bên thị trấn bị giữ lại trên đồn rồi! Giờ một là hùn 1 triệu rưỡi lo lót êm chuyện, hai là đẩy lẹ dấu vết qua một đứa bán dạo gánh giùm!",
-                    HintText = "*Mồ hôi ướt đẫm cổ áo Lão Bảy, tay lão gõ liên hồi xuống bàn.*",
+                    HintText = "<i>Mồ hôi ướt đẫm cổ áo Lão Bảy, tay lão gõ liên hồi xuống bàn.</i>",
                     OptionALabel = "Chi 1 triệu rưỡi chạy chọt bưng bít",
                     OptionBLabel = "Đổ vấy sang người bán dạo để thoát thân",
                     OptionCLabel = "Đốt hết đồ nghề, cắt đứt với Lão Bảy và nộp phạt"
@@ -188,7 +188,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Khám Thờ Ông Địa",
                     PortraitPath = "Sprites/Props/altar_cursed",
                     NarrativeText = "Lúc dịch khám thờ Ông Địa lau mạng nhện, một tờ vé số ố vàng từ 10 năm trước rớt ra — trúng Độc Đắc — kẹp cùng mảnh giấy run rẩy: 'Tôi đã tráo tờ vé của ông Chín chèo đò... đêm đó ổng nhảy sông. Tội này biết chừng nào trả hết...'",
-                    HintText = "*Gió từ ngã ba sông thổi lạnh buốt qua khe ván gỗ.*",
+                    HintText = "<i>Gió từ ngã ba sông thổi lạnh buốt qua khe ván gỗ.</i>",
                     OptionALabel = "Cất kỹ tờ vé cũ, dò hỏi tung tích con cháu ông Chín",
                     OptionBLabel = "Châm lửa đốt thành tro cho khuất mắt",
                     OptionCLabel = ""
@@ -204,7 +204,7 @@ namespace Game4h15.Domain
                     SpeakerName = "Cô Gái Bán Sen",
                     PortraitPath = "Sprites/NPC/npc_ghema",
                     NarrativeText = "Chiếc xuồng chở đầy bông sen trắng cặp bến chiều muộn — cô bé chèo xuồng chính là cháu nội mồ côi của ông Chín lái đò, sắp phải bỏ dở giấy báo nhập học trên thành phố vì thiếu ba triệu đóng học phí...",
-                    HintText = "*Khói nhang Ông Địa chiều nay bỗng bay vòng quanh tờ vé ố vàng trong ngăn kéo.*",
+                    HintText = "<i>Khói nhang Ông Địa chiều nay bỗng bay vòng quanh tờ vé ố vàng trong ngăn kéo.</i>",
                     OptionALabel = "Trao 3 triệu học phí và thắp nhang khấn tạ ông Chín",
                     OptionBLabel = "Làm thinh nhìn chiếc xuồng bông sen rời bến",
                     OptionCLabel = ""
@@ -230,15 +230,18 @@ namespace Game4h15.Domain
 
         private StreetEventData BuildFakeBill500kEvent()
         {
-            bool isFake = _rng.NextDouble() < 0.62;
+            bool isFake = _rng.NextDouble() < 0.60;
+            // NEVER spoil fake vs real by portrait! Randomize portrait cleanly so UV inspection truly matters!
+            string[] portraits = { "Sprites/NPC/npc_utmap", "Sprites/NPC/npc_villager_m", "Sprites/NPC/npc_villager_f", "Sprites/NPC/npc_chusau" };
+            string portrait = portraits[_rng.Next(portraits.Length)];
             return new StreetEventData
             {
                 Kind = StreetEventKind.FakeBill500kScam,
                 Title = "Tờ 500 Ngàn Giờ Phà Chạy",
                 SpeakerName = "Khách Vội Lên Phà",
-                PortraitPath = isFake ? "Sprites/NPC/npc_utmap" : "Sprites/NPC/npc_villager_m",
+                PortraitPath = portrait,
                 NarrativeText = "Lấy lẹ giùm tui 10 tờ đài nhà đi chủ quầy! Cầm tờ 500 ngàn thối lẹ tui 400 ngàn nghen, còi phà hú ngoài bến rồi kìa!",
-                HintText = "*Tờ 500 ngàn đặt gấp đôi trên mặt bàn — đưa Đèn UV rọi qua cửa sổ polymer trước khi thối tiền!*",
+                HintText = "<i>Tờ 500 ngàn đặt gấp đôi trên mặt bàn — rọi Đèn UV qua dây bảo hiểm và cửa sổ polymer trước khi thối tiền!</i>",
                 BillIsFake500k = isFake,
                 OptionALabel = "Nhận tiền & thối 400 ngàn tiền lẻ",
                 OptionBLabel = "Đẩy trả tờ tiền, không bán",
@@ -255,7 +258,7 @@ namespace Game4h15.Domain
                 SpeakerName = "Gã Hỏi Đường",
                 PortraitPath = "Sprites/NPC/npc_baydaolam",
                 NarrativeText = "Ủa chủ quầy! Ngoài cầu tàu có ai làm rớt cái bóp da xuống sông kìa... — KÌA! Bàn tay đồng bọn đang thò vô rút cọc vé trên bàn!!",
-                HintText = "*Chộp ngay bàn tay đang rụt về trước khi nó nhảy lên xe máy!*",
+                HintText = "<i>Chộp ngay bàn tay đang rụt về trước khi nó nhảy lên xe máy!</i>",
                 OptionALabel = "CHỤP CỔ TAY NÓ!!",
                 OptionBLabel = "",
                 OptionCLabel = ""
@@ -270,8 +273,8 @@ namespace Game4h15.Domain
                 Title = "Khách Xỉn Rượu Quậy Sạp",
                 SpeakerName = "Ông Bảy Xỉn",
                 PortraitPath = "Sprites/NPC/npc_chusau",
-                NarrativeText = "*Nồng nặc mùi đế Gò Đen* Sạp mày bán số xui tận mạng! Tao mua ba chiều trật cả ba, nay không đền tao đập bể cái tủ kính này!",
-                HintText = "*Bà con đi ngang đứng lại coi đông nghẹt trước cửa sạp.*",
+                NarrativeText = "<i>(Nồng nặc mùi đế Gò Đen)</i> Sạp mày bán số xui tận mạng! Tao mua ba chiều trật cả ba, nay không đền tao đập bể cái tủ kính này!",
+                HintText = "<i>Bà con đi ngang đứng lại coi đông nghẹt trước cửa sạp.</i>",
                 OptionALabel = "Rót ly trà đá mát, biếu 2 tờ vé dỗ ổng về",
                 OptionBLabel = hasAnhHaiProtection ? "Nháy mắt gọi mấy thằng đệ Anh Hai ra dắt đi" : "Nhờ dân phòng xã xuống giải tán",
                 OptionCLabel = "Quát đuổi thẳng ra khỏi bến"
@@ -287,7 +290,7 @@ namespace Game4h15.Domain
                 SpeakerName = "Thầy Tư Quẻ Xăm",
                 PortraitPath = "Sprites/NPC/npc_ongtu",
                 NarrativeText = "Cho lão xin ngụm nước mưa đỡ khát... Lão ngó bàn thờ thấy chiều nay sạp có vận động. Gửi lão trăm bạc tiền nhang đèn, lão gieo quẻ chỉ cho con số sáng chiều 4h15!",
-                HintText = "*Ống xăm tre cũ mòn bóng nước thời gian, chẳng rõ thầy linh thiệt hay thầy dạo.*",
+                HintText = "<i>Ống xăm tre cũ mòn bóng nước thời gian, chẳng rõ thầy linh thiệt hay thầy dạo.</i>",
                 OptionALabel = "Gửi 100 ngàn xin một quẻ số chiều nay",
                 OptionBLabel = "Rót ly trà mời thầy uống rồi thôi",
                 OptionCLabel = ""

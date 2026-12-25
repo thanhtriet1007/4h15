@@ -12,8 +12,17 @@ namespace UnityEngine
     public enum VerticalWrapMode { Truncate, Overflow }
     public enum RenderMode { ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace }
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
-    public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
+    public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, SubsystemRegistration }
     public enum SpriteMeshType { FullRect, Tight }
+    public enum ScreenOrientation { Portrait, LandscapeLeft, LandscapeRight, AutoRotation }
+    public static class SleepTimeout { public const int NeverSleep = -1; public const int SystemSetting = -2; }
+    public enum KeyCode { Escape = 27, Tab = 9, Alpha1 = 49, Alpha2 = 50 }
+
+    [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+    public class RequireComponent : Attribute
+    {
+        public RequireComponent(Type requiredComponent) { }
+    }
 
     [AttributeUsage(AttributeTargets.Method)]
     public class RuntimeInitializeOnLoadMethodAttribute : Attribute
@@ -66,6 +75,7 @@ namespace UnityEngine
         public Color(float r, float g, float b, float a = 1f) { this.r = r; this.g = g; this.b = b; this.a = a; }
         public static Color white => new Color(1, 1, 1, 1);
         public static Color black => new Color(0, 0, 0, 1);
+        public static Color clear => new Color(0, 0, 0, 0);
         public static Color Lerp(Color a, Color b, float t) => a;
     }
 
@@ -77,7 +87,8 @@ namespace UnityEngine
 
     public class RectOffset
     {
-        public RectOffset(int l, int r, int t, int b) { }
+        public int left, right, top, bottom;
+        public RectOffset(int l, int r, int t, int b) { left = l; right = r; top = t; bottom = b; }
     }
 
     public class Object
@@ -93,6 +104,7 @@ namespace UnityEngine
         public GameObject gameObject { get; } = new GameObject();
         public Transform transform { get; } = new Transform();
         public T GetComponent<T>() => default;
+        public T GetComponentInChildren<T>() => default;
         public T AddComponent<T>() where T : Component => default;
     }
 
@@ -103,6 +115,7 @@ namespace UnityEngine
     {
         public int childCount => 0;
         public void SetParent(Transform p, bool worldPosStays) { }
+        public void SetAsFirstSibling() { }
         public Transform GetChild(int i) => this;
     }
 
@@ -175,11 +188,25 @@ namespace UnityEngine
     public static class Application
     {
         public static int targetFrameRate;
+        public static bool isMobilePlatform => false;
         public static string persistentDataPath => ".";
+        public static void Quit() { }
     }
 
-    public static class Screen { public static int width = 1280, height = 720; public static Rect safeArea = new Rect(0, 0, 1280, 720); }
-    public static class Input { public static int touchCount => 0; }
+    public static class Screen
+    {
+        public static int width = 1280, height = 720;
+        public static float dpi = 96f;
+        public static int sleepTimeout = -2;
+        public static ScreenOrientation orientation = ScreenOrientation.LandscapeLeft;
+        public static Rect safeArea = new Rect(0, 0, 1280, 720);
+    }
+    public static class Input
+    {
+        public static int touchCount => 0;
+        public static bool multiTouchEnabled = true;
+        public static bool GetKeyDown(KeyCode k) => false;
+    }
     public static class Time { public static float unscaledTime => 0f; public static float unscaledDeltaTime => 0.016f; }
     public static class PlayerPrefs
     {
@@ -209,6 +236,9 @@ namespace UnityEngine
         public static float Min(float a, float b) => Math.Min(a, b);
         public static int Min(int a, int b) => Math.Min(a, b);
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+        public static float Floor(float f) => (float)Math.Floor(f);
+        public static int FloorToInt(float f) => (int)Math.Floor(f);
+        public static int RoundToInt(float f) => (int)Math.Round(f);
         public static float Sin(float f) => (float)Math.Sin(f);
         public static float Repeat(float t, float len) => t % len;
         public static float PingPong(float t, float len) => t % len;
@@ -281,12 +311,28 @@ namespace UnityEngine.UI
     public class GraphicRaycaster : Behaviour { }
     public class Mask : Behaviour { public bool showMaskGraphic; }
     public class RectMask2D : Behaviour { }
-    public class ScrollRect : Behaviour { public bool horizontal, vertical; public float scrollSensitivity; public RectTransform viewport, content; }
+    public class Scrollbar : Selectable
+    {
+        public enum Direction { LeftToRight, RightToLeft, BottomToTop, TopToBottom }
+        public Direction direction;
+        public RectTransform handleRect;
+    }
+    public class ScrollRect : Behaviour
+    {
+        public enum MovementType { Unrestricted, Elastic, Clamped }
+        public enum ScrollbarVisibility { Permanent, AutoHide, AutoHideAndExpandViewport }
+        public bool horizontal, vertical, inertia;
+        public float scrollSensitivity, decelerationRate;
+        public MovementType movementType;
+        public RectTransform viewport, content;
+        public Scrollbar verticalScrollbar;
+        public ScrollbarVisibility verticalScrollbarVisibility;
+    }
     public class LayoutElement : Behaviour { public float minHeight, preferredHeight; }
     public class HorizontalOrVerticalLayoutGroup : Behaviour
     {
         public float spacing;
-        public RectOffset padding;
+        public RectOffset padding = new RectOffset(0, 0, 0, 0);
         public bool childControlWidth, childControlHeight, childForceExpandWidth, childForceExpandHeight;
     }
     public class VerticalLayoutGroup : HorizontalOrVerticalLayoutGroup { }
@@ -295,6 +341,7 @@ namespace UnityEngine.UI
     {
         public enum Constraint { Flexible, FixedColumnCount, FixedRowCount }
         public Vector2 cellSize, spacing;
+        public RectOffset padding = new RectOffset(0, 0, 0, 0);
         public Constraint constraint;
         public int constraintCount;
     }
@@ -306,7 +353,7 @@ namespace UnityEngine.UI
     public class CanvasScaler : Behaviour
     {
         public enum ScaleMode { ConstantPixelSize, ScaleWithScreenSize }
-        public enum ScreenMatchMode { MatchWidthOrHeight }
+        public enum ScreenMatchMode { MatchWidthOrHeight, Expand, Shrink }
         public ScaleMode uiScaleMode;
         public Vector2 referenceResolution;
         public ScreenMatchMode screenMatchMode;
@@ -314,9 +361,15 @@ namespace UnityEngine.UI
     }
 }
 
+namespace UnityEngine.iOS
+{
+    [Flags]
+    public enum SystemGestureDeferMode { None = 0, TopEdge = 1, LeftEdge = 2, BottomEdge = 4, RightEdge = 8 }
+}
+
 namespace UnityEngine.EventSystems
 {
-    public class EventSystem : Behaviour { }
+    public class EventSystem : Behaviour { public int pixelDragThreshold = 10; }
     public class StandaloneInputModule : Behaviour { }
     public class PointerEventData { public int pointerId = -1; public Vector2 position; public Vector2 delta; public Camera pressEventCamera; }
     public interface IPointerDownHandler { void OnPointerDown(PointerEventData eventData); }
@@ -341,12 +394,14 @@ namespace UnityEditor
         public static bool GetBool(string k, bool def) => def;
         public static void SetBool(string k, bool v) { }
     }
-    public static class EditorApplication { public static Action delayCall; }
+    public static class EditorApplication { public static Action delayCall; public static bool isPlaying; }
     public static class PlayerSettings
     {
         public static string companyName, productName;
         public static UIOrientation defaultInterfaceOrientation;
-        public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight, runInBackground;
+        public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight, runInBackground, statusBarHidden;
+        public static class iOS { public static UnityEngine.iOS.SystemGestureDeferMode deferSystemGesturesMode; }
+        public static class Android { public static bool renderOutsideSafeArea; }
     }
     public class AssetImporter
     {

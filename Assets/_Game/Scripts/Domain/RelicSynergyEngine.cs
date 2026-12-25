@@ -45,53 +45,53 @@ namespace Game4h15.Domain
         public static readonly List<RelicDefinition> Catalog = new List<RelicDefinition>
         {
             new RelicDefinition("ancient_dream_book", "Sổ Mơ Đời Cố", RelicArchetype.Dreamer, "Giải Mộng",
-                "Giải trúng Sổ Mơ x2.5 tiền bo; tự đánh dấu số đuôi hợp vía ngay trên tủ kính.",
+                "Giải trúng Sổ Mơ được khách bo hậu hĩnh hơn hẳn; dễ gặp khách hợp vía hơn mỗi sáng.",
                 "Cuốn sổ chép tay mực tím từ thời ông cố, mép giấy thơm mùi giấy dó."),
-            new RelicDefinition("bienhoa_altar", "Tượng Ông Địa Gốm Biên Hòa", RelicArchetype.Dreamer, "Giải Mộng",
-                "Tăng mạnh tỷ lệ Tàn Nhang Cuốn Tròn; khi ôm vé ế lúc Đại Cát, Giải Tám tự nâng lên Giải Bảy (200k).",
+            new RelicDefinition("bienhoa_altar", "Tượng Ông Địa Men Ngọc", RelicArchetype.Dreamer, "Giải Mộng",
+                "Tăng mạnh điềm Tàn Nhang Cuốn Tròn; khi giữ vé đúng điềm lúc Đại Cát, lộc nhỏ dễ nâng lên Giải Bảy.",
                 "Nụ cười hiền hậu ánh men xanh lục bảo, dân chợ nổi đi ngang ai cũng chắp tay."),
             new RelicDefinition("generous_tea_pot", "Ấm Trà Đá Nghĩa Tình", RelicArchetype.Dreamer, "Giải Mộng",
-                "Khách say quậy quầy tự nguôi giận miễn phí; mỗi sáng +3 Uy Tín bến đò.",
+                "Khách say quậy quầy tự nguôi giận miễn phí; tiếng thơm sạp lan xa khắp bến đò mỗi sáng.",
                 "Bình trà đá miễn phí đặt góc quầy, giữ chân cả đám xe ôm lẫn thương lái."),
 
             new RelicDefinition("double_bottom_ledger", "Sổ Đề Hai Đáy", RelicArchetype.LoDeSyndicate, "Thư Ký Đề",
-                "Tự động đẩy 50% rủi ro bể hụi lô đề lên Anh Hai Bến Phà (chia lại 25% tiền thắng để khỏi cháy túi).",
+                "Tự động chia nửa rủi ro bể hụi lô đề lên Anh Hai Bến Phà (chia lại một phần tiền ăn để khỏi cháy túi).",
                 "Trên mặt là sổ ghi nợ trà đá, lật miếng bìa carton dưới đáy mới ra phơi bao lô."),
             new RelicDefinition("river_backdoor", "Cửa Hậu Ven Sông", RelicArchetype.LoDeSyndicate, "Thư Ký Đề",
-                "Cộng thêm +3.5 giây giấu tang vật khi vỏ lãi Công An xã ập vô kiểm tra.",
+                "Kéo dài thêm thời gian giấu tang vật khi vỏ lãi Công An xã ập vô kiểm tra bất ngờ.",
                 "Tấm ván sàn đóng hờ ngay chân bàn — đẩy một cái là sổ sách rớt thẳng xuống sông."),
             new RelicDefinition("five_element_charm", "Bùa Ngũ Hành Hộ Thân", RelicArchetype.LoDeSyndicate, "Thư Ký Đề",
-                "Giảm 50% tiền phạt hành chính & tiền đút lót nếu lỡ bị lộ tang vật.",
+                "Giảm nửa tiền phạt hành chính và tiền lo lót nếu lỡ bị phát hiện tang vật.",
                 "Lá bùa giấy vàng gấp tam giác kẹt trong bóp da, giúp qua nhiều cơn sóng gió."),
 
             new RelicDefinition("japanese_razor", "Lưỡi Dao Lam Nhật", RelicArchetype.Forger, "Dao Lam",
-                "Vùng xanh mini-game cạo/ghép vé giả rộng gấp đôi & mở chế vé Giải Ba (chia 2.5 tr).",
+                "Cạo mực ít mòn giấy, dễ căn chuẩn mép số hơn và mở chế vé Giải Ba cùng Lão Bảy.",
                 "Thép mỏng như cánh chuồn chuồn, lướt qua mặt giấy không để lại một sợi xơ."),
             new RelicDefinition("charity_front", "Vỏ Bọc Từ Thiện", RelicArchetype.Forger, "Dao Lam",
-                "Mỗi lần trả thật vé trúng nhỏ hoặc giúp người bán dạo sẽ tự tẩy sạch -6 Heat Công An.",
+                "Mỗi lần trả thật vé trúng hoặc giúp người bán dạo sẽ làm dịu hẳn nghi ngờ của dân phòng xã.",
                 "Treo tấm bảng 'Ủng hộ xuồng đò nghèo' ngay trước sạp — cán bộ nhìn vô cũng mềm lòng."),
             new RelicDefinition("alluvial_stamp", "Con Dấu Phù Sa", RelicArchetype.Forger, "Dao Lam",
-                "Vé ế trả về Tổng đại lý lúc 15:45 được hoàn thêm 2.000đ/tờ phí giữ cọc; bán vé đúng đài x1.4 lời.",
+                "Vé ế trả về Tổng đại lý lúc 15:45 được hoàn thêm phí giữ cọc; bán vé đúng đài lời hơn hẳn.",
                 "Con dấu gỗ khắc tay uy tín lâu năm với nhà xe giao vé liên tỉnh."),
 
             new RelicDefinition("ancient_censer", "Lư Hương Đá Cổ", RelicArchetype.Occult, "Lộc Âm",
-                "Cứ mỗi -20 Karma, tỷ lệ vé ế bạn ôm trúng Giải Sáu (400k) tăng thêm +18% (tối đa +72%).",
+                "Càng dấn sâu chuyện khuất tất, tờ vé ế đầu tiên bạn giữ lúc 15:45 càng dễ trúng Giải Bảy đầy ma mị.",
                 "Khói nhang từ lư đá này không bay lên trời mà cứ là là sát mặt sông."),
             new RelicDefinition("antique_oil_lamp", "Đèn Dầu Hột Vịt Cổ", RelicArchetype.Occult, "Lộc Âm",
-                "Miễn nhiễm tối mù khi Cúp Điện Chiều Mưa & tự phát hiện Tiền Âm Phủ không cần bật UV.",
+                "Giữ quầy sáng rõ khi Cúp Điện Chiều Mưa & soi thấu ngay Tiền Âm Phủ lẫn tiền giả.",
                 "Ngọn bấc nhỏ cháy xanh lè khi có gió lạnh thổi ngược từ bãi bần."),
             new RelicDefinition("ghost_pact_beads", "Chuỗi Hạt Trầm Âm", RelicArchetype.Occult, "Lộc Âm",
-                "Giới hạn Giao Kèo Lộc Âm tăng từ 3 lên 4 lần trước khi mất vía; giảm nửa Karma mất khi nhận Lộc Âm.",
+                "Chịu đựng được thêm một lần Giao Kèo Lộc Âm nữa trước khi mất vía; giảm bớt oán khí khi nhận lộc âm.",
                 "Tràng hạt 18 viên đen nhánh vớt được dưới chân cầu gỗ cũ."),
 
             new RelicDefinition("triple_loupe", "Kính Lúp Đồng Ba Tầng", RelicArchetype.Grifter, "Cò Bến Phà",
-                "Tự báo lỗi vé giả & phát hiện ngay tờ Tiền Giả 500k mà không cần dò thủ công.",
+                "Vừa đặt lên mặt bàn đã tự phát sáng vạch lỗi vé cạo sửa & tờ tiền giả 500 ngàn.",
                 "Kính lúp thợ kim hoàn cũ của tiệm vàng Chợ Lớn truyền lại."),
             new RelicDefinition("silver_tongue", "Miệng Lưỡi Cò Bến Phà", RelicArchetype.Grifter, "Cò Bến Phà",
-                "Thanh kiên nhẫn khi Mặc Cả (cầm nhẫn, Út Mập, Lão Bảy) tăng +35%, ép giá lời hơn hẳn.",
+                "Khách ngã giá kiên nhẫn hơn hẳn khi kỳ kèo, dễ ép được giá hời về tay.",
                 "Nói ngọt như mía lùi, dụ khách gật đầu trước khi kịp đếm tiền."),
             new RelicDefinition("quick_hands", "Tay Nhanh Hơn Mắt", RelicArchetype.Grifter, "Cò Bến Phà",
-                "Cộng +1.5 giây phản xạ trong mini-game Tráo Vé Ông Tư & Chụp Tay Kẻ Trộm Dàn Cảnh.",
+                "Thêm thời gian phản xạ khi tráo tờ vé trúng hoặc chộp cổ tay tụi dàn cảnh móc vé.",
                 "Xào xấp vé trăm tờ một tay không rớt một mép giấy.")
         };
 
@@ -149,12 +149,12 @@ namespace Game4h15.Domain
         public void SkipDraft() => PendingDraftChoices.Clear();
 
         // --- COMPOSABLE GAMEPLAY RULE MODIFIERS ---
-        public float GetDreamTipMultiplier() => Has("ancient_dream_book") ? 2.5f : 1.0f;
-        public float GetStationProfitMultiplier() => Has("alluvial_stamp") ? 1.4f : 1.0f;
-        public float GetExtraRaidHideSeconds() => Has("river_backdoor") ? 3.5f : 0f;
+        public float GetDreamTipMultiplier() => Has("ancient_dream_book") ? 1.75f : 1.0f;
+        public float GetStationProfitMultiplier() => Has("alluvial_stamp") ? 1.25f : 1.0f;
+        public float GetExtraRaidHideSeconds() => Has("river_backdoor") ? 2.2f : 0f;
         public float GetPolicePenaltyScale() => Has("five_element_charm") ? 0.5f : 1.0f;
-        public float GetCounterfeitGreenZoneScale() => Has("japanese_razor") ? 1.85f : 1.0f;
-        public float GetReactionBonusSeconds() => Has("quick_hands") ? 1.5f : 0f;
+        public float GetCounterfeitGreenZoneScale() => Has("japanese_razor") ? 1.65f : 1.0f;
+        public float GetReactionBonusSeconds() => Has("quick_hands") ? 1.3f : 0f;
         public int GetHagglePatienceBonus() => Has("silver_tongue") ? 35 : 0;
         public float GetLoDeHedgeRatio() => Has("double_bottom_ledger") ? 0.5f : 0f;
         public int GetMaxOccultPactsBeforeCurse() => Has("ghost_pact_beads") ? 4 : 3;
@@ -164,8 +164,8 @@ namespace Game4h15.Domain
         public double GetOccultHeldWinChance(int karma)
         {
             if (!Has("ancient_censer") || karma >= 0) return 0.0;
-            int steps = Math.Min(4, Math.Abs(karma) / 20);
-            return steps * 0.18;
+            int steps = Math.Min(4, Math.Abs(karma) / 25);
+            return steps * 0.12; // Max 48% on FIRST held ticket only (200k Prize 7), prevents infinite farm!
         }
     }
 }

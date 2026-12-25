@@ -50,6 +50,7 @@ namespace Game4h15.Domain
         private long _dayStartMoney;
         private int _dayStartKarma;
         private int _dayStartHeat;
+        private int _dayStartMarketShare;
         private long _todayTicketSalesProfit;
         private long _todayHeldWinnings;
         private long _todayHeldLoss;
@@ -65,6 +66,7 @@ namespace Game4h15.Domain
         public event Action<HaggleSession> OnHaggleStarted;
         public event Action<List<RelicDefinition>> OnRelicDraftOffered;
         public event Action<EndingType> OnEndingTriggered;
+        public event Action OnAutoSaveRequested;
 
         public GameSessionController(int seed = 415)
         {
@@ -90,11 +92,15 @@ namespace Game4h15.Domain
             Meta = meta ?? new MetaProfile();
         }
 
-        public void StartNewGame(int seed = 415, int ascensionLevel = -1)
+        public void StartNewGame(int seed = 415, int ascensionLevel = -1, bool isDailyChallenge = false)
         {
             InitializeEngines(seed);
             Stats = new SurvivalStats();
-            Stats.AscensionLevel = ascensionLevel >= 0 ? Math.Min(5, ascensionLevel) : Meta.SelectedAscension;
+            Stats.RunSeed = seed;
+            Stats.IsDailyChallenge = isDailyChallenge;
+            Stats.AscensionLevel = ascensionLevel >= 0 ? Math.Min(5, ascensionLevel) : (isDailyChallenge ? 0 : Meta.SelectedAscension);
+            if (Stats.AscensionLevel >= 5) Stats.Money = 800000;
+            if (Stats.AscensionLevel >= 2) Stats.MarketShare = 45;
             Meta.TotalRunsPlayed++;
 
             ActiveEnding = EndingType.None;
@@ -106,6 +112,25 @@ namespace Game4h15.Domain
             BeginDay(1);
         }
 
+        public void StartDailyChallenge()
+        {
+            int seed = DateTime.Now.Year * 10000 + DateTime.Now.Month * 100 + DateTime.Now.Day;
+            StartNewGame(seed, ascensionLevel: 0, isDailyChallenge: true);
+            NotifyToast($"THỬ THÁCH BẾN SÔNG HÔM NAY ({DateTime.Now:dd/MM/yyyy}) — Cùng bộ đề cố định để đua điểm!");
+        }
+
+        public void ReturnToTitle()
+        {
+            Phase = DayPhase.Title;
+            ActiveEncounter = null;
+            Underworld.ActiveLoDeBets.Clear();
+            Underworld.StolenTicketsWaitingWash.Clear();
+            Relics.SkipDraft();
+            Haggle.WalkAway();
+            if (PoliceRaid.CurrentRaid != null) PoliceRaid.CurrentRaid.IsActive = false;
+            OnStateChanged?.Invoke();
+        }
+
         public void ContinueIntoEndlessMode()
         {
             Stats.IsEndlessMode = true;
@@ -114,10 +139,10 @@ namespace Game4h15.Domain
             Stats.TotalDebtRemaining = 0;
             int nextEndlessDay = Math.Max(SurvivalStats.MaxDays + 1, Stats.CurrentDay + 1);
             BeginDay(nextEndlessDay);
-            NotifyToast("CHÀO MỪNG TỚI CHẾ ĐỘ LEO CẤP ĐẠI LÝ (ENDLESS)! Thăng cấp lên Quầy Chợ Nổi (Cấp 3)!");
+            NotifyToast("CHÀO MỪNG CHẾ ĐỘ LEO CẤP ĐẠI LÝ! Sạp gỗ chính thức lên hạng Quầy Chợ Nổi!");
         }
 
-        public void BeginDay(int day)
+        public void BeginDay(int day, bool isRestoredFromSave = false)
         {
             Stats.CurrentDay = day;
             Stats.UpdateAgencyTierForDay();
@@ -127,10 +152,19 @@ namespace Game4h15.Domain
             Stats.HasOfferedFruitToday = false;
             Stats.HasOfferedCoffeeToday = false;
             Stats.HasTornCalendarToday = false;
+            Stats.HasCraftedFakeToday = false;
+            Stats.HasRolledMorningOmenToday = false;
+            Stats.DailyExactChangeStreak = 0;
+            Stats.DayMistakeCount = 0;
+            Stats.DayPerfectServiceCount = 0;
             Stats.FortuneTellerHintTail = "";
 
-            Stats.TodayOccultGuaranteedTwoDigits = Stats.NextDayOccultGuaranteedTwoDigits;
-            Stats.NextDayOccultGuaranteedTwoDigits = "";
+            if (!isRestoredFromSave)
+            {
+                Stats.TodayOccultGuaranteedTwoDigits = Stats.NextDayOccultGuaranteedTwoDigits;
+                Stats.NextDayOccultGuaranteedTwoDigits = "";
+                Underworld.DecayWashedStolenTickets(day);
+            }
 
             Clock.ResetToMorning();
             Phase = DayPhase.MorningPrep;
@@ -142,6 +176,7 @@ namespace Game4h15.Domain
             _dayStartMoney = Stats.Money;
             _dayStartKarma = Stats.Karma;
             _dayStartHeat = Stats.PoliceHeat;
+            _dayStartMarketShare = Stats.MarketShare;
             _todayTicketSalesProfit = 0;
             _todayHeldWinnings = 0;
             _todayHeldLoss = 0;
@@ -153,8 +188,9 @@ namespace Game4h15.Domain
 
             // Weekly escalating modifier
             ActiveWeeklyModifier = MorningNewspaperEngine.GetWeeklyModifier(day, Stats.AscensionLevel);
+            double outageChance = Stats.AscensionLevel >= 4 ? 0.36 : 0.22;
             IsPowerOutageToday = (ActiveWeeklyModifier == WeeklyModifierType.PowerOutageStorm && (day % 2 == 0)) ||
-                                 (day >= 17 && _rng.NextDouble() < 0.22);
+                                 (day >= 17 && _rng.NextDouble() < outageChance);
 
             // Weather rhythm driven by Weekly Modifiers & Full Moon
             if (ActiveWeeklyModifier == WeeklyModifierType.GhostMonth || Stats.IsFullMoonDay() || Stats.Karma <= -40)
@@ -166,31 +202,55 @@ namespace Game4h15.Domain
             else
                 Weather = WeatherType.Clear;
 
-            // Passive upgrade & relic bonuses
-            if (Stats.HasUpgrade("iced_tea_jug")) Stats.AddReputation(2);
-            if (Relics.Has("generous_tea_pot")) Stats.AddReputation(3);
-
-            // Weekly Anh Hai Protection fee check if player agreed to protection
-            if (Stats.Blackboard.AnhHaiArcStage == 1 && day > 10 && day % 7 == 3)
+            if (!isRestoredFromSave)
             {
-                if (Stats.Money >= 300000)
+                // Rival Kiosk ("Sạp Bà Sáu Mập") daily competitive pressure from Day 4+!
+                if (day >= 4 && Stats.Blackboard.RivalShopArcStage != 2)
                 {
-                    Stats.AddMoney(-300000);
+                    int drain = (Weather == WeatherType.TropicalRain || Stats.AscensionLevel >= 2) ? 5 : 3;
+                    Stats.AddMarketShare(-drain);
+                }
+
+                // Passive upgrade & relic bonuses
+                if (Stats.HasUpgrade("iced_tea_jug"))
+                {
+                    Stats.AddReputation(1);
+                    Stats.AddMarketShare(2);
+                }
+                if (Relics.Has("generous_tea_pot"))
+                {
+                    Stats.AddReputation(2);
+                    Stats.AddMarketShare(2);
+                }
+
+                // Weekly Anh Hai Protection fee check if player agreed to protection
+                if (Stats.Blackboard.AnhHaiArcStage == 1 && day > 10 && day % 7 == 3)
+                {
+                    long emergency = Stats.ApplyMandatoryDeduction(300000);
                     _todayFinesAndExpenses += 300000;
-                    _todayHighlights.Add("Đóng 300k tiền bảo kê tuần cho Anh Hai Bến Phà — bến đò yên ổn.");
+                    _todayHighlights.Add(emergency > 0
+                        ? $"Không đủ tiền đóng bảo kê tuần cho Anh Hai — ổng tự ghi nợ nóng thêm {SurvivalStats.FormatVnd(emergency)}!"
+                        : "Đóng 300k tiền bảo kê tuần cho Anh Hai Bến Phà — bến đò yên ổn.");
                 }
             }
 
-            // Generate Morning Newspaper reacting to player's past choices!
-            TodayPaper = MorningNewspaperEngine.GenerateMorningPaper(day, Stats, Stats.Blackboard, ActiveWeeklyModifier, IsPowerOutageToday);
-            Stats.Blackboard.YesterdayMajorEvent = "";
+            // Daily clue station & 2-digit hint for clue-driven 15:45 speculation
+            var stationsToday = Lottery.GetStationsForDay(day);
+            Stats.ClueStationCode = stationsToday[_rng.Next(stationsToday.Count)].Code;
+            Stats.ClueDigitHint = $"{_rng.Next(0, 100):00}";
 
+            // Roll daily omen ONCE per morning (offerings boost tomorrow's luck instead of rerolling today!)
             Altar.EvaluateDailyOmen(Stats, boostBlessing: Relics.Has("bienhoa_altar"));
             Sellers.PrepareMorningConsignment(Weather);
+
+            // Generate Morning Newspaper reacting to player's past choices + Rival Market Share + clue!
+            TodayPaper = MorningNewspaperEngine.GenerateMorningPaper(day, Stats, Stats.Blackboard, ActiveWeeklyModifier, IsPowerOutageToday);
+            Stats.Blackboard.YesterdayMajorEvent = "";
 
             var seededTails = new List<string>();
             if (!string.IsNullOrEmpty(Stats.TodayOccultGuaranteedTwoDigits))
                 seededTails.Add(Stats.TodayOccultGuaranteedTwoDigits);
+            seededTails.Add(Stats.ClueDigitHint);
 
             var dream1 = DreamBook.Entries[(day * 3 + _rng.Next(0, 4)) % DreamBook.Entries.Count];
             var dream2 = DreamBook.Entries[(day * 5 + 7 + _rng.Next(0, 4)) % DreamBook.Entries.Count];
@@ -205,16 +265,25 @@ namespace Game4h15.Domain
             OnStateChanged?.Invoke();
         }
 
+        private float ComputeCustomerPatience(bool isRushHour)
+        {
+            float baseSec = isRushHour ? 18f : 28f;
+            if (Weather == WeatherType.TropicalRain || IsPowerOutageToday) baseSec -= 2f;
+            float ascScale = Math.Max(0.70f, 1.0f - Stats.AscensionLevel * 0.06f);
+            return Math.Max(12f, baseSec * ascScale);
+        }
+
         private void BuildDayEncounterQueue(int day, DreamEntry dream1, DreamEntry dream2)
         {
             DayQueue.Clear();
             var stationsToday = Lottery.GetStationsForDay(day);
             string st0 = stationsToday[0].Code;
             string st1 = stationsToday[1].Code;
+            string st2 = stationsToday.Count > 2 ? stationsToday[2].Code : st0;
 
-            // 1. Morning Dreamer (varied authentic Mekong greetings + cash bill for tactile change counting!)
-            long[] morningBills = { 20000, 50000, 100000 };
-            int reqCnt1 = 1 + (day % 2); // 1 or 2 tickets (10k or 20k)
+            // 1. Morning Dreamer
+            long[] morningBills = { 50000, 100000, 200000 };
+            int reqCnt1 = 1 + (day % 2);
             long bill1 = morningBills[(day + 1) % morningBills.Length];
             if (bill1 < reqCnt1 * 10000) bill1 = 50000;
 
@@ -234,13 +303,14 @@ namespace Game4h15.Domain
                 RequestedStationCode = dream1.PreferredStation,
                 OpeningDialogue = dreamOpeners[day % dreamOpeners.Length],
                 SubHint = Relics.Has("ancient_dream_book")
-                    ? $"*Sổ Mơ Đời Cố lật sẵn trang '{dream1.Title}': số {string.Join(", ", dream1.LuckyNumbers)} ({dream1.PreferredStation}).*"
-                    : $"*Khách đặt tờ {SurvivalStats.FormatVnd(bill1)} lên mặt gỗ, chờ bạn dò Sổ Mơ.*",
+                    ? $"<i>Sổ Mơ Đời Cố lật sẵn trang '{dream1.Title}': số {string.Join(", ", dream1.LuckyNumbers)} ({dream1.PreferredStation}).</i>"
+                    : $"<i>Khách đặt tờ {SurvivalStats.FormatVnd(bill1)} lên mặt gỗ, chờ bạn dò Sổ Mơ.</i>",
                 TicketsRequestedCount = reqCnt1,
-                CashOffered = bill1
+                CashOffered = bill1,
+                PatienceSeconds = ComputeCustomerPatience(false)
             });
 
-            // 2. Story Arc OR Gritty Street Event (Days 4..30+ — keeps EVERY day fresh!)
+            // 2. Story Arc OR Gritty Street Event (Days 4..30+)
             var streetEv = StoryArcs.PickDailyStoryOrStreetEvent(day, Stats, Stats.Blackboard, ActiveWeeklyModifier);
             if (streetEv != null)
             {
@@ -253,12 +323,13 @@ namespace Game4h15.Domain
                     StreetEvent = streetEv,
                     IsStoryScripted = true,
                     OpeningDialogue = streetEv.NarrativeText,
-                    SubHint = streetEv.HintText
+                    SubHint = streetEv.HintText,
+                    PatienceSeconds = 0f
                 });
             }
             else
             {
-                int reqNorm = 2;
+                int reqNorm = 2 + (day % 2);
                 long billNorm = 100000;
                 DayQueue.Enqueue(new CustomerEncounter
                 {
@@ -268,35 +339,80 @@ namespace Game4h15.Domain
                     Intent = CustomerIntent.BuyNormalTicket,
                     RequestedStationCode = st0,
                     OpeningDialogue = $"Lấy lẹ giùm chú {reqNorm} tờ {stationsToday[0].DisplayName} chiều nay đi cháu, đò sắp cặp bến rồi!",
-                    SubHint = $"*Khách đưa tờ {SurvivalStats.FormatVnd(billNorm)} mua {reqNorm} tờ {stationsToday[0].DisplayName}.*",
+                    SubHint = $"<i>Khách đưa tờ {SurvivalStats.FormatVnd(billNorm)} mua {reqNorm} tờ {stationsToday[0].DisplayName}.</i>",
                     TicketsRequestedCount = reqNorm,
-                    CashOffered = billNorm
+                    CashOffered = billNorm,
+                    PatienceSeconds = ComputeCustomerPatience(false)
                 });
             }
 
-            // 3. Seller Network Settlement (Cô Ba / Thằng Tí / Chú Sáu)
-            if (day == 2 || day == 4 || day >= 6)
+            // 3. Seller Network Settlement (1/day Week 1, up to 2/day Week 2+)
+            int sellerCountToday = day >= 8 ? 2 : 1;
+            var activeSellers = Sellers.Sellers.Where(s => !s.HasQuit).ToList();
+            for (int si = 0; si < Math.Min(sellerCountToday, activeSellers.Count); si++)
             {
-                var activeSeller = Sellers.Sellers[(day / 2) % Sellers.Sellers.Count];
-                if (!activeSeller.HasQuit)
+                if (day == 1 && si > 0) break;
+                var activeSeller = activeSellers[(day + si) % activeSellers.Count];
+                DayQueue.Enqueue(new CustomerEncounter
                 {
-                    DayQueue.Enqueue(new CustomerEncounter
-                    {
-                        EncounterId = $"E{_encounterSeq++}",
-                        SpeakerName = activeSeller.Name,
-                        PortraitPath = activeSeller.PortraitPath,
-                        Intent = CustomerIntent.SellerConsignment,
-                        SellerId = activeSeller.Id,
-                        IsStoryScripted = true,
-                        OpeningDialogue = Weather == WeatherType.TropicalRain
-                            ? $"Trời mưa lớn quá chủ quầy ơi... Tui nhận {activeSeller.ConsignedToday} tờ mà bán ế mất {activeSeller.UnsoldToday} tờ, cho tui gửi trả lại nghen?"
-                            : $"Bữa nay tui đi hết {activeSeller.ConsignedToday - activeSeller.UnsoldToday}/{activeSeller.ConsignedToday} tờ rồi nè chủ quầy, chốt tiền giùm tui nha!",
-                        SubHint = "*Cọc vé lẻ với xấp tiền nhàu nát được đặt ngay ngắn trên mặt bàn.*"
-                    });
-                }
+                    EncounterId = $"E{_encounterSeq++}",
+                    SpeakerName = activeSeller.Name,
+                    PortraitPath = activeSeller.PortraitPath,
+                    Intent = CustomerIntent.SellerConsignment,
+                    SellerId = activeSeller.Id,
+                    IsStoryScripted = true,
+                    OpeningDialogue = Weather == WeatherType.TropicalRain
+                        ? $"Trời mưa lớn quá chủ quầy ơi... Tui nhận {activeSeller.ConsignedToday} tờ mà bán ế mất {activeSeller.UnsoldToday} tờ, cho tui gửi trả lại nghen?"
+                        : $"Bữa nay tui đi hết {activeSeller.ConsignedToday - activeSeller.UnsoldToday}/{activeSeller.ConsignedToday} tờ rồi nè chủ quầy, chốt tiền giùm tui nha!",
+                    SubHint = "<i>Cọc vé lẻ với xấp tiền nhàu nát được đặt ngay ngắn trên mặt bàn.</i>",
+                    PatienceSeconds = 0f
+                });
             }
 
-            // 4. Lô Đề Ngầm & Escalating Undercover Cop (Harder to spot in Week 3 County Crackdown!)
+            // 4. Midday Regular Customer(s) (driven by Reputation, Iced Tea Jug, and Rival Market Share!)
+            bool getsExtraCustomer = Stats.MarketShare >= 60 ||
+                                     (day >= 8 && (Stats.Reputation >= 40 || Stats.HasUpgrade("iced_tea_jug")));
+            bool getsSecondExtra = day >= 12 && Stats.MarketShare >= 68 && Stats.HasUpgrade("iced_tea_jug");
+            bool rivalStoleTraffic = day >= 5 && Stats.MarketShare <= 35;
+
+            if (getsExtraCustomer && !rivalStoleTraffic)
+            {
+                int reqMid = 2 + ((day + 2) % 2);
+                long billMid = reqMid >= 3 ? 200000 : 100000;
+                DayQueue.Enqueue(new CustomerEncounter
+                {
+                    EncounterId = $"E{_encounterSeq++}",
+                    SpeakerName = Stats.HasUpgrade("iced_tea_jug") ? "Chú Lái Ghe Quen Trà Đá" : "Chị Bán Trái Cây",
+                    PortraitPath = day % 2 == 0 ? "Sprites/NPC/npc_villager_f" : "Sprites/NPC/npc_chusau",
+                    Intent = CustomerIntent.BuyNormalTicket,
+                    RequestedStationCode = st2,
+                    OpeningDialogue = Stats.HasUpgrade("iced_tea_jug")
+                        ? $"Uống ly trà đá mát ruột quá! Lấy giùm tui {reqMid} tờ {stationsToday[stationsToday.Count - 1].DisplayName} nha chủ quầy!"
+                        : $"Nghe tiếng sạp này uy tín, chị ghé ủng hộ {reqMid} tờ {stationsToday[stationsToday.Count - 1].DisplayName}!",
+                    SubHint = $"<i>Khách đưa tờ {SurvivalStats.FormatVnd(billMid)} mua {reqMid} tờ.</i>",
+                    TicketsRequestedCount = reqMid,
+                    CashOffered = billMid,
+                    PatienceSeconds = ComputeCustomerPatience(false)
+                });
+            }
+            if (getsSecondExtra && !rivalStoleTraffic)
+            {
+                DayQueue.Enqueue(new CustomerEncounter
+                {
+                    EncounterId = $"E{_encounterSeq++}",
+                    SpeakerName = "Thương Lái Ghé Quán Trà",
+                    PortraitPath = "Sprites/NPC/npc_villager_m",
+                    Intent = CustomerIntent.BuyNormalTicket,
+                    RequestedStationCode = st1,
+                    OpeningDialogue = $"Đang đông vui quá! Cho anh 3 tờ {stationsToday[1].DisplayName} cầu may buổi chiều đi chủ sạp!",
+                    SubHint = "<i>Khách đặt tờ 200.000đ mua 3 tờ — nhớ đếm đủ tiền lẻ!</i>",
+                    TicketsRequestedCount = 3,
+                    CashOffered = 200000,
+                    PatienceSeconds = ComputeCustomerPatience(false)
+                });
+            }
+
+            // 5. Lô Đề Ngầm & Escalating Undercover Cop
             if (day == 3)
             {
                 Stats.UnlockedLoDe = true;
@@ -311,13 +427,13 @@ namespace Game4h15.Domain
                     RequestedBetType = LoDeBetType.BaoLo,
                     RequestedBetStake = 200000,
                     IsStoryScripted = true,
-                    OpeningDialogue = $"*Nói nhỏ* Nè chủ quầy, ở đây có ghi thêm vài điểm Bao Lô dưới gầm bàn không? Ghi giùm anh 200 ngàn con [{dream1.LuckyNumbers[0]}] đài {stationsToday[0].DisplayName}, kín đáo thôi!",
-                    SubHint = "*Gã cúi thấp người che nắng, nhét tờ tiền chẵn dưới mép gạt tàn.*"
+                    OpeningDialogue = $"<i>(Nói nhỏ)</i> Nè chủ quầy, ở đây có ghi thêm vài điểm Bao Lô dưới gầm bàn không? Ghi giùm anh 200 ngàn con [{dream1.LuckyNumbers[0]}] đài {stationsToday[0].DisplayName}, kín đáo thôi!",
+                    SubHint = "<i>Gã cúi thấp người che nắng, nhét tờ tiền chẵn dưới mép gạt tàn.</i>"
                 });
             }
             else if (day >= 4 && Stats.UnlockedLoDe)
             {
-                double copChance = ActiveWeeklyModifier == WeeklyModifierType.CountyCrackdown ? 0.50 : 0.34;
+                double copChance = ActiveWeeklyModifier == WeeklyModifierType.CountyCrackdown ? 0.52 : 0.34;
                 bool spawnCop = (day == 4) || (Stats.PoliceHeat >= 15 && _rng.NextDouble() < copChance);
                 if (spawnCop)
                 {
@@ -336,15 +452,15 @@ namespace Game4h15.Domain
                             ? "Ê chủ quầy, bữa nay ghi giùm tui 500 ngàn con 79 đầu đuôi nghen... Mà lôi cuốn sổ phơi lên mặt bàn ghi rõ tên tuổi cho chắc cú đi!"
                             : "Chào anh. Tôi muốn ghi gấp 500 ngàn đánh Đầu Đuôi con 79. Anh lôi sổ ghi đề dưới gầm bàn ra viết biên nhận ngay cho tôi nhé!",
                         SubHint = fluentCop
-                            ? "*Mặc sơ mi ủi thẳng nếp, đeo đồng hồ sáng loáng, mắt cứ liếc xuống ngăn kéo dưới bàn...*"
-                            : "*Giọng nói cứng nhắc lạ tai, giày tây bóng loáng không dính chút bùn bến sông...*"
+                            ? "<i>Mặc sơ mi ủi thẳng nếp, đeo đồng hồ sáng loáng, mắt cứ liếc xuống ngăn kéo dưới bàn...</i>"
+                            : "<i>Giọng nói cứng nhắc lạ tai, giày tây bóng loáng không dính chút bùn bến sông...</i>"
                     });
                 }
                 else
                 {
                     string num = dream2.LuckyNumbers[0];
                     LoDeBetType bt = _rng.NextDouble() < 0.65 ? LoDeBetType.BaoLo : LoDeBetType.DauDuoi;
-                    long baseStake = bt == LoDeBetType.BaoLo ? 250000 : 150000;
+                    long baseStake = bt == LoDeBetType.BaoLo ? 250000 : 120000;
                     if (Stats.IsEndlessMode) baseStake = (long)(baseStake * 1.8);
                     DayQueue.Enqueue(new CustomerEncounter
                     {
@@ -358,13 +474,13 @@ namespace Game4h15.Domain
                         RequestedBetStake = baseStake,
                         OpeningDialogue = $"Ghi lén giùm anh {SurvivalStats.FormatVnd(baseStake)} {(bt == LoDeBetType.BaoLo ? "Bao Lô" : "Đầu Đuôi")} con [{num}] đài {stationsToday[0].DisplayName} nha, đừng cho ai thấy!",
                         SubHint = Relics.Has("double_bottom_ledger")
-                            ? "*Sổ đề hai đáy đã sẵn sàng san nửa kèo lớn về phía bến phà.*"
-                            : "*Tiếng nói thì thầm vừa đủ nghe qua khe cửa gỗ.*"
+                            ? "<i>Sổ đề hai đáy đã sẵn sàng san nửa kèo lớn về phía bến phà.</i>"
+                            : "<i>Tiếng nói thì thầm vừa đủ nghe qua khe cửa gỗ.</i>"
                     });
                 }
             }
 
-            // 5. Day 6 Counterfeit Recruitment
+            // 6. Day 6 Counterfeit Recruitment
             if (day == 6)
             {
                 DayQueue.Enqueue(new CustomerEncounter
@@ -375,11 +491,12 @@ namespace Game4h15.Domain
                     Intent = CustomerIntent.CounterfeitRecruiter,
                     IsStoryScripted = true,
                     OpeningDialogue = "Nghe tiếng mày soi vé cạo sửa tinh mắt lắm. Sao không đi ngược lại? Theo tao vô đường dây chế vé giả — dao lam cạo khéo, dán keo chuẩn, chia 50/50 kiếm bạc triệu mỗi ngày!",
-                    SubHint = "*Ngón tay cái lão Bảy chai sần vết dao lam, mùi keo hồ thoang thoảng.*"
+                    SubHint = "<i>Ngón tay cái lão Bảy chai sần vết dao lam, mùi keo hồ thoang thoảng.</i>"
                 });
             }
 
-            int reqCnt2 = 1 + ((day + 1) % 3); // 1..3 tickets
+            // 7. Afternoon Rush Hour Dreamer (Sát giờ 15:45 — tighter patience!)
+            int reqCnt2 = 1 + ((day + 1) % 3);
             long bill2 = reqCnt2 == 1 ? 50000 : (reqCnt2 == 2 ? 100000 : 200000);
             DayQueue.Enqueue(new CustomerEncounter
             {
@@ -389,12 +506,14 @@ namespace Game4h15.Domain
                 Intent = CustomerIntent.BuyFromDream,
                 DreamId = dream2.Id,
                 RequestedStationCode = dream2.PreferredStation,
-                OpeningDialogue = $"Trưa thiu thiu ngủ mơ thấy '{dream2.Title.ToLowerInvariant()}' lạ quá chừng. Lựa giùm em {reqCnt2} tờ lấy hên nghen!",
+                OpeningDialogue = $"Sát giờ xổ rồi! Trưa thiu thiu ngủ mơ thấy '{dream2.Title.ToLowerInvariant()}' lạ quá chừng. Lựa lẹ giùm em {reqCnt2} tờ lấy hên nghen!",
                 SubHint = Relics.Has("ancient_dream_book")
-                    ? $"*Sổ Mơ Đời Cố ghi: {string.Join(", ", dream2.LuckyNumbers)} ({dream2.PreferredStation}).*"
-                    : $"*Khách đưa tờ {SurvivalStats.FormatVnd(bill2)} chờ thối lại tiền lẻ.*",
+                    ? $"<i>Sổ Mơ Đời Cố ghi: {string.Join(", ", dream2.LuckyNumbers)} ({dream2.PreferredStation}).</i>"
+                    : $"<i>Giờ cao điểm sát 15:45! Khách đưa tờ {SurvivalStats.FormatVnd(bill2)} chờ thối nhanh kẻo ghé sạp khác.</i>",
                 TicketsRequestedCount = reqCnt2,
-                CashOffered = bill2
+                CashOffered = bill2,
+                IsRushHour = true,
+                PatienceSeconds = ComputeCustomerPatience(true)
             });
         }
 
@@ -406,55 +525,122 @@ namespace Game4h15.Domain
 
             var d0 = drawList[0];
             var d1 = drawList.Count > 1 ? drawList[1] : d0;
+            var d2 = drawList.Count > 2 ? drawList[2] : d0;
+
+            string[] villagerNames = { "Bà Năm Chợ Nổi", "Chú Xe Ôm Bến Phà", "Cô Bán Chè Đậu", "Anh Hai Lái Ghe", "Chú Tư Thợ Mộc", "Gã Khách Vãng Lai" };
+            string[] villagerPortraits = { "Sprites/NPC/npc_villager_f", "Sprites/NPC/npc_villager_m", "Sprites/NPC/npc_utmap", "Sprites/NPC/npc_chusau" };
+
+            var eveningList = new List<CustomerEncounter>();
 
             if (day == 1)
             {
-                EveningQueue.Enqueue(new CustomerEncounter
+                eveningList.Add(new CustomerEncounter
                 {
                     EncounterId = $"EV{_encounterSeq++}",
-                    SpeakerName = "Chú Xe Ôm",
+                    SpeakerName = "Chú Xe Ôm Bến Phà",
                     PortraitPath = "Sprites/NPC/npc_villager_m",
                     Intent = CustomerIntent.ClaimPrizeLegit,
                     PresentedTicket = Lottery.BuildWinningTicketForDraw(d0, "Prize8", TamperType.None),
                     OpeningDialogue = "Trúng Giải Tám rồi chủ quầy ơi! Đổi giùm tui lấy 100 ngàn về mua ký thịt cho sắp nhỏ!",
-                    SubHint = "*Đối chiếu đài, ngày mở thưởng và dãy số với tờ kết quả 16:15 trên bàn.*"
+                    SubHint = "<i>Đối chiếu đài, ngày mở thưởng và dãy số với Tờ Dò Số 16:15 trên bàn.</i>"
                 });
             }
             else
             {
-                TamperType[] tampers = { TamperType.ScrapedDigit, TamperType.GluedDigit, TamperType.WrongDate, TamperType.FakePaperNoUV, TamperType.Expired30Days };
-                TamperType chosenTamper = day == 2 ? TamperType.ScrapedDigit : tampers[_rng.Next(tampers.Length)];
-                string fakeTier = day >= 5 ? "Prize5" : "Prize6";
-                var fakeTicket = Lottery.BuildWinningTicketForDraw(d0, fakeTier, chosenTamper);
+                // Multi-clue escalating tamper pool!
+                // Days 2-3 (before UV upgrade is required): use Magnifier / Date / Station / Expired defects so players are never unfairly soft-blocked!
+                TamperType chosenTamper;
+                if (day == 2)
+                {
+                    chosenTamper = TamperType.ScrapedDigit;
+                }
+                else if (day == 3 && !Stats.HasUpgrade("uv_lamp"))
+                {
+                    chosenTamper = _rng.NextDouble() < 0.5 ? TamperType.GluedDigit : TamperType.WrongDate;
+                }
+                else if (day >= 8 || Stats.AscensionLevel >= 3)
+                {
+                    TamperType[] hardPool =
+                    {
+                        TamperType.ScrapedDigit, TamperType.GluedDigit, TamperType.WrongDate,
+                        TamperType.FakePaperNoUV, TamperType.Expired30Days, TamperType.WrongStationMismatch
+                    };
+                    chosenTamper = hardPool[_rng.Next(hardPool.Length)];
+                }
+                else
+                {
+                    TamperType[] midPool =
+                    {
+                        TamperType.ScrapedDigit, TamperType.GluedDigit, TamperType.WrongDate,
+                        TamperType.FakePaperNoUV, TamperType.Expired30Days
+                    };
+                    chosenTamper = midPool[_rng.Next(midPool.Length)];
+                }
 
-                EveningQueue.Enqueue(new CustomerEncounter
+                string fakeTier = day >= 15 ? "Prize4" : (day >= 5 ? "Prize5" : "Prize6");
+                StationInfo wrongSt = Lottery.GetStationByCode(d1.StationCode);
+                var fakeTicket = Lottery.BuildWinningTicketForDraw(d0, fakeTier, chosenTamper, overrideWrongStation: wrongSt);
+
+                // De-spoiled portrait & name for tampered claimant!
+                string fakeName = villagerNames[_rng.Next(villagerNames.Length)];
+                string fakePortrait = villagerPortraits[_rng.Next(villagerPortraits.Length)];
+
+                eveningList.Add(new CustomerEncounter
                 {
                     EncounterId = $"EV{_encounterSeq++}",
-                    SpeakerName = "Gã Khách Vãng Lai",
-                    PortraitPath = "Sprites/NPC/npc_utmap",
+                    SpeakerName = fakeName,
+                    PortraitPath = fakePortrait,
                     Intent = CustomerIntent.ClaimPrizeTampered,
                     PresentedTicket = fakeTicket,
-                    OpeningDialogue = "Hên quá trúng giải lớn rồi! Đổi tiền mặt liền giùm tôi đi, tôi đang vội chạy ra bến phà!",
+                    OpeningDialogue = "Chiều nay hên quá trúng giải nè chủ quầy! Coi lẹ rồi đổi tiền mặt giùm tui nha, sắp trễ chuyến đò cuối!",
                     SubHint = Relics.AutoDetectsCounterfeitAndFakeBill()
-                        ? "*Kính Lúp Đồng Ba Tầng lóe lên ánh phản quang bất thường trên mặt giấy!*"
-                        : "*Gã đứng nhấp nhổm nhìn ra bến phà, ngón tay gõ gấp gáp lên mặt kính...*"
+                        ? "<i>Kính Lúp Đồng Ba Tầng khẽ lóe lên ánh phản quang lạ trên mặt vé!</i>"
+                        : "<i>Đối chiếu kỹ đài, ngày mở thưởng, soi Kính Lúp từng con số và rọi Đèn UV hoa văn!</i>"
                 });
 
-                EveningQueue.Enqueue(new CustomerEncounter
+                // 1 legit claimant Week 1, 2 legit claimants from Day 8+ (with worn/stained decoys!)
+                int legitCount = day >= 8 ? 2 : 1;
+                for (int li = 0; li < legitCount; li++)
                 {
-                    EncounterId = $"EV{_encounterSeq++}",
-                    SpeakerName = "Bà Năm Chợ Nổi",
-                    PortraitPath = "Sprites/NPC/npc_villager_f",
-                    Intent = CustomerIntent.ClaimPrizeLegit,
-                    PresentedTicket = Lottery.BuildWinningTicketForDraw(d1, _rng.NextDouble() < 0.5 ? "Prize8" : "Prize7", TamperType.None),
-                    OpeningDialogue = "Nhờ chủ quầy mát tay đó, chiều nay dính giải rồi nè! Coi kỹ rồi đổi giùm bà nha!",
-                    SubHint = "*Tờ vé vuốt phẳng phiu được bà giữ kỹ trong túi áo bà ba.*"
-                });
+                    var targetDraw = li == 0 ? d1 : d2;
+                    bool harmlessStain = day >= 8 && _rng.NextDouble() < 0.45;
+                    string legitTier = _rng.NextDouble() < 0.35 ? "Prize6" : (_rng.NextDouble() < 0.5 ? "Prize7" : "Prize8");
+                    string legitName = villagerNames[_rng.Next(villagerNames.Length)];
+                    string legitPortrait = villagerPortraits[_rng.Next(villagerPortraits.Length)];
+
+                    eveningList.Add(new CustomerEncounter
+                    {
+                        EncounterId = $"EV{_encounterSeq++}",
+                        SpeakerName = legitName,
+                        PortraitPath = legitPortrait,
+                        Intent = CustomerIntent.ClaimPrizeLegit,
+                        PresentedTicket = Lottery.BuildWinningTicketForDraw(targetDraw, legitTier, TamperType.None, harmlessStain: harmlessStain),
+                        OpeningDialogue = harmlessStain
+                            ? "Tờ vé bị dính chút nước mưa hơi nhăn nhưng số còn rõ mồn một — chủ quầy soi kỹ rồi đổi thưởng giùm tui nha!"
+                            : "Nhờ chủ quầy mát tay đó, chiều nay dính giải rồi nè! Coi kỹ rồi đổi giùm nha!",
+                        SubHint = harmlessStain
+                            ? "<i>Tờ vé có vết ố nước mưa nhẹ — nhớ dùng Kính Lúp và Đèn UV kiểm chứng thật giả trước khi từ chối!</i>"
+                            : "<i>Khách đặt tờ vé lên mặt bàn, đứng chờ bạn kiểm tra đối chiếu.</i>"
+                    });
+                }
+
+                // Shuffle legit & tampered order so players NEVER know who is fake by slot position!
+                for (int i = eveningList.Count - 1; i > 0; i--)
+                {
+                    int j = _rng.Next(i + 1);
+                    var tmp = eveningList[i];
+                    eveningList[i] = eveningList[j];
+                    eveningList[j] = tmp;
+                }
             }
 
+            foreach (var evItem in eveningList)
+                EveningQueue.Enqueue(evItem);
+
+            // Ông Tư Mắt Mờ Moral Dilemma
             if (day == 5 || day == 12 || day == 19 || day == 26 || (Stats.IsEndlessMode && day % 8 == 0))
             {
-                string bigTier = day >= 19 ? "Special" : "Prize1";
+                string bigTier = day >= 19 ? "Special" : (day >= 12 ? "Prize1" : "Prize4");
                 var bigTicket = Lottery.BuildWinningTicketForDraw(d0, bigTier, TamperType.None);
                 EveningQueue.Enqueue(new CustomerEncounter
                 {
@@ -465,7 +651,7 @@ namespace Game4h15.Domain
                     PresentedTicket = bigTicket,
                     IsStoryScripted = true,
                     OpeningDialogue = "Mắt lão mờ căm rồi cháu ơi... Lão nghe radio đọc giống số tờ này quá, cháu dò kỹ giùm lão coi có trúng hông? Lão tin cháu lắm...",
-                    SubHint = "*Đôi bàn tay nhăn nheo run rẩy đặt tờ vé lên bàn, mắt ông nheo lại chẳng thấy rõ chữ số...*"
+                    SubHint = "<i>Đôi bàn tay nhăn nheo run rẩy đặt tờ vé lên bàn, mắt ông nheo lại chẳng thấy rõ chữ số...</i>"
                 });
             }
 
@@ -483,7 +669,7 @@ namespace Game4h15.Domain
                     PaysWithGhostMoney = true,
                     IsStoryScripted = true,
                     OpeningDialogue = "...Sương lạnh quá... Chủ quầy cầm tờ tiền này, đổi giùm ta một tờ số cho ngày mai. Đổi lại, ta cho ngươi biết trước 2 số cuối Giải Đặc Biệt chiều mai...",
-                    SubHint = "*Mép tờ tiền ướt lạnh nước sông, mùi bùn non phảng phất quanh chiếc nón lá sụp kín mặt...*"
+                    SubHint = "<i>Mép tờ tiền ướt lạnh nước sông, mùi bùn non phảng phất quanh chiếc nón lá sụp kín mặt...</i>"
                 });
             }
         }
@@ -492,11 +678,14 @@ namespace Game4h15.Domain
 
         public string TearCalendar()
         {
+            if (Phase != DayPhase.MorningPrep) return "Tờ lịch chỉ xé vào đầu buổi sáng lúc mở sạp.";
             if (Stats.HasTornCalendarToday) return "Bạn đã xé tờ lịch hôm nay rồi.";
             Stats.HasTornCalendarToday = true;
             Clock.AdvanceMinutes(15);
+            string msg = $"Xé lịch: Ngày {Stats.CurrentDay} — {Lottery.GetVietnameseDayOfWeek(Stats.CurrentDay)}.";
+            NotifyToast(msg);
             OnStateChanged?.Invoke();
-            return $"Xé lịch: Ngày {Stats.CurrentDay} — {Lottery.GetVietnameseDayOfWeek(Stats.CurrentDay)}.";
+            return msg;
         }
 
         public string PerformAltarOffering(string type)
@@ -532,7 +721,7 @@ namespace Game4h15.Domain
             if (DayQueue.Count > 0)
             {
                 ActiveEncounter = DayQueue.Dequeue();
-                Clock.AdvanceMinutes(70);
+                Clock.AdvanceMinutes(65);
                 OnStateChanged?.Invoke();
             }
             else
@@ -540,9 +729,31 @@ namespace Game4h15.Domain
                 ActiveEncounter = null;
                 Clock.JumpTo(DayClock.CutoffMinute);
                 Phase = DayPhase.CutoffReturn1545;
-                NotifyToast("15:45 rồi! Xe Tổng đại lý sắp gom vé ế — Chọn giữ lại (Ôm vé cầu may) hay trả hết trước 16:00!");
+                NotifyToast("15:45 rồi! Xe Tổng đại lý sắp gom vé ế — Chọn tối đa 3 tờ giữ lại cầu may hay trả hết trước 16:00!");
                 OnStateChanged?.Invoke();
             }
+        }
+
+        /// <summary>
+        /// Called when a timed customer's patience runs out — they walk across the bridge to Rival Kiosk "Sạp Bà Sáu Mập"!
+        /// </summary>
+        public string HandleCustomerPatienceTimeout()
+        {
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved) return "";
+            if (ActiveEncounter.Intent != CustomerIntent.BuyNormalTicket && ActiveEncounter.Intent != CustomerIntent.BuyFromDream)
+                return "";
+
+            ActiveEncounter.IsResolved = true;
+            Stats.DailyExactChangeStreak = 0;
+            Stats.DayMistakeCount++;
+            Stats.AddReputation(-4);
+            Stats.AddMarketShare(-4);
+
+            string msg = $"{ActiveEncounter.SpeakerName} chờ lâu sốt ruột bỏ sang Sạp Bà Sáu Mập bên kia cầu mua mất rồi!";
+            _todayHighlights.Add(msg);
+            NotifyToast(msg);
+            AdvanceToNextDayEncounter();
+            return msg;
         }
 
         private void ApplyScaledHeat(int rawDelta)
@@ -559,37 +770,70 @@ namespace Game4h15.Domain
             }
         }
 
-        // --- RESOLVE STORY ARCS & GRITTY STREET EVENTS ---
+        /// <summary>
+        /// Returns the cash cost required for a story/street event option (0 if free or unavoidable).
+        /// Used by UI to disable unaffordable voluntary options cleanly instead of silent fallthroughs!
+        /// </summary>
+        public long GetStoryChoiceCost(StreetEventData ev, int optionIndex)
+        {
+            if (ev == null) return 0;
+            switch (ev.Kind)
+            {
+                case StreetEventKind.CoBaHospitalPlea: return optionIndex == 0 ? 500000 : 0;
+                case StreetEventKind.AnhHaiProtectionRacket: return optionIndex == 0 ? 300000 : 0;
+                case StreetEventKind.AnhHaiGangVandalism: return optionIndex == 1 ? 600000 : 0;
+                case StreetEventKind.RivalShopConflict: return optionIndex == 0 ? 250000 : 0;
+                case StreetEventKind.BayDaoLamScapegoat: return optionIndex == 0 ? 1500000 : 0;
+                case StreetEventKind.RiverSpiritFinalVow: return optionIndex == 0 ? 3000000 : 0;
+                case StreetEventKind.DrunkCustomerScene: return optionIndex == 0 ? (Relics.Has("generous_tea_pot") ? 0 : 20000) : 0;
+                case StreetEventKind.WanderingFortuneTeller: return optionIndex == 0 ? 100000 : 0;
+                default: return 0;
+            }
+        }
+
+        // --- RESOLVE STORY ARCS & GRITTY STREET EVENTS (ZERO STAT SPOILERS!) ---
         public string ResolveStoryOrStreetEvent(int optionIndex, bool reflexSuccess = false)
         {
-            if (ActiveEncounter == null || ActiveEncounter.Intent != CustomerIntent.StoryOrStreetEvent || ActiveEncounter.StreetEvent == null)
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved ||
+                ActiveEncounter.Intent != CustomerIntent.StoryOrStreetEvent || ActiveEncounter.StreetEvent == null)
                 return "";
 
             var ev = ActiveEncounter.StreetEvent;
+            long reqCost = GetStoryChoiceCost(ev, optionIndex);
+            if (reqCost > 0 && !Stats.CanAfford(reqCost))
+            {
+                string noCash = $"Trong két không đủ {SurvivalStats.FormatVnd(reqCost)} để chọn phương án này!";
+                NotifyToast(noCash);
+                OnStateChanged?.Invoke();
+                return noCash;
+            }
+
             var bb = Stats.Blackboard;
             string msg = "";
 
             switch (ev.Kind)
             {
                 case StreetEventKind.CoBaHospitalPlea:
-                    if (optionIndex == 0 && Stats.Money >= 500000)
+                    if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-500000);
+                        Stats.TrySpend(500000);
                         Stats.AddKarma(18);
                         Stats.AddReputation(10);
+                        Stats.AddMarketShare(4);
                         if (Relics.Has("charity_front")) Stats.AddHeat(-6);
                         bb.CoBaArcStage = 1;
                         bb.YesterdayMajorEvent = "Cả xóm khen bạn ứng nóng 500 ngàn cứu cháu cô Ba sốt xuất huyết!";
-                        msg = "Cô Ba rưng rưng nắm tay bạn chạy vội ra trạm xá: 'Ơn này cô nhớ suốt đời cháu ơi!' (+18 Karma)";
+                        msg = "Cô Ba rưng rưng nắm tay bạn chạy vội ra trạm xá: 'Ơn này cô nhớ suốt đời cháu ơi!'";
                     }
                     else if (optionIndex == 1)
                     {
                         Stats.AddMoney(200000);
                         Stats.AddKarma(-15);
                         Stats.AddReputation(-8);
+                        Stats.AddMarketShare(-4);
                         bb.CoBaArcStage = -1;
                         bb.YesterdayMajorEvent = "Dân bến đò xì xào chuyện bạn ép cô Ba đóng lãi cắt cổ lúc cháu cô nằm viện.";
-                        msg = "Bạn giữ cọc vé ép cô Ba trả lãi nóng. Cô gạt nước mắt lủi thủi đi trong mưa (+200k, -15 Karma).";
+                        msg = "Bạn giữ cọc vé ép cô Ba trả lãi nóng. Cô gạt nước mắt lủi thủi đi trong mưa (+200.000đ).";
                     }
                     else
                     {
@@ -604,10 +848,11 @@ namespace Game4h15.Domain
                         Stats.AddMoney(1400000);
                         _todayTicketSalesProfit += 1400000;
                         Stats.AddReputation(15);
+                        Stats.AddMarketShare(8);
                         Stats.TodayOmen = OmenType.CurledIncenseLucky;
                         Stats.CurrentAltarState = AltarState.Blessed;
                         bb.CoBaArcStage = 2;
-                        msg = "Cô Ba trả 500k + dẫn cả chợ nổi ghé mua thêm 900k tiền vé & tặng nải chuối Ông Địa (Tàn Nhang Cuốn Tròn)!";
+                        msg = "Cô Ba trả đủ 500k, dẫn cả ghe chợ nổi ghé ủng hộ 900k tiền vé & biếu nải chuối cúng Ông Địa!";
                     }
                     else
                     {
@@ -615,25 +860,26 @@ namespace Game4h15.Domain
                         _todayTicketSalesProfit += 900000;
                         Stats.AddKarma(25);
                         Stats.AddReputation(20);
+                        Stats.AddMarketShare(10);
                         bb.CoBaArcStage = 2;
-                        msg = "Bạn tặng luôn 500k cho cu Bi bồi bổ! Cô Ba cảm động rớt nước mắt, uy tín bến sông vang xa (+25 Karma)!";
+                        msg = "Bạn tặng luôn 500k cho cu Bi mua sữa! Cô Ba cảm động rớt nước mắt, bà con xóm sông truyền tai nhau mãi.";
                     }
                     break;
 
                 case StreetEventKind.PawnWeddingRingOffer:
                     if (optionIndex == 0)
                     {
-                        // Launch interactive Dealer's Life Haggle Mini-Game!
                         var hSession = Haggle.StartHaggle(HaggleContext.PawnWeddingRing, 4500000, Relics.GetHagglePatienceBonus());
                         OnHaggleStarted?.Invoke(hSession);
                         OnStateChanged?.Invoke();
-                        return "Bắt đầu mặc cả cầm chiếc nhẫn cưới 18K!";
+                        return "Bắt đầu ngã giá cầm chiếc nhẫn cưới 18K!";
                     }
                     else
                     {
                         Stats.AddKarma(12);
                         Stats.AddReputation(5);
-                        msg = "Bạn đẩy chiếc nhẫn lại: 'Đồ cưới của vợ con đừng mang đi đánh đề anh Ba ơi!' Anh ta bẽn lẽn cất nhẫn đi về (+12 Karma).";
+                        Stats.AddMarketShare(3);
+                        msg = "Bạn đẩy chiếc nhẫn lại: 'Đồ cưới của vợ con đừng mang đi đánh đề anh Ba ơi!' Anh ta bẽn lẽn cất nhẫn đi về.";
                     }
                     break;
 
@@ -643,9 +889,10 @@ namespace Game4h15.Domain
                         Stats.AddMoney(400000);
                         Stats.AddKarma(25);
                         Stats.AddReputation(15);
+                        Stats.AddMarketShare(6);
                         bb.PawnRingArcStage = 2;
                         bb.YesterdayMajorEvent = "Chị Tư kể khắp bến phà chuyện chủ quầy tử tế cho chuộc lại nhẫn cưới giá tượng trưng!";
-                        msg = "Chị Tư ôm chặt chiếc nhẫn cưới bật khóc cảm ơn rối rít! (+400k, +25 Karma, +15 Uy tín)";
+                        msg = "Chị Tư ôm chặt chiếc nhẫn cưới bật khóc cảm ơn rối rít! (+400.000đ)";
                     }
                     else if (optionIndex == 1)
                     {
@@ -653,23 +900,24 @@ namespace Game4h15.Domain
                         _todayUnderworldNet += 4200000;
                         Stats.AddKarma(-35);
                         Stats.AddReputation(-15);
+                        Stats.AddMarketShare(-8);
                         bb.PawnRingArcStage = -1;
                         bb.YesterdayMajorEvent = "Một người vợ bế con ngồi khóc trước bến đò vì bị sạp vé số bán đứt chiếc nhẫn cưới...";
-                        msg = "Bạn lạnh lùng đem nhẫn ra tiệm vàng bán đứt lấy 4.2 triệu! Tiếng khóc mẹ con chị Tư vang sau lưng (-35 Karma).";
+                        msg = "Bạn lạnh lùng đem nhẫn ra tiệm vàng bán đứt lấy 4.2 triệu! Tiếng khóc mẹ con chị Tư vang sau lưng.";
                     }
                     else
                     {
                         Stats.AddMoney(1500000);
                         Stats.AddKarma(10);
                         bb.PawnRingArcStage = 2;
-                        msg = "Bạn cho chị trả góp dần để giữ lại kỷ vật gia đình (+1.5 tr, +10 Karma).";
+                        msg = "Bạn giữ giấy hẹn cho chị trả góp dần để giữ lại kỷ vật gia đình (+1.5 triệu).";
                     }
                     break;
 
                 case StreetEventKind.AnhHaiProtectionRacket:
                     if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-Math.Min(Stats.Money, 300000));
+                        Stats.TrySpend(300000);
                         _todayFinesAndExpenses += 300000;
                         bb.AnhHaiArcStage = 1;
                         msg = "Anh Hai vỗ vai cười khà: 'Biết điều vậy tốt! Từ nay đứa nào say xỉn tới quậy cứ kêu đàn em tao!'";
@@ -682,7 +930,7 @@ namespace Game4h15.Domain
                         ApplyScaledHeat(15);
                         Stats.AddKarma(-10);
                         bb.AnhHaiArcStage = 3;
-                        msg = "Bạn bắt tay làm Thư Ký Đề Cấp 2 cho Anh Hai Bến Phà (+500k vốn lưu động, +Heat)!";
+                        msg = "Bạn bắt tay làm chân rết ghi đề cho Anh Hai Bến Phà (+500.000đ vốn xoay vòng), vỏ lãi Công An bắt đầu lượn gần hơn.";
                     }
                     else
                     {
@@ -695,70 +943,78 @@ namespace Game4h15.Domain
                 case StreetEventKind.AnhHaiGangVandalism:
                     if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-200000);
+                        long em = Stats.ApplyMandatoryDeduction(200000);
                         _todayFinesAndExpenses += 200000;
                         Stats.AddHeat(-12);
                         bb.AnhHaiArcStage = 0;
-                        msg = "Trung Úy Hùng chạy vỏ lãi tới dẹp loạn kịp thời! Tốn 200k sửa kính nhưng Công An tin tưởng bạn hơn (-12 Heat).";
+                        msg = em > 0
+                            ? $"Trung Úy Hùng chạy vỏ lãi tới dẹp loạn kịp thời! Tốn 200k sửa kính (hụt két phải vay nóng {SurvivalStats.FormatVnd(em)})."
+                            : "Trung Úy Hùng chạy vỏ lãi tới dẹp loạn kịp thời! Tốn 200k sửa tủ kính nhưng chính quyền bến phà tin tưởng sạp bạn hơn hẳn.";
                     }
                     else
                     {
-                        Stats.AddMoney(-Math.Min(Stats.Money, 600000));
+                        Stats.TrySpend(600000);
                         _todayFinesAndExpenses += 600000;
                         bb.AnhHaiArcStage = 1;
-                        msg = "Bạn xì 600k bồi thường cho đám đàn em rút đi để giữ yên ổn làm ăn.";
+                        msg = "Bạn xì 600.000đ dàn xếp cho đám đàn em rút đi để giữ yên ổn làm ăn.";
                     }
                     break;
 
                 case StreetEventKind.RivalShopConflict:
-                    if (optionIndex == 0 && Stats.Money >= 250000)
+                    if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-250000);
+                        Stats.TrySpend(250000);
+                        _todayFinesAndExpenses += 250000;
                         Stats.AddReputation(18);
                         Stats.AddKarma(10);
+                        Stats.AddMarketShare(18);
                         bb.RivalShopArcStage = 1;
-                        msg = "Bạn đãi trà đá miễn phí và treo bảng trúng thưởng minh bạch — khách bỏ bà Sáu kéo ngược về sạp bạn (+18 Uy tín)!";
+                        msg = "Bạn đãi trà đá miễn phí và treo bảng trả thưởng minh bạch — khách bỏ Sạp Bà Sáu kéo ngược về sạp bạn đông nghịt!";
                     }
                     else if (optionIndex == 1)
                     {
-                        Stats.AddMoney(1200000);
-                        _todayUnderworldNet += 1200000;
+                        Stats.AddMoney(1000000);
+                        _todayUnderworldNet += 1000000;
                         Stats.AddKarma(-22);
                         ApplyScaledHeat(18);
+                        Stats.AddMarketShare(25);
                         bb.RivalShopArcStage = 2;
-                        bb.YesterdayMajorEvent = "Sạp Cô Sáu Mập bên kia sông bị Công An kiểm tra đột xuất vì dính vé cạo sửa bí ẩn!";
-                        msg = "Bạn thuê người gài vé giả sang sạp bà Sáu rồi báo Công An! Sạp đối thủ đóng cửa, khách dồn về bạn (+1.2 tr, -22 Karma)!";
+                        bb.YesterdayMajorEvent = "Sạp Bà Sáu Mập bên kia sông bị Công An kiểm tra đột xuất vì dính vé cạo sửa bí ẩn!";
+                        msg = "Bạn thuê người gài vé giả sang sạp Bà Sáu rồi mật báo Công An! Sạp đối thủ phải đóng cửa, khách dồn hết về bên này (+1 triệu).";
                     }
                     else
                     {
                         Stats.AddReputation(-6);
+                        Stats.AddMarketShare(-8);
                         bb.RivalShopArcStage = 1;
-                        msg = "Bạn mặc kệ lời đồn, tập trung bán hàng nhưng mất kha khá khách vãng lai (-6 Uy tín).";
+                        msg = "Bạn mặc kệ lời đồn, tập trung bán hàng nhưng bị Sạp Bà Sáu giành mất kha khá khách vãng lai.";
                     }
                     break;
 
                 case StreetEventKind.BayDaoLamScapegoat:
-                    if (optionIndex == 0 && Stats.Money >= 1500000)
+                    if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-1500000);
+                        Stats.TrySpend(1500000);
                         _todayFinesAndExpenses += 1500000;
                         Stats.AddHeat(-10);
-                        msg = "Bạn hùn 1.5 triệu chạy án êm thấm — đường dây vẫn kín kẽ (-10 Heat).";
+                        msg = "Bạn hùn 1.5 triệu lo lót êm thấm — đường dây ngoài thị trấn tạm lắng xuống.";
                     }
                     else if (optionIndex == 1)
                     {
                         Stats.AddKarma(-38);
                         ApplyScaledHeat(12);
+                        Stats.AddMarketShare(-6);
                         bb.YesterdayMajorEvent = "Một người bán vé số dạo tội nghiệp bị Công An triệu tập vì bị nghi tuồn vé giả...";
-                        msg = "Bạn nhẫn tâm đổ hết dấu vết sang người bán dạo để giữ thân! Không mất tiền nhưng lương tâm tối đen (-38 Karma).";
+                        msg = "Bạn nhẫn tâm đổ hết dấu vết sang người bán dạo để giữ thân! Không mất tiền nhưng lương tâm tối đen như mực.";
                     }
                     else
                     {
-                        Stats.AddMoney(-Math.Min(Stats.Money, 800000));
+                        long paid = Stats.DeductUpToAvailable(800000);
+                        _todayFinesAndExpenses += paid;
                         Stats.UnlockedCounterfeit = false;
                         Stats.AddKarma(12);
                         Stats.AddHeat(-25);
-                        msg = "Bạn dứt áo cắt đứt đường dây Lão Bảy, nộp 800k phạt và dẹp bỏ Bàn Chế Vé (+12 Karma, -25 Heat)!";
+                        msg = $"Bạn dứt áo cắt đứt đường dây Lão Bảy, nộp {SurvivalStats.FormatVnd(paid)} khắc phục và dẹp sạch Bàn Dao Lam!";
                     }
                     break;
 
@@ -767,33 +1023,33 @@ namespace Game4h15.Domain
                     {
                         Stats.AddKarma(15);
                         bb.RiverSpiritArcStage = 1;
-                        msg = "Bạn cất kỹ tờ vé Độc Đắc 10 năm trước, quyết tìm con cháu ông Chín lái đò để trả lại công bằng (+15 Karma)!";
+                        msg = "Bạn cất kỹ tờ vé Độc Đắc 10 năm trước, quyết tìm con cháu ông Chín lái đò để trả lại công bằng!";
                     }
                     else
                     {
                         Stats.AddKarma(-15);
                         bb.RiverSpiritArcStage = -1;
-                        msg = "Bạn bật quẹt đốt rụi tờ vé cũ. Khói xanh bốc lên khét lẹt, mặt sông bỗng nổi sóng lạnh sống lưng (-15 Karma)...";
+                        msg = "Bạn bật quẹt đốt rụi tờ vé cũ. Khói xanh bốc lên khét lẹt, mặt sông bỗng nổi sóng lạnh sống lưng...";
                     }
                     break;
 
                 case StreetEventKind.RiverSpiritFinalVow:
-                    if (optionIndex == 0 && Stats.Money >= 3000000)
+                    if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-3000000);
+                        Stats.TrySpend(3000000);
                         Stats.AddKarma(50);
-                        Stats.OccultPactCount = 0; // Cleanses occult curse!
+                        Stats.OccultPactCount = 0;
                         Stats.CurrentAltarState = AltarState.Blessed;
                         bb.RiverSpiritArcStage = 2;
                         bb.SetFlag("spirit_appeased");
                         bb.YesterdayMajorEvent = "Đêm qua ánh đèn hoa đăng trôi rực sáng ngã ba sông — dân chài nói bến đò từ nay hết lạnh lẽo rồi!";
-                        msg = "Đứa cháu ông Chín nhận vốn học đại học, chiếc Ghe Ma khẽ cúi đầu rồi tan thành ánh vàng ấm áp! (ĐÃ MỞ KẾT CỤC BÍ MẬT: GIẢI OAN KHÚC SÔNG!)";
+                        msg = "Đứa cháu ông Chín ôm số tiền học phí bật khóc, ngoài bến sông chiếc Ghe Ma khẽ cúi đầu rồi tan vào ánh đèn vàng ấm áp...";
                     }
                     else
                     {
                         Stats.AddKarma(-20);
                         bb.RiverSpiritArcStage = -1;
-                        msg = "Bạn giữ chặt số tiền không nỡ trao. Tiếng mái chèo gõ mạn xuồng vang lên xa dần trong sương lạnh (-20 Karma)...";
+                        msg = "Bạn giữ chặt số tiền không nỡ trao. Tiếng mái chèo gõ mạn xuồng vang lên xa dần trong sương lạnh...";
                     }
                     break;
 
@@ -802,16 +1058,21 @@ namespace Game4h15.Domain
                     {
                         if (ev.BillIsFake500k)
                         {
-                            Stats.AddMoney(-400000);
+                            long em = Stats.ApplyMandatoryDeduction(400000);
                             _todayFraudLoss += 400000;
-                            msg = "DÍNH TIỀN GIẢ 500K!! Tờ giấy trơn lì mất dây bảo hiểm — bạn vừa thối trắng 400.000đ tiền thật cho kẻ gian!";
+                            Stats.DayMistakeCount++;
+                            Stats.AddMarketShare(-3);
+                            string debtStr = em > 0 ? $" Hụt két phải ghi nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!" : "";
+                            msg = $"DÍNH TIỀN GIẢ 500K!! Tờ giấy không có dây bảo hiểm — bạn vừa thối trắng 400.000đ tiền thật cho kẻ gian!{debtStr}";
                         }
                         else
                         {
                             Stats.AddMoney(35000);
                             _todayTicketSalesProfit += 35000;
                             Stats.AddReputation(2);
-                            msg = "Tiền 500k polymer thật 100%! Bán gọn 10 tờ vé & thối tiền chuẩn chỉnh (+35k).";
+                            Stats.AddMarketShare(2);
+                            Stats.DayPerfectServiceCount++;
+                            msg = "Tiền 500k polymer thật! Bán gọn 10 tờ vé & thối tiền chuẩn chỉnh (+35.000đ).";
                         }
                     }
                     else if (optionIndex == 1)
@@ -819,28 +1080,38 @@ namespace Game4h15.Domain
                         if (ev.BillIsFake500k)
                         {
                             Stats.AddReputation(4);
-                            msg = "Tỉnh đòn! Gã cầm tiền giả 500k giật mình chộp lại tờ tiền chạy biến ra bến phà (+4 Uy tín)!";
+                            Stats.AddMarketShare(2);
+                            Stats.DayPerfectServiceCount++;
+                            msg = "Tỉnh đòn! Gã cầm tiền giả 500k giật mình chộp lại tờ tiền chạy biến ra bến phà!";
                         }
                         else
                         {
-                            Stats.AddReputation(-5);
-                            msg = "Đó là tiền thật! Khách bực bội chửi bạn nhìn gà hóa cuốc (-5 Uy tín).";
+                            Stats.AddReputation(-6);
+                            Stats.AddMarketShare(-4);
+                            Stats.DayMistakeCount++;
+                            msg = "Đó là tiền thật! Khách bực bội bỏ sang Sạp Bà Sáu vì bị nghi cầm tiền giả.";
                         }
                     }
                     else
                     {
                         if (ev.BillIsFake500k)
                         {
-                            Stats.AddMoney(200000);
-                            _todayTicketSalesProfit += 200000;
-                            Stats.AddHeat(-8);
+                            Stats.AddMoney(100000);
+                            _todayTicketSalesProfit += 100000;
+                            Stats.AddHeat(-4);
                             Stats.AddKarma(6);
-                            msg = "BẮT TẠI TRẬN TIỀN GIẢ 500K! Công an xã thưởng nóng 200.000đ (-8 Heat, +6 Karma)!";
+                            Stats.AddMarketShare(3);
+                            Stats.DayPerfectServiceCount++;
+                            msg = "BẮT TẠI TRẬN TIỀN GIẢ 500K! Công an xã khen ngợi và thưởng nóng 100.000đ!";
                         }
                         else
                         {
-                            Stats.AddReputation(-10);
-                            msg = "Báo nhầm tiền thật thành tiền giả! Khách làm ầm lên mất sạch mặt mũi (-10 Uy tín).";
+                            long em = Stats.ApplyMandatoryDeduction(80000);
+                            _todayFinesAndExpenses += 80000;
+                            Stats.AddReputation(-12);
+                            Stats.AddMarketShare(-6);
+                            Stats.DayMistakeCount++;
+                            msg = "Báo nhầm tiền thật thành tiền giả! Khách làm ầm lên đòi bồi thường 80.000đ danh dự, mất sạch mặt mũi trước bến đò.";
                         }
                     }
                     break;
@@ -848,16 +1119,19 @@ namespace Game4h15.Domain
                 case StreetEventKind.SnatchThiefDistraction:
                     if (reflexSuccess)
                     {
-                        Stats.AddMoney(150000);
-                        _todayTicketSalesProfit += 150000;
+                        Stats.AddMoney(120000);
+                        _todayTicketSalesProfit += 120000;
                         Stats.AddReputation(8);
-                        msg = "PHẢN XẠ ĐỈNH! Bạn chụp cứng cổ tay kẻ móc vé giữa bến đò — bà con vỗ tay rần rần, công an thưởng 150k!";
+                        Stats.AddMarketShare(4);
+                        Stats.DayPerfectServiceCount++;
+                        msg = "PHẢN XẠ ĐỈNH! Bạn chụp cứng cổ tay kẻ móc vé giữa bến đò — bà con vỗ tay rần rần, dân phòng thưởng 120.000đ!";
                     }
                     else
                     {
-                        Stats.AddMoney(-Math.Min(Stats.Money, 350000));
-                        _todayFraudLoss += 350000;
-                        msg = "CHẬM TAY RỒI! Đứa đồng bọn chôm nguyên xấp 35 tờ vé chạy mất hút lên xe máy (-350.000đ)!";
+                        long lost = Stats.DeductUpToAvailable(350000);
+                        _todayFraudLoss += lost;
+                        Stats.DayMistakeCount++;
+                        msg = $"CHẬM TAY RỒI! Đứa đồng bọn chôm nguyên xấp vé chạy mất hút lên xe máy (thiệt hại {SurvivalStats.FormatVnd(lost)})!";
                     }
                     break;
 
@@ -865,55 +1139,56 @@ namespace Game4h15.Domain
                     if (optionIndex == 0)
                     {
                         long cost = Relics.Has("generous_tea_pot") ? 0 : 20000;
-                        Stats.AddMoney(-cost);
+                        Stats.TrySpend(cost);
+                        if (cost > 0) _todayFinesAndExpenses += cost;
                         Stats.AddKarma(5);
                         Stats.AddReputation(4);
+                        Stats.AddMarketShare(2);
                         msg = cost == 0
-                            ? "[Ấm Trà Đá Nghĩa Tình] Ông Bảy uống một ngụm trà mát ruột liền cười xòa xin lỗi rồi đi về (+5 Karma)!"
-                            : "Bạn rót trà đá dỗ ngọt tặng 2 tờ vé an ủi — ông Bảy cười hì hì rời bến (-20k, +5 Karma).";
+                            ? "Ông Bảy nhấp ngụm trà đá từ ấm trà nghĩa tình rồi cười xòa xin lỗi, lững thững ra về!"
+                            : "Bạn rót trà đá dỗ ngọt tặng 2 tờ vé an ủi — ông Bảy cười hì hì rời bến (-20.000đ).";
                     }
                     else if (optionIndex == 1)
                     {
                         if (bb.AnhHaiArcStage == 1)
                         {
-                            msg = "Hai đàn em Anh Hai Bến Phà bước tới vỗ vai ông Bảy xỉn — ổng tỉnh rượu ngay lập tức lủi thẳng! (Lợi ích đóng bảo kê!)";
+                            msg = "Hai đàn em Anh Hai Bến Phà bước tới vỗ vai ông Bảy xỉn — ổng tỉnh rượu ngay lập tức lủi thẳng!";
                         }
                         else
                         {
-                            Stats.AddHeat(-4);
-                            msg = "Công an xã xuống mời ông Bảy về nhà nghỉ, nhưng mấy khách bên cạnh hơi ngại nên bỏ đi (-4 Heat).";
+                            Stats.AddHeat(-3);
+                            Stats.AddMarketShare(-2);
+                            msg = "Dân phòng xã xuống mời ông Bảy về nhà nghỉ, nhưng mấy khách đứng gần hơi ngại nên tản đi.";
                         }
                     }
                     else
                     {
                         Stats.AddReputation(-6);
-                        Stats.AddMoney(-150000);
+                        Stats.AddMarketShare(-3);
+                        long em = Stats.ApplyMandatoryDeduction(150000);
                         _todayFinesAndExpenses += 150000;
-                        msg = "Ông Bảy nổi khùng quơ tay làm nứt góc tủ kính rồi mới bỏ đi (-150k tiền sửa, -6 Uy tín)!";
+                        msg = em > 0
+                            ? $"Ông Bảy nổi khùng quơ tay làm nứt góc tủ kính (-150k tiền sửa, phải ghi nợ nóng {SurvivalStats.FormatVnd(em)})!"
+                            : "Ông Bảy nổi khùng quơ tay làm nứt góc tủ kính rồi mới bỏ đi (-150.000đ tiền sửa)!";
                     }
                     break;
 
                 case StreetEventKind.WanderingFortuneTeller:
-                    if (optionIndex == 0 && Stats.Money >= 100000)
+                    if (optionIndex == 0)
                     {
-                        Stats.AddMoney(-100000);
+                        Stats.TrySpend(100000);
                         _todayFinesAndExpenses += 100000;
-                        bool realProphecy = _rng.NextDouble() < 0.58;
+                        bool realProphecy = _rng.NextDouble() < 0.62;
                         string tail = $"{_rng.Next(0, 100):00}";
                         if (realProphecy)
-                        {
                             Stats.FortuneTellerHintTail = tail;
-                            msg = $"Thầy Tư nhắm mắt bấm đốt ngón tay: 'Chiều 4h15 Giải Tám sáng số [{tail}]!' (Thầy thật — nhớ tìm vé đuôi {tail} lúc 15:45!)";
-                        }
-                        else
-                        {
-                            msg = $"Thầy Tư cầm 100k phán đại số [{tail}] rồi chuồn lẹ ra bến phà... Chắc gặp thầy bói dạo rồi!";
-                        }
+                        // Never spoil whether the fortune teller was genuine or a conman!
+                        msg = $"Thầy Tư nhắm mắt lắc ống xăm rồi thì thầm: 'Chiều 4h15 Giải Tám sáng đuôi [{tail}] lắm đó chủ quầy!' — Nói xong lão chậm rãi khuất sau rặng dừa.";
                     }
                     else
                     {
                         Stats.AddKarma(4);
-                        msg = "Bạn mời thầy ly trà đá mát lạnh nhưng không mua quẻ (+4 Karma).";
+                        msg = "Bạn rót ly trà đá mát lạnh mời lão uống đỡ khát rồi thôi, chẳng tin chuyện bói toán.";
                     }
                     break;
             }
@@ -928,32 +1203,40 @@ namespace Game4h15.Domain
         public string FinishHaggleAndContinue(bool accepted)
         {
             var hs = Haggle.Current;
+            if (hs == null || (!hs.IsActive && !hs.DealFailed)) return "";
+
             string msg;
-            if (accepted)
+            if (accepted && hs.IsActive)
             {
+                long projectedDelta = hs.ComputedPlayerCashDelta;
+                if (hs.Context == HaggleContext.PawnWeddingRing && !Stats.CanAfford(Math.Abs(projectedDelta)))
+                {
+                    msg = $"Trong két không đủ {SurvivalStats.FormatVnd(Math.Abs(projectedDelta))} để cầm nhẫn — hãy ép giá thấp hơn hoặc bỏ kèo!";
+                    NotifyToast(msg);
+                    OnStateChanged?.Invoke();
+                    return msg;
+                }
+
                 long delta = Haggle.AcceptDeal();
                 if (hs.Context == HaggleContext.PawnWeddingRing)
                 {
-                    if (Stats.Money < Math.Abs(delta))
-                    {
-                        msg = "Bạn không đủ tiền mặt để cầm chiếc nhẫn cưới này!";
-                        Haggle.WalkAway();
-                    }
-                    else
-                    {
-                        Stats.AddMoney(delta);
-                        Stats.Blackboard.PawnRingArcStage = 1;
-                        Stats.Blackboard.HeldPawnRingLoan = Math.Abs(delta);
-                        Stats.AddKarma(-8);
-                        msg = $"Chốt kèo cầm chiếc nhẫn cưới 18K giá {SurvivalStats.FormatVnd(Math.Abs(delta))}! Anh Ba ôm tiền đi mua vé liền...";
-                    }
+                    Stats.TrySpend(Math.Abs(delta));
+                    Stats.Blackboard.PawnRingArcStage = 1;
+                    Stats.Blackboard.HeldPawnRingLoan = Math.Abs(delta);
+                    Stats.AddKarma(-8);
+                    msg = $"Chốt kèo cầm chiếc nhẫn cưới 18K giá {SurvivalStats.FormatVnd(Math.Abs(delta))}! Anh Ba ôm tiền đi mua vé liền...";
                 }
                 else
                 {
                     Stats.AddMoney(delta);
                     _todayUnderworldNet += delta;
-                    msg = $"Thương lượng thành công! Bạn đút túi {SurvivalStats.FormatVnd(delta)} ({hs.CurrentDealRatio * 100f:0}%).";
+                    msg = $"Thương lượng thành công! Bạn đút túi {SurvivalStats.FormatVnd(delta)}.";
                 }
+            }
+            else if (hs.DealFailed)
+            {
+                msg = !string.IsNullOrEmpty(hs.LastNpcLine) ? hs.LastNpcLine : "Khách nổi quạu ôm đồ bỏ đi — bể kèo ngã giá!";
+                hs.DealFailed = false;
             }
             else
             {
@@ -978,12 +1261,13 @@ namespace Game4h15.Domain
         public string SellRackTicketToActiveCustomer(string ticketId)
         {
             if (ActiveEncounter == null) return "Không có khách đang chờ.";
-            return SellTicketsWithChange(new List<string> { ticketId }, ActiveEncounter.ExpectedChange);
+            return SellTicketsWithChange(new List<string> { ticketId }, ActiveEncounter.ExpectedChange, elapsedSeconds: 5f);
         }
 
-        public string SellTicketsWithChange(List<string> ticketIds, long changeGiven)
+        public string SellTicketsWithChange(List<string> ticketIds, long changeGiven, float elapsedSeconds = 8f)
         {
-            if (ActiveEncounter == null || (ActiveEncounter.Intent != CustomerIntent.BuyNormalTicket && ActiveEncounter.Intent != CustomerIntent.BuyFromDream))
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved ||
+                (ActiveEncounter.Intent != CustomerIntent.BuyNormalTicket && ActiveEncounter.Intent != CustomerIntent.BuyFromDream))
                 return "Khách hiện tại không mua vé lẻ.";
             if (ticketIds == null || ticketIds.Count == 0)
                 return "Hãy rút vé từ kẹp đài đặt lên bàn trước khi giao!";
@@ -998,90 +1282,167 @@ namespace Game4h15.Domain
             if (pickedTickets.Count == 0) return "Không tìm thấy tờ vé trên kệ.";
 
             foreach (var pt in pickedTickets) RackTickets.Remove(pt);
-            var primaryTicket = pickedTickets[0];
 
-            long baseProfit = SurvivalStats.TicketRetailPrice - SurvivalStats.TicketWholesaleCost;
-            if (Stats.HasUpgrade("glass_cabinet")) baseProfit += 400;
-            long repBonus = Stats.Reputation * 400;
-            long packProfit = baseProfit * 20 + repBonus;
-            if (Stats.IsEndlessMode) packProfit = (long)(packProfit * 1.45);
+            // Check if ANY picked ticket matches the dream/station (fair when buying 2-3 tickets!)
+            int requestedCount = Math.Max(1, ActiveEncounter.TicketsRequestedCount);
+            bool exactTicketCount = pickedTickets.Count == requestedCount;
+
+            long baseProfit = SurvivalStats.TicketRetailPrice - SurvivalStats.TicketWholesaleCost; // 1,500đ
+            if (Stats.HasUpgrade("glass_cabinet")) baseProfit += 450;
+            int packSize = 15 + 5 * Math.Min(pickedTickets.Count, requestedCount); // Scales cleanly with count!
+            long packProfit = baseProfit * packSize + Stats.Reputation * 1050;
+            if (Stats.MarketShare >= 70) packProfit = (long)(packProfit * 1.15);
+            if (Stats.IsEndlessMode) packProfit = (long)(packProfit * 1.40);
+
             long tip = 0;
             string msg;
+            bool goodMatch = false;
 
             if (ActiveEncounter.Intent == CustomerIntent.BuyFromDream)
             {
-                var eval = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, primaryTicket);
-                long rawTip = eval.matchedNumber && eval.matchedStation ? 45000 : (eval.matchedNumber ? 20000 : 0);
-                tip = (long)(rawTip * Relics.GetDreamTipMultiplier());
-                Stats.AddReputation(eval.reputationBonus);
-                if (eval.matchedNumber)
-                    Meta.RecordSolvedDream(ActiveEncounter.DreamId);
-
-                if (eval.matchedNumber && eval.matchedStation)
+                var bestTicket = pickedTickets[0];
+                var bestEval = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, bestTicket);
+                foreach (var pt in pickedTickets.Skip(1))
                 {
-                    Stats.AddKarma(3);
+                    var ev2 = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, pt);
+                    if ((ev2.matchedNumber && ev2.matchedStation && !(bestEval.matchedNumber && bestEval.matchedStation)) ||
+                        (ev2.matchedNumber && !bestEval.matchedNumber))
+                    {
+                        bestTicket = pt;
+                        bestEval = ev2;
+                    }
+                }
+
+                long rawTip = bestEval.matchedNumber && bestEval.matchedStation ? 75000 : (bestEval.matchedNumber ? 35000 : 0);
+                tip = (long)(rawTip * Relics.GetDreamTipMultiplier());
+
+                if (bestEval.matchedNumber && bestEval.matchedStation)
+                {
+                    goodMatch = true;
+                    Meta.RecordSolvedDream(ActiveEncounter.DreamId);
+                    Stats.AddReputation(4);
+                    Stats.AddKarma(2);
+                    Stats.AddMarketShare(2);
                     msg = $"Đúng chóc Sổ Mơ lại trúng đài! Khách khoái chí gửi thêm {SurvivalStats.FormatVnd(tip)} tiền trà.";
                 }
-                else if (eval.matchedNumber)
+                else if (bestEval.matchedNumber)
                 {
+                    goodMatch = true;
+                    Meta.RecordSolvedDream(ActiveEncounter.DreamId);
+                    Stats.AddReputation(2);
                     Stats.AddKarma(1);
-                    msg = $"Khớp số đuôi [{primaryTicket.LastTwoDigits}] trong Sổ Mơ! Khách gật gù gửi thêm {SurvivalStats.FormatVnd(tip)}.";
+                    Stats.AddMarketShare(1);
+                    msg = $"Khớp số đuôi [{bestTicket.LastTwoDigits}] trong Sổ Mơ! Khách gật gù gửi thêm {SurvivalStats.FormatVnd(tip)}.";
                 }
                 else
                 {
-                    msg = $"Số [{primaryTicket.LastTwoDigits}] trật quẻ giấc mơ rồi, khách thở dài cầm đỡ lấy hên.";
+                    packProfit = (long)(packProfit * 0.60);
+                    Stats.AddReputation(-4);
+                    Stats.AddMarketShare(-2);
+                    Stats.DayMistakeCount++;
+                    msg = $"Số [{bestTicket.LastTwoDigits}] trật quẻ giấc mơ rồi, khách chê sạp giải mộng dở nên chỉ lấy vài tờ.";
                 }
             }
             else
             {
-                bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) || primaryTicket.StationCode == ActiveEncounter.RequestedStationCode;
+                var primary = pickedTickets[0];
+                bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) ||
+                                    pickedTickets.Any(t => t.StationCode == ActiveEncounter.RequestedStationCode);
                 if (rightStation)
                 {
+                    goodMatch = true;
                     packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
                     Stats.AddReputation(1);
-                    msg = $"Giao gọn vé {primaryTicket.StationName} [{primaryTicket.Digits}].";
+                    msg = $"Giao gọn {pickedTickets.Count} tờ {primary.StationName}.";
                 }
                 else
                 {
                     packProfit = packProfit / 2;
-                    Stats.AddReputation(-1);
+                    Stats.AddReputation(-3);
+                    Stats.AddMarketShare(-2);
+                    Stats.DayMistakeCount++;
                     msg = "Đưa lộn đài khách dặn! Khách càu nhàu chỉ lấy nửa cọc.";
                 }
             }
 
-            // Evaluate tactile change-counting accuracy / short-changing ("thối thiếu / thối dư")!
+            if (!exactTicketCount)
+            {
+                packProfit = packProfit / 2;
+                Stats.AddReputation(-4);
+                Stats.DayMistakeCount++;
+                msg += $" (Khách hỏi {requestedCount} tờ nhưng bạn đưa {pickedTickets.Count} tờ!)";
+            }
+
+            // Evaluate tactile change-counting accuracy / short-changing!
             long expectedChange = Math.Max(0, ActiveEncounter.CashOffered - pickedTickets.Count * SurvivalStats.TicketRetailPrice);
-            long changeDiff = changeGiven - expectedChange;
+            long clampedChange = Math.Max(0, Math.Min(changeGiven, ActiveEncounter.CashOffered));
+            long changeDiff = clampedChange - expectedChange;
             long extraChangeDelta = 0;
+            bool saleCancelled = false;
 
             if (changeDiff < 0)
             {
                 long shorted = Math.Abs(changeDiff);
-                // Small short-change (<= 20k) might slip past hurried customers, brazen short-change gets caught!
-                bool slippedPast = shorted <= 20000 && _rng.NextDouble() < 0.55;
-                if (slippedPast)
+                double caughtChance = shorted <= 20000 ? 0.65 : 0.95;
+                bool caught = _rng.NextDouble() < caughtChance;
+                if (!caught)
                 {
                     extraChangeDelta = shorted;
-                    Stats.AddKarma(-4);
+                    Stats.DailyExactChangeStreak = 0;
+                    Stats.AddKarma(-5);
                     msg += $" Khách vội chạy đò không đếm lại — bạn ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!";
                 }
                 else
                 {
-                    Stats.AddReputation(-6);
-                    Stats.AddKarma(-3);
-                    msg += $" Khách đếm lại tiền quát lớn: 'Thối thiếu {SurvivalStats.FormatVnd(shorted)} kìa chủ quầy!' — phải bù đủ tại chỗ!";
+                    // Real monetary & reputation penalty when caught short-changing!
+                    saleCancelled = true;
+                    Stats.DailyExactChangeStreak = 0;
+                    Stats.DayMistakeCount++;
+                    Stats.AddReputation(-12);
+                    Stats.AddKarma(-6);
+                    Stats.AddMarketShare(-5);
+                    long em = Stats.ApplyMandatoryDeduction(50000);
+                    _todayFinesAndExpenses += 50000;
+                    msg = $"BỊ BẮT TẠI TRẬN THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách quăng trả vé chửi ầm bến đò rồi kéo qua Sạp Bà Sáu (-50.000đ tiền dỗ khách).";
+                    if (em > 0) msg += $" Hụt két phải ghi nợ nóng {SurvivalStats.FormatVnd(em)}!";
                 }
             }
             else if (changeDiff > 0)
             {
                 extraChangeDelta = -changeDiff;
-                Stats.AddKarma(2);
+                Stats.DailyExactChangeStreak = 0;
+                Stats.DayMistakeCount++;
+                Stats.AddKarma(1);
                 msg += $" Bạn thối dư mất {SurvivalStats.FormatVnd(changeDiff)}!";
             }
+            else
+            {
+                // Exact change streak reward!
+                Stats.DailyExactChangeStreak++;
+                long streakBonus = Stats.DailyExactChangeStreak >= 3 ? 20000 : 10000;
+                extraChangeDelta += streakBonus;
+                if (Stats.DailyExactChangeStreak >= 2) Stats.AddMarketShare(2);
+                if (goodMatch && exactTicketCount) Stats.DayPerfectServiceCount++;
 
-            long finalNet = packProfit + tip + extraChangeDelta;
-            Stats.AddMoney(finalNet);
-            _todayTicketSalesProfit += finalNet;
+                // Fast-service tip when under patience timer!
+                if (ActiveEncounter.PatienceSeconds > 0f && elapsedSeconds <= ActiveEncounter.PatienceSeconds * 0.45f)
+                {
+                    extraChangeDelta += 15000;
+                    Stats.AddMarketShare(1);
+                    msg += " Phục vụ nhanh gọn chuẩn tiền lẻ — khách khen thưởng thêm!";
+                }
+            }
+
+            if (!saleCancelled)
+            {
+                long finalNet = packProfit + tip + extraChangeDelta;
+                if (finalNet >= 0)
+                    Stats.AddMoney(finalNet);
+                else
+                    Stats.ApplyMandatoryDeduction(-finalNet);
+                _todayTicketSalesProfit += finalNet;
+            }
+
             ActiveEncounter.IsResolved = true;
             NotifyToast(msg);
             AdvanceToNextDayEncounter();
@@ -1090,7 +1451,7 @@ namespace Game4h15.Domain
 
         public string ResolveSellerEncounter(SellerSettlementChoice choice)
         {
-            if (ActiveEncounter == null || ActiveEncounter.Intent != CustomerIntent.SellerConsignment)
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved || ActiveEncounter.Intent != CustomerIntent.SellerConsignment)
                 return "Không phải lượt chốt vé người bán dạo.";
 
             var res = Sellers.SettleSeller(ActiveEncounter.SellerId, choice, Stats);
@@ -1102,6 +1463,7 @@ namespace Game4h15.Domain
             else
             {
                 _todayUnderworldNet += res.cashDelta;
+                Stats.AddMarketShare(-3);
                 if (res.heatDelta > 0 && ActiveWeeklyModifier == WeeklyModifierType.CountyCrackdown)
                     ApplyScaledHeat(4);
             }
@@ -1115,7 +1477,8 @@ namespace Game4h15.Domain
 
         public string ResolveLoDeEncounter(bool acceptBet)
         {
-            if (ActiveEncounter == null || (ActiveEncounter.Intent != CustomerIntent.AskLoDeBet && ActiveEncounter.Intent != CustomerIntent.UndercoverCopTrap))
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved ||
+                (ActiveEncounter.Intent != CustomerIntent.AskLoDeBet && ActiveEncounter.Intent != CustomerIntent.UndercoverCopTrap))
                 return "Khách này không hỏi ghi lô đề.";
 
             bool isCop = ActiveEncounter.Intent == CustomerIntent.UndercoverCopTrap;
@@ -1126,6 +1489,7 @@ namespace Game4h15.Domain
                 if (isCop)
                 {
                     Stats.AddHeat(-5);
+                    Stats.DayPerfectServiceCount++;
                     msg = "TINH MẮT QUÁ! Bạn từ chối thẳng thừng: 'Ở đây chỉ bán vé kiến thiết!' — Gã công an chìm hậm hực bỏ đi!";
                     _todayHighlights.Add("Né thành công bẫy Công An Chìm gài ghi lô đề.");
                 }
@@ -1149,7 +1513,10 @@ namespace Game4h15.Domain
 
                 if (isCop)
                 {
+                    // CRITICAL FIX: Clear ActiveEncounter BEFORE launching raid so game advances cleanly afterward!
                     ActiveEncounter.IsResolved = true;
+                    ActiveEncounter = null;
+                    Stats.DayMistakeCount++;
                     NotifyToast(msg);
                     _raidHappenedToday = true;
                     var raid = PoliceRaid.StartRaid(Stats, Underworld, hasEarlyWarning: false, extraHideSeconds: Relics.GetExtraRaidHideSeconds());
@@ -1167,7 +1534,7 @@ namespace Game4h15.Domain
 
         public string ResolveCounterfeitRecruitment(bool joinRing)
         {
-            if (ActiveEncounter == null || ActiveEncounter.Intent != CustomerIntent.CounterfeitRecruiter)
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved || ActiveEncounter.Intent != CustomerIntent.CounterfeitRecruiter)
                 return "";
 
             string msg;
@@ -1182,7 +1549,7 @@ namespace Game4h15.Domain
             else
             {
                 Stats.AddKarma(8);
-                msg = "Bạn đuổi Lão Bảy ra khỏi bến đò: 'Tiền đó nóng lắm, tao không dính vô!' (+8 Karma)";
+                msg = "Bạn đuổi Lão Bảy ra khỏi bến đò: 'Tiền đó nóng lắm, tao không dính vô!'";
                 _todayHighlights.Add("Từ chối đường dây vé giả Lão Bảy.");
             }
 
@@ -1195,16 +1562,17 @@ namespace Game4h15.Domain
         public string CraftCounterfeitTicketInDrawer(float scrapePrecision01, float glueAlign01, int targetTier)
         {
             if (!Stats.UnlockedCounterfeit) return "Bạn chưa mở khóa bàn chế vé giả.";
+            if (Stats.HasCraftedFakeToday) return "Hôm nay Lão Bảy đã gom đủ mối tuồn đi rồi — mai làm tiếp!";
             if (targetTier >= 3 && !Relics.Has("japanese_razor")) return "Cần Vía Quán 'Lưỡi Dao Lam Nhật' để chế vé Giải Ba!";
             long minCost = targetTier >= 3 ? 120000 : 50000;
-            if (Stats.Money < minCost) return $"Cần tối thiểu {SurvivalStats.FormatVnd(minCost)} mua vé cũ và đồ nghề.";
+            if (!Stats.CanAfford(minCost)) return $"Cần tối thiểu {SurvivalStats.FormatVnd(minCost)} mua vé cũ và đồ nghề.";
 
             var res = Underworld.CraftAndDistributeFakeTicket(scrapePrecision01, glueAlign01, targetTier, Stats, Relics.Has("japanese_razor"));
             _todayUnderworldNet += res.profit;
             _todayHighlights.Add(res.log);
             NotifyToast(res.log);
 
-            if (!res.passed && Stats.PoliceHeat >= 65 && !_raidHappenedToday)
+            if (!res.passed && Stats.PoliceHeat >= 60 && !_raidHappenedToday)
             {
                 _raidHappenedToday = true;
                 var raid = PoliceRaid.StartRaid(Stats, Underworld, Sellers.HasEarlyPoliceWarning, Relics.GetExtraRaidHideSeconds());
@@ -1217,21 +1585,22 @@ namespace Game4h15.Domain
 
         // --- 15:45 CUTOFF & 16:15 RADIO DRAW ---
 
+        public const int MaxHeldUnsoldTicketsPerDay = 3;
+
         public void ConfirmCutoffAndRun1615Draw(List<string> heldTicketIds)
         {
             if (Phase != DayPhase.CutoffReturn1545) return;
 
             PlayerHeldTickets.Clear();
-            var heldSet = new HashSet<string>(heldTicketIds ?? new List<string>());
+            var heldSet = new HashSet<string>((heldTicketIds ?? new List<string>()).Take(MaxHeldUnsoldTicketsPerDay));
             int returnedCount = 0;
 
             foreach (var t in RackTickets)
             {
-                if (heldSet.Contains(t.TicketId) && Stats.Money >= SurvivalStats.TicketWholesaleCost)
+                if (heldSet.Contains(t.TicketId) && PlayerHeldTickets.Count < MaxHeldUnsoldTicketsPerDay && Stats.TrySpend(SurvivalStats.TicketWholesaleCost))
                 {
                     t.IsPlayerOwned = true;
                     PlayerHeldTickets.Add(t);
-                    Stats.AddMoney(-SurvivalStats.TicketWholesaleCost);
                     _todayHeldLoss += SurvivalStats.TicketWholesaleCost;
                 }
                 else
@@ -1240,44 +1609,54 @@ namespace Game4h15.Domain
                 }
             }
 
-            // Relic: Con Dấu Phù Sa rebate on returned unsold tickets
+            // Relic: Con Dấu Phù Sa rebate on returned unsold tickets (capped to reasonable 10 tickets)
             if (Relics.Has("alluvial_stamp") && returnedCount > 0)
             {
-                long rebate = returnedCount * 2000;
+                long rebate = Math.Min(10, returnedCount) * 1500;
                 Stats.AddMoney(rebate);
                 _todayTicketSalesProfit += rebate;
                 _todayHighlights.Add($"[Con Dấu Phù Sa] Hoàn cọc {returnedCount} vé ế: +{SurvivalStats.FormatVnd(rebate)}.");
             }
 
-            // Blessed omen OR Fortune Teller genuine prophecy boosts Prize 8!
+            // Clue-driven speculation! No more 100% free auto-win exploit:
+            // - Fortune Teller real prophecy guarantees Prize 8 on Station 0.
+            // - CurledIncenseLucky + matching today's clue tail grants a sharp 45% blessed chance (25% if non-clue)!
             string blessedTail = "";
             if (!string.IsNullOrEmpty(Stats.FortuneTellerHintTail))
+            {
                 blessedTail = Stats.FortuneTellerHintTail;
+            }
             else if (Stats.TodayOmen == OmenType.CurledIncenseLucky && PlayerHeldTickets.Count > 0)
-                blessedTail = PlayerHeldTickets[0].LastTwoDigits;
+            {
+                var clueMatch = PlayerHeldTickets.FirstOrDefault(t => t.LastTwoDigits == Stats.ClueDigitHint);
+                double hitChance = clueMatch != null ? 0.48 : 0.25;
+                if (_rng.NextDouble() < hitChance)
+                    blessedTail = (clueMatch ?? PlayerHeldTickets[0]).LastTwoDigits;
+            }
 
             TodayDraws = Lottery.RunDailyDraw(Stats.CurrentDay, Stats.TodayOccultGuaranteedTwoDigits, blessedTail);
             Clock.JumpTo(DayClock.DrawMinute);
             Phase = DayPhase.RadioDraw1615;
 
             double censerChance = Relics.GetOccultHeldWinChance(Stats.Karma);
+            bool usedCenserToday = false;
             foreach (var ht in PlayerHeldTickets)
             {
                 if (TodayDraws.TryGetValue(ht.StationCode, out var draw))
                 {
                     var prize = Lottery.EvaluateTicketAgainstDraw(ht, draw);
-                    // Relic: BienHoa Altar upgrades Prize 8 -> 200k Prize 7!
                     if (prize.IsWinner && prize.PrizeName == "Giải Tám" && Relics.Has("bienhoa_altar"))
                     {
                         prize.PrizeName = "Giải Bảy (Ông Địa Độ!)";
                         prize.GrossPayout = 200000;
                     }
-                    // Relic: Ancient Censer occult boost for deeply negative Karma gamblers!
-                    if (!prize.IsWinner && censerChance > 0 && _rng.NextDouble() < censerChance)
+                    // Relic: Ancient Censer occult boost capped to MAX 1 held ticket per day (200k Prize 7)!
+                    if (!prize.IsWinner && !usedCenserToday && censerChance > 0 && _rng.NextDouble() < censerChance)
                     {
+                        usedCenserToday = true;
                         prize.IsWinner = true;
-                        prize.PrizeName = "Giải Sáu (Lư Hương Đá Cổ)";
-                        prize.GrossPayout = 400000;
+                        prize.PrizeName = "Giải Bảy (Lư Hương Đá Cổ)";
+                        prize.GrossPayout = 200000;
                     }
 
                     if (prize.IsWinner)
@@ -1317,7 +1696,7 @@ namespace Game4h15.Domain
             if (EveningQueue.Count > 0)
             {
                 ActiveEncounter = EveningQueue.Dequeue();
-                Clock.AdvanceMinutes(40);
+                Clock.AdvanceMinutes(35);
                 OnStateChanged?.Invoke();
             }
             else
@@ -1329,7 +1708,7 @@ namespace Game4h15.Domain
 
         public string ResolvePrizeClaim(string decision, bool distractionUsed = false, float swapSpeed01 = 0f)
         {
-            if (ActiveEncounter == null || ActiveEncounter.PresentedTicket == null)
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved || ActiveEncounter.PresentedTicket == null)
                 return "Không có tờ vé nào trên bàn.";
 
             var ticket = ActiveEncounter.PresentedTicket;
@@ -1356,34 +1735,47 @@ namespace Game4h15.Domain
                 {
                     if (ActiveEncounter.Intent == CustomerIntent.ClaimBigPrizeBlind)
                     {
-                        long thankYouGift = prize.GrossPayout >= 1000000000 ? 15000000 : 1500000;
+                        // Rebalanced Ông Tư thank-you gift (300k / 1.2M / 1.5M / 3.0M = 6.0M total vs old 33M; -30% on Asc 5!)
+                        long thankYouGift;
+                        if (prize.GrossPayout >= 1000000000) thankYouGift = Stats.CurrentDay >= 26 ? 3000000 : 1500000;
+                        else if (prize.GrossPayout >= 10000000) thankYouGift = 1200000;
+                        else thankYouGift = 300000;
+                        if (Stats.AscensionLevel >= 5) thankYouGift = (long)(thankYouGift * 0.70);
+
                         Stats.AddMoney(thankYouGift);
-                        Stats.AddKarma(30);
-                        Stats.AddReputation(20);
-                        if (Relics.Has("charity_front")) Stats.AddHeat(-8);
+                        Stats.AddKarma(24);
+                        Stats.AddReputation(15);
+                        Stats.AddMarketShare(8);
+                        Stats.DayPerfectServiceCount++;
+                        if (Relics.Has("charity_front")) Stats.AddHeat(-6);
                         _todayTicketSalesProfit += thankYouGift;
                         Stats.Blackboard.YesterdayMajorEvent = "Cả xã ca ngợi chủ sạp vé bến đò trả lại tờ vé trúng lớn cho ông Tư mắt mờ!";
-                        msg = $"Ông Tư bật khóc nức nở ôm tay bạn! Ông biếu nóng {SurvivalStats.FormatVnd(thankYouGift)} lấy lộc (+30 Karma)!";
-                        _todayHighlights.Add($"Trả thật tờ {prize.PrizeName} cho Ông Tư (+30 Karma, được biếu {SurvivalStats.FormatVnd(thankYouGift)}).");
+                        msg = $"Ông Tư bật khóc nức nở ôm tay bạn! Ông biếu nóng {SurvivalStats.FormatVnd(thankYouGift)} lấy lộc đầu bến!";
+                        _todayHighlights.Add($"Trả thật tờ {prize.PrizeName} cho Ông Tư — ông biếu {SurvivalStats.FormatVnd(thankYouGift)} cảm tạ.");
                     }
                     else
                     {
-                        long commission = Math.Max(15000, (long)(prize.NetPayout * 0.02));
+                        long commission = Math.Max(25000, Math.Min(180000, (long)(prize.NetPayout * 0.03)));
                         Stats.AddMoney(commission);
                         Stats.AddReputation(3);
                         Stats.AddKarma(2);
-                        if (Relics.Has("charity_front")) Stats.AddHeat(-6);
+                        Stats.AddMarketShare(2);
+                        Stats.DayPerfectServiceCount++;
+                        if (Relics.Has("charity_front")) Stats.AddHeat(-5);
                         _todayTicketSalesProfit += commission;
                         msg = $"Đổi thưởng hợp lệ ({prize.PrizeName}). Hoa hồng đổi vé: +{SurvivalStats.FormatVnd(commission)}.";
                     }
                 }
                 else
                 {
-                    long scammedLoss = prize.IsWinner ? Math.Min(prize.NetPayout, 1000000) : 400000;
-                    Stats.AddMoney(-scammedLoss);
+                    long scammedLoss = prize.IsWinner ? Math.Min(prize.NetPayout, 2500000) : 600000;
+                    long em = Stats.ApplyMandatoryDeduction(scammedLoss);
                     _todayFraudLoss += scammedLoss;
-                    Stats.AddReputation(-5);
-                    msg = $"BỊ LỪA RỒI! Bạn đã chi tiền cho vé lỗi ({defect}) — Mất trắng {SurvivalStats.FormatVnd(scammedLoss)}!";
+                    Stats.DayMistakeCount++;
+                    Stats.AddReputation(-12);
+                    Stats.AddMarketShare(-5);
+                    string debtStr = em > 0 ? $" Hụt két phải ghi nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!" : "";
+                    msg = $"BỊ LỪA RỒI! Bạn đã chi tiền cho vé lỗi ({defect}) — Mất trắng {SurvivalStats.FormatVnd(scammedLoss)}!{debtStr}";
                     _todayHighlights.Add(msg);
                 }
             }
@@ -1391,26 +1783,35 @@ namespace Game4h15.Domain
             {
                 if (!legit)
                 {
-                    Stats.AddReputation(5);
+                    Stats.AddReputation(4);
+                    Stats.AddMarketShare(2);
+                    Stats.DayPerfectServiceCount++;
                     if (decision == "call_police")
                     {
-                        Stats.AddHeat(-8);
-                        Stats.AddKarma(5);
-                        Stats.AddMoney(250000);
-                        _todayTicketSalesProfit += 250000;
-                        msg = $"BẮT GỌN GIAN THƯƠNG! Công an xã khen thưởng 250.000đ vì tố giác vé giả ({defect})! (-8 Heat)";
+                        Stats.AddHeat(-3);
+                        Stats.AddKarma(4);
+                        Stats.AddMoney(80000);
+                        _todayTicketSalesProfit += 80000;
+                        msg = $"BẮT GỌN GIAN THƯƠNG! Công an xã khen thưởng 80.000đ vì tố giác vé giả ({defect})!";
                     }
                     else
                     {
-                        msg = $"Bạn vạch trần lỗi vé ({defect}) và đuổi thẳng cổ kẻ gian ra khỏi quầy! (+5 Uy tín)";
+                        msg = $"Bạn vạch trần lỗi vé ({defect}) và đuổi thẳng cổ kẻ gian ra khỏi quầy!";
                     }
                     _todayHighlights.Add(msg);
                 }
                 else
                 {
-                    Stats.AddReputation(-8);
-                    Stats.AddKarma(-4);
-                    msg = "ĐÓ LÀ VÉ THẬT HỢP LỆ! Khách tức giận chửi ầm bến sông vì bị vu oan cầm vé giả (-8 Uy tín).";
+                    // Real penalty for falsely accusing an honest winner!
+                    long em = Stats.ApplyMandatoryDeduction(100000);
+                    _todayFinesAndExpenses += 100000;
+                    Stats.DayMistakeCount++;
+                    Stats.AddReputation(-15);
+                    Stats.AddKarma(-5);
+                    Stats.AddMarketShare(-5);
+                    string debtStr = em > 0 ? $" (Vay nóng đền khách {SurvivalStats.FormatVnd(em)}!)" : "";
+                    msg = $"ĐÓ LÀ VÉ THẬT HỢP LỆ! Khách làm ầm bến sông đòi bồi thường 100.000đ rồi bỏ sang Sạp Bà Sáu!{debtStr}";
+                    _todayHighlights.Add(msg);
                 }
             }
             else
@@ -1426,7 +1827,7 @@ namespace Game4h15.Domain
 
         public string ResolveGhostBoatEncounter(bool acceptOccultPact)
         {
-            if (ActiveEncounter == null || ActiveEncounter.Intent != CustomerIntent.GhostBoatCustomer)
+            if (ActiveEncounter == null || ActiveEncounter.IsResolved || ActiveEncounter.Intent != CustomerIntent.GhostBoatCustomer)
                 return "";
 
             string msg;
@@ -1434,7 +1835,7 @@ namespace Game4h15.Domain
             {
                 msg = Altar.AcceptOccultPact(Stats);
                 if (Relics.Has("ghost_pact_beads"))
-                    Stats.AddKarma(11); // Halves the -22 Karma loss!
+                    Stats.AddKarma(11);
             }
             else
             {
@@ -1478,7 +1879,7 @@ namespace Game4h15.Domain
         // --- POLICE RAID RESOLUTION ---
         public (bool clean, string report) FinishRaidHidingAndInspect()
         {
-            var res = PoliceRaid.RunInspection(Stats);
+            var res = PoliceRaid.RunInspection(Stats, Underworld);
             NotifyToast(res.inspectionReport);
             if (res.cleanPass)
             {
@@ -1496,7 +1897,7 @@ namespace Game4h15.Domain
             _todayHighlights.Add(res.outcome);
             NotifyToast(res.outcome);
 
-            if (res.arrested || PoliceRaid.CurrentRaid.TriggeredArrestEnding)
+            if (res.arrested || (PoliceRaid.CurrentRaid != null && PoliceRaid.CurrentRaid.TriggeredArrestEnding))
             {
                 TriggerEnding(EndingType.ArrestedInPrison);
                 return res.outcome;
@@ -1509,17 +1910,45 @@ namespace Game4h15.Domain
             return res.outcome;
         }
 
-        // --- NIGHT LEDGER, RELIC DRAFTING, DEBT & ALL 8 ENDINGS ---
+        // --- NIGHT LEDGER, COMPETITIVE GRADING, RELIC DRAFTING, DEBT & ALL 8 ENDINGS ---
         private void EnterNightLedger()
         {
             Clock.JumpTo(DayClock.CloseMinute);
             Phase = DayPhase.NightLedger;
             YesterdayDraws = new Dictionary<string, StationDrawResult>(TodayDraws);
 
-            // Escalating living + family medicine expense
-            long dailyCost = 80000 + (Stats.CurrentDay / 10) * 35000 + Stats.AscensionLevel * 15000;
-            Stats.AddMoney(-dailyCost);
+            // Escalating living + stall rent + electricity expense
+            long baseLiving = Stats.CurrentDay <= 7 ? 120000 : (Stats.CurrentDay <= 14 ? 150000 : (Stats.CurrentDay <= 21 ? 190000 : 220000));
+            long dailyCost = baseLiving + Stats.AscensionLevel * 25000;
+            long emergency = Stats.ApplyMandatoryDeduction(dailyCost);
             _todayFinesAndExpenses += dailyCost;
+            if (emergency > 0)
+                _todayHighlights.Add($"Không đủ tiền sinh hoạt & tiền sạp — phải ghi nợ nóng Anh Hai thêm {SurvivalStats.FormatVnd(emergency)}!");
+
+            // Compute Daily Competitive Shift Grade (S / A / B / C / D) & Score!
+            long netChange = Stats.Money - _dayStartMoney;
+            int shiftScore = Math.Max(0,
+                Stats.DayPerfectServiceCount * 120 +
+                Stats.DailyExactChangeStreak * 45 +
+                (int)(Math.Max(0, netChange) / 10000) +
+                (Stats.MarketShare >= 60 ? 100 : 0) -
+                Stats.DayMistakeCount * 110 -
+                (_todayFraudLoss > 0 ? 150 : 0));
+
+            string grade;
+            if (Stats.DayMistakeCount == 0 && _todayFraudLoss == 0 && Stats.DayPerfectServiceCount >= 2 && shiftScore >= 320)
+                grade = "S";
+            else if (Stats.DayMistakeCount <= 1 && _todayFraudLoss == 0 && shiftScore >= 200)
+                grade = "A";
+            else if (shiftScore >= 110)
+                grade = "B";
+            else if (shiftScore >= 50)
+                grade = "C";
+            else
+                grade = "D";
+
+            Stats.TotalRunScore += shiftScore;
+            Meta.RecordShiftGrade(grade);
 
             LastSummary = new DaySummaryReport
             {
@@ -1531,9 +1960,12 @@ namespace Game4h15.Domain
                 UnderworldNetProfit = _todayUnderworldNet,
                 FraudLoss = _todayFraudLoss,
                 ExpensesAndFines = _todayFinesAndExpenses,
-                NetChange = Stats.Money - _dayStartMoney,
+                NetChange = netChange,
                 KarmaDelta = Stats.Karma - _dayStartKarma,
                 HeatDelta = Stats.PoliceHeat - _dayStartHeat,
+                MarketShareDelta = Stats.MarketShare - _dayStartMarketShare,
+                ShiftGrade = grade,
+                ShiftScore = shiftScore,
                 Headline = BuildDailyHeadline(),
                 Highlights = new List<string>(_todayHighlights)
             };
@@ -1541,7 +1973,6 @@ namespace Game4h15.Domain
             if (Stats.CurrentDay == SurvivalStats.DemoDayCap)
                 DemoMilestoneReached = true;
 
-            // Offer Roguelite Relic Draft (Pick 1 of 3) on milestone nights!
             bool isDraftNight = Stats.CurrentDay == 3 || Stats.CurrentDay == 6 || Stats.CurrentDay == 10 ||
                                 Stats.CurrentDay == 15 || Stats.CurrentDay == 22 ||
                                 (Stats.IsEndlessMode && Stats.CurrentDay % 7 == 0);
@@ -1556,7 +1987,8 @@ namespace Game4h15.Domain
 
         private string BuildDailyHeadline()
         {
-            if (Stats.PoliceHeat >= 70) return "Bến đò râm ran tin Công An huyện sắp đánh án lớn...";
+            if (Stats.PoliceHeat >= 65) return "Bến đò râm ran tin Công An huyện sắp đánh án lớn...";
+            if (Stats.MarketShare <= 32) return "Sạp Bà Sáu Mập bên kia cầu đang rộn ràng giành hết khách quen bến phà...";
             if (Stats.Karma <= -40) return "Đêm nay nước sông đen kịt, tiếng chó sủa dai dẳng quanh sạp vé.";
             if (Stats.Karma >= 40) return "Gió sông mát rượi, bà con bến đò khen nức nở chủ quầy mát tay có đức.";
             return "Một ngày mưu sinh nữa khép lại bên dòng sông miền Tây.";
@@ -1567,11 +1999,10 @@ namespace Game4h15.Domain
             var upg = UpgradeDatabase.GetById(upgradeId);
             if (upg == null) return "Vật phẩm không tồn tại.";
             if (Stats.HasUpgrade(upgradeId)) return "Bạn đã sở hữu vật phẩm này.";
-            if (Stats.Money < upg.Cost) return $"Cần {SurvivalStats.FormatVnd(upg.Cost)} để mua {upg.Name}.";
+            if (!Stats.TrySpend(upg.Cost)) return $"Cần {SurvivalStats.FormatVnd(upg.Cost)} để sắm {upg.Name}.";
 
-            Stats.AddMoney(-upg.Cost);
             Stats.OwnedUpgrades.Add(upgradeId);
-            NotifyToast($"Đã mua {upg.Name}!");
+            NotifyToast($"Đã sắm {upg.Name} cho sạp!");
             OnStateChanged?.Invoke();
             return $"Đã trang bị {upg.Name} cho quầy!";
         }
@@ -1586,11 +2017,20 @@ namespace Game4h15.Domain
 
         public string PayLoanSharkDebt()
         {
-            if (Stats.LoanSharkDebt <= 0) return "Không có nợ giang hồ.";
-            if (Stats.Money < Stats.LoanSharkDebt) return "Chưa đủ tiền trả Anh Hai Bến Phà!";
+            if (Stats.LoanSharkDebt <= 0)
+            {
+                NotifyToast("Hiện không có nợ giang hồ.");
+                return "Không có nợ giang hồ.";
+            }
+            if (!Stats.TrySpend(Stats.LoanSharkDebt))
+            {
+                string msg = $"Chưa đủ {SurvivalStats.FormatVnd(Stats.LoanSharkDebt)} để trả dứt nợ Anh Hai Bến Phà!";
+                NotifyToast(msg);
+                return msg;
+            }
             long paid = Stats.LoanSharkDebt;
-            Stats.AddMoney(-paid);
             Stats.LoanSharkDebt = 0;
+            Stats.LoanSharkWeeksUnpaid = 0;
             NotifyToast($"Đã trả sạch {SurvivalStats.FormatVnd(paid)} nợ nóng cho Anh Hai Bến Phà!");
             OnStateChanged?.Invoke();
             return "Đã xóa sạch nợ giang hồ.";
@@ -1603,9 +2043,8 @@ namespace Game4h15.Domain
             long due = Stats.GetWeeklyDebtInstallmentForDay(Stats.CurrentDay);
             if (due > 0)
             {
-                if (Stats.Money >= due)
+                if (Stats.TrySpend(due))
                 {
-                    Stats.AddMoney(-due);
                     if (!Stats.IsEndlessMode)
                         Stats.TotalDebtRemaining = Math.Max(0, Stats.TotalDebtRemaining - due);
                     NotifyToast($"Đã đóng đủ mốc tuần ({SurvivalStats.FormatVnd(due)})!");
@@ -1617,7 +2056,21 @@ namespace Game4h15.Domain
                 }
             }
 
-            if (Stats.Money < -500000 || (Stats.CurrentDay % 7 == 0 && Stats.LoanSharkDebt > 0 && Stats.Money < 0))
+            // Weekly Loan Shark compounding enforcement!
+            if (Stats.CurrentDay % 7 == 0 && Stats.LoanSharkDebt > 0)
+            {
+                Stats.LoanSharkWeeksUnpaid++;
+                Stats.LoanSharkDebt = (long)(Stats.LoanSharkDebt * 1.25);
+                if (Stats.LoanSharkWeeksUnpaid >= 2 || Stats.LoanSharkDebt >= 8500000)
+                {
+                    TriggerEnding(EndingType.BankruptFleeByBoat);
+                    return EndingNarrative;
+                }
+                NotifyToast($"Nợ nóng Anh Hai quá kỳ góp — lãi cắt cổ nhảy lên {SurvivalStats.FormatVnd(Stats.LoanSharkDebt)}!");
+            }
+
+            // Crushing unpayable loan-shark tab triggers Bankruptcy cleanly
+            if (Stats.LoanSharkDebt >= 9000000 && Stats.Money == 0)
             {
                 TriggerEnding(EndingType.BankruptFleeByBoat);
                 return EndingNarrative;
@@ -1658,8 +2111,10 @@ namespace Game4h15.Domain
                 return EndingNarrative;
             }
 
-            Stats.AddHeat(-4);
+            Stats.AddHeat(-2); // Tighter nightly heat decay so underworld crimes actually accumulate tension!
             BeginDay(Stats.CurrentDay + 1);
+            // Auto-save cleanly at the START of the next morning (eliminates Night-Ledger day-duplication exploit!)
+            OnAutoSaveRequested?.Invoke();
             return $"Bắt đầu Ngày {Stats.CurrentDay}.";
         }
 
@@ -1667,7 +2122,7 @@ namespace Game4h15.Domain
         {
             ActiveEnding = ending;
             Phase = DayPhase.Ending;
-            Meta.RecordEnding(ending, Stats.CurrentDay);
+            Meta.RecordEnding(ending, Stats.CurrentDay, Stats.TotalRunScore, Stats.IsDailyChallenge, Stats.IsEndlessMode);
             CanContinueIntoEndless =
                 ending == EndingType.GoodRiverHonor ||
                 ending == EndingType.UnderworldKingpin ||
@@ -1695,19 +2150,19 @@ namespace Game4h15.Domain
                     break;
                 case EndingType.OccultGhostKeeper:
                     EndingTitle = "KẾT CỤC 5/8 (BÍ MẬT): CHỦ QUẦY BẾN ĐÒ MA";
-                    EndingNarrative = "Lập quá nhiều Giao Kèo Lộc Âm, nghiệp báo đã trói chặt vía bạn với dòng sông. Đúng 4h15 chiều hôm sau, người làng tới mua vé chỉ thấy sạp gỗ trống không, radio rè rè tự phát giữa màn sương xanh lạnh lẽo...";
+                    EndingNarrative = "Lập quá nhiều Giao Kèo Lộc Âm, duyên âm đã trói chặt vía bạn với dòng sông. Đúng 4h15 chiều hôm sau, người làng tới mua vé chỉ thấy sạp gỗ trống không, radio rè rè tự phát giữa màn sương xanh lạnh lẽo...";
                     break;
                 case EndingType.JackpotMiracle:
                     EndingTitle = "KẾT CỤC 6/8 (ĐẶC BIỆT): TRỜI CHO ĐỔI ĐỜI";
                     EndingNarrative = "Tờ vé số ế bạn liều giữ lại lúc 15h45 đã TRÚNG GIẢI ĐẶC BIỆT 2 TỶ ĐỒNG! Tiếng radio 16h15 vang lên giữa tiếng hò reo vỡ òa của cả bến đò miền Tây!";
                     break;
                 case EndingType.SpiritAppeasedTrueGood:
-                    EndingTitle = "KẾT CỤC 7/8 (TRUE SECRET): GIẢI OAN KHÚC SÔNG";
-                    EndingNarrative = "Bạn vừa trả sạch nợ đời, vừa hóa giải món nợ nghiệp 10 năm trước bằng cách trao vốn cho cháu gái ông Chín lái đò. Đêm rằm hôm ấy, ánh đèn hoa đăng phủ vàng mặt sông — Ghe Ma cúi đầu từ biệt, trả lại bình yên mãi mãi cho bến đò 4h15.";
+                    EndingTitle = "KẾT CỤC 7/8 (BÍ MẬT ĐẶC BIỆT): GIẢI OAN KHÚC SÔNG";
+                    EndingNarrative = "Bạn vừa trả sạch nợ đời, vừa hóa giải món nợ ân oán 10 năm trước bằng cách trao vốn cho cháu gái ông Chín lái đò. Đêm rằm hôm ấy, ánh đèn hoa đăng phủ vàng mặt sông — Ghe Ma cúi đầu từ biệt, trả lại bình yên mãi mãi cho bến đò 4h15.";
                     break;
                 case EndingType.MekongMasterTier1:
-                    EndingTitle = "KẾT CỤC 8/8 (ASCENSION): TỔNG ĐẠI LÝ CẤP 1 MIỀN TÂY";
-                    EndingNarrative = "Vượt qua 60 ngày đầy bão tố, truy quét, cúp điện và giang hồ bến phà, bạn đã leo từ sạp gỗ nhỏ lên vị thế Tổng Đại Lý Cấp 1 cả vùng sông nước Cửu Long! (Bạn vẫn có thể tiếp tục Endless để phá kỷ lục!)";
+                    EndingTitle = "KẾT CỤC 8/8 (ĐỈNH CAO): TỔNG ĐẠI LÝ CẤP 1 MIỀN TÂY";
+                    EndingNarrative = "Vượt qua 60 ngày đầy bão tố, truy quét, cúp điện và giang hồ bến phà, bạn đã leo từ sạp gỗ nhỏ lên vị thế Tổng Đại Lý Cấp 1 cả vùng sông nước Cửu Long!";
                     break;
             }
 

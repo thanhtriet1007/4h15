@@ -9,28 +9,28 @@ namespace Game4h15.Domain
         {
             new ShopUpgradeInfo(
                 "uv_lamp", "Đèn Soi Tia UV",
-                "Soi thấu hoa văn bảo an vé số thật và phát hiện ngay Tiền Âm Phủ.",
-                450000, "Tool"),
+                "Mở khóa Đèn Pin UV soi hoa văn bảo an vé số thật, tờ 500 ngàn và Tiền Âm Phủ.",
+                400000, "Tool"),
             new ShopUpgradeInfo(
                 "iced_tea_jug", "Bình Trà Đá Miễn Phí",
-                "Giữ chân dân bến đò ngồi hóng chuyện — tăng +2 Uy Tín và thêm khách mỗi ngày.",
-                300000, "Kiosk"),
+                "Giữ chân khách bến đò — hút thêm khách ghé sạp mỗi ngày và giành lại thị phần bến phà.",
+                650000, "Kiosk"),
             new ShopUpgradeInfo(
                 "secret_lock", "Hộc Khóa Gầm Bàn Bí Mật",
-                "Giấu sổ lô đề & bộ chế vé an toàn tuyệt đối khỏi mắt Công An khi bị kiểm tra.",
-                900000, "Underworld"),
-            new ShopUpgradeInfo(
-                "sharp_razor", "Bộ Dao Lam & Keo Xịn",
-                "Tăng +12% độ tinh xảo khi cạo sửa vé giả trong đường dây Lão Bảy.",
-                750000, "Underworld"),
+                "Giấu sổ lô đề & bộ dao lam kín tuyệt đối khỏi mắt Công An khi bị kiểm tra đột xuất.",
+                850000, "Underworld"),
             new ShopUpgradeInfo(
                 "ceramic_altar", "Tượng Ông Địa Gốm Biên Hòa",
-                "Tăng tỷ lệ Tàn Nhang Cuốn Tròn (Điềm Đại Cát) và giảm nhẹ oán khí.",
-                1200000, "Altar"),
+                "Tăng điềm Tàn Nhang Cuốn Tròn, thêm manh mối số chiều 15:45 và giữ bến đò êm ả.",
+                950000, "Altar"),
+            new ShopUpgradeInfo(
+                "sharp_razor", "Bộ Dao Lam & Keo Xịn",
+                "Nét cạo ngọt và khít giấy hơn hẳn khi làm ăn ngầm cùng đường dây Lão Bảy.",
+                1100000, "Underworld"),
             new ShopUpgradeInfo(
                 "glass_cabinet", "Tủ Kính Kẹp Vé Lớn",
-                "Nhập thêm vé đẹp theo Sổ Mơ mỗi sáng, tăng lợi nhuận bán lẻ 20%.",
-                1500000, "Kiosk"),
+                "Kẹp thêm vé đẹp theo Sổ Mơ mỗi sáng, nâng mạnh tiền lời trên từng tờ bán lẻ.",
+                1400000, "Kiosk"),
         };
 
         public static ShopUpgradeInfo GetById(string id) => AllUpgrades.FirstOrDefault(u => u.Id == id);

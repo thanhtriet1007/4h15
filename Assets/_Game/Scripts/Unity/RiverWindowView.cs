@@ -19,23 +19,30 @@ namespace Game4h15.Unity
         private Image _radioImg;
         private Text _calendarDayText;
 
-        // Animated NPC & Typewriter Speech Bubble
+        // Animated NPC, Rich-Text-Safe Typewriter Speech Bubble & Diegetic Patience Bar
         private GameObject _npcGroup;
         private RectTransform _npcPortraitRt;
         private Image _npcPortraitImg;
         private Text _npcNameText;
         private Text _npcDialogueText;
         private Text _npcCueText;
+        private GameObject _patienceBarBg;
+        private Image _patienceBarFill;
         private string _lastEncounterId = "";
         private string _fullDialogue = "";
         private int _typedChars;
         private float _typeTimer;
         private float _npcWalkProgress = 1f;
+        private float _patienceElapsed;
+        private bool _patienceTimedOut;
+        private int _lastDisplayedMinute = -1;
 
         // Diegetic Wooden Signboard Plaques (No spreadsheet karma/heat numbers!)
         private Text _signTitleText;
         private Text _plaqueTimeText;
         private Text _plaqueCashText;
+        private Text _muteBtnLabel;
+        private Image _muteBtnImg;
 
         // Subtle diegetic toast ribbon
         private GameObject _toastBox;
@@ -49,16 +56,21 @@ namespace Game4h15.Unity
         private Action _onRadioClicked;
         private Action _onLedgerNotebookClicked;
         private Action _onMuteClicked;
+        private Action _onMenuClicked;
+
+        public float CurrentEncounterElapsedSeconds => _patienceElapsed;
 
         public void Build(
             Transform root,
+            Transform toastHost,
             GameSessionController session,
             AudioController audio,
             Action onAltarClicked,
             Action onCalendarClicked,
             Action onRadioClicked,
             Action onLedgerNotebookClicked,
-            Action onMuteClicked)
+            Action onMuteClicked,
+            Action onMenuClicked)
         {
             _session = session;
             _audio = audio;
@@ -67,6 +79,7 @@ namespace Game4h15.Unity
             _onRadioClicked = onRadioClicked;
             _onLedgerNotebookClicked = onLedgerNotebookClicked;
             _onMuteClicked = onMuteClicked;
+            _onMenuClicked = onMenuClicked;
 
             // --- LAYER 0: MEKONG RIVER VIEWPORT (Behind kiosk_frame, y: 0.45..0.94) ---
             var win = UIBuilder.CreateRect("RiverViewport", root, new Vector2(0.03f, 0.45f), new Vector2(0.97f, 0.94f), Vector2.zero, Vector2.zero);
@@ -90,7 +103,7 @@ namespace Game4h15.Unity
             _npcPortraitImg = UIBuilder.CreateSprite("NpcPortrait", _npcGroup.transform, new Vector2(0.18f, 0.02f), new Vector2(0.35f, 0.88f), "Sprites/NPC/npc_coba");
             _npcPortraitRt = _npcPortraitImg.rectTransform;
 
-            var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.16f), new Vector2(0.815f, 0.92f), PixelBoxStyle.SpeechBubble);
+            var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.15f), new Vector2(0.815f, 0.92f), PixelBoxStyle.SpeechBubble);
             bubble.gameObject.AddComponent<RectMask2D>();
             var skipBtn = bubble.gameObject.AddComponent<Button>();
             skipBtn.transition = Selectable.Transition.None;
@@ -99,39 +112,57 @@ namespace Game4h15.Unity
             _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.UpperLeft,
                 useTitleFont: true, anchorMin: new Vector2(0.02f, 0.77f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(10f, 3f));
             _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.22f), anchorMax: new Vector2(0.98f, 0.78f), padding: new Vector2(10f, 2f));
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.25f), anchorMax: new Vector2(0.98f, 0.78f), padding: new Vector2(10f, 2f));
             _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.LowerLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.02f), anchorMax: new Vector2(0.98f, 0.23f), padding: new Vector2(10f, 3f));
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.06f), anchorMax: new Vector2(0.98f, 0.26f), padding: new Vector2(10f, 2f));
+
+            // Diegetic Customer Patience Bar along bottom rim of speech bubble (no raw numbers!)
+            var patBgRt = UIBuilder.CreateRect("PatienceTrack", bubble.transform, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.065f), Vector2.zero, Vector2.zero);
+            var patBgImg = patBgRt.gameObject.AddComponent<Image>();
+            patBgImg.color = new Color(0.22f, 0.14f, 0.10f, 0.35f);
+            _patienceBarBg = patBgRt.gameObject;
+
+            var patFillRt = UIBuilder.CreateRect("PatienceFill", patBgRt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _patienceBarFill = patFillRt.gameObject.AddComponent<Image>();
+            _patienceBarFill.color = UIPalette.Gold;
+            _patienceBarBg.SetActive(false);
 
             // Storm Power Outage atmospheric darkness over window
             _powerOutageOverlay = UIBuilder.CreateDimmer("PowerOutageDim", win, new Color(0.03f, 0.02f, 0.03f, 0.62f));
             _powerOutageOverlay.raycastTarget = false;
             _powerOutageOverlay.gameObject.SetActive(false);
 
-            // --- LAYER 2: PHYSICAL WOODEN KIOSK FRAME & COUNTER PLANKS (Full 480x270 art!) ---
+            // --- LAYER 2: PHYSICAL WOODEN KIOSK FRAME & COUNTER PLANKS ---
             var frameImg = UIBuilder.CreateSprite("KioskWoodenFrame", root, Vector2.zero, Vector2.one, "Sprites/Props/kiosk_frame", preserveAspect: false);
             frameImg.raycastTarget = false;
 
             // --- LAYER 3: DIEGETIC ROOF SIGNBOARD & WOODEN PLAQUES (Top 91%..100%) ---
             _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 20, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.30f, 0.910f), anchorMax: new Vector2(0.705f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f));
+                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.295f, 0.910f), anchorMax: new Vector2(0.675f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.294f, 0.994f), PixelBoxStyle.Wood);
+            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.290f, 0.994f), PixelBoxStyle.Wood);
             _plaqueTimeText = UIBuilder.CreateText("TimeTxt", leftPlaque.transform, "Ngày 1 · Thứ Hai · 07:00", 16, UIPalette.PaperLight,
                 TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.712f, 0.912f), new Vector2(0.870f, 0.994f), PixelBoxStyle.Wood);
-            _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.500.000 đ", 16, UIPalette.GoldBright,
+            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.680f, 0.912f), new Vector2(0.822f, 0.994f), PixelBoxStyle.Wood);
+            _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.200.000 đ", 16, UIPalette.GoldBright,
                 TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            UIBuilder.CreatePixelButton("LedgerBtn", root, "SỔ", PixelButtonStyle.Gold, UIPalette.Ink,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 18, new Vector2(0.876f, 0.912f), new Vector2(0.932f, 0.994f));
+            var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, "SỔ", PixelButtonStyle.Gold, UIPalette.Ink,
+                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.827f, 0.912f), new Vector2(0.878f, 0.994f));
+            UIBuilder.EnsureMinTouchTarget(ledgerBtn.GetComponent<RectTransform>(), 44f);
 
-            UIBuilder.CreatePixelButton("AudioBtn", root, "ÂM", PixelButtonStyle.Wood, UIPalette.GoldBright,
-                () => _onMuteClicked?.Invoke(), 18, new Vector2(0.938f, 0.912f), new Vector2(0.992f, 0.994f));
+            var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, "ÂM", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.883f, 0.912f), new Vector2(0.934f, 0.994f));
+            _muteBtnImg = audioBtn.GetComponent<Image>();
+            _muteBtnLabel = audioBtn.GetComponentInChildren<Text>();
+            UIBuilder.EnsureMinTouchTarget(audioBtn.GetComponent<RectTransform>(), 44f);
+
+            var menuBtn = UIBuilder.CreatePixelButton("MenuBtn", root, "MENU", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 16, new Vector2(0.939f, 0.912f), new Vector2(0.993f, 0.994f), useBodyFont: true);
+            UIBuilder.EnsureMinTouchTarget(menuBtn.GetComponent<RectTransform>(), 44f);
 
             // --- LAYER 4: PHYSICAL INTERACTIVE PROPS ON WINDOW SILL & PILLARS ---
-            // 1. Ông Địa – Thần Tài Shrine (Left counter sill — visual indicator of Karma/Vía!)
             var altarRt = UIBuilder.CreateRect("AltarProp", root, new Vector2(0.04f, 0.455f), new Vector2(0.175f, 0.77f), Vector2.zero, Vector2.zero);
             _altarImg = altarRt.gameObject.AddComponent<Image>();
             _altarImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/altar_normal");
@@ -139,23 +170,25 @@ namespace Game4h15.Unity
             var altarBtn = altarRt.gameObject.AddComponent<Button>();
             altarBtn.onClick.AddListener(() => { _audio?.PlaySfx("sfx_match_incense"); _onAltarClicked?.Invoke(); });
 
-            // Oil Lamp beside shrine during rainstorms/outages
             _oilLampProp = UIBuilder.CreateSprite("OilLampProp", root, new Vector2(0.165f, 0.455f), new Vector2(0.22f, 0.63f), "Sprites/Props/oil_lamp");
             _oilLampProp.raycastTarget = false;
             _oilLampProp.gameObject.SetActive(false);
 
-            // 2. Red Tear-Off Calendar Bloc hanging on Right Wooden Pillar
             var calRt = UIBuilder.CreateRect("WallCalendar", root, new Vector2(0.885f, 0.69f), new Vector2(0.955f, 0.885f), Vector2.zero, Vector2.zero);
             var calImg = calRt.gameObject.AddComponent<Image>();
             calImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/calendar_bloc");
             calImg.preserveAspect = true;
             var calBtn = calRt.gameObject.AddComponent<Button>();
-            calBtn.onClick.AddListener(() => { _audio?.PlaySfx("sfx_calendar_tear"); _onCalendarClicked?.Invoke(); });
+            calBtn.onClick.AddListener(() =>
+            {
+                if (_session != null && _session.Phase == DayPhase.MorningPrep && !_session.Stats.HasTornCalendarToday)
+                    _audio?.PlaySfx("sfx_calendar_tear");
+                _onCalendarClicked?.Invoke();
+            });
             _calendarDayText = UIBuilder.CreateText("CalNum", calRt, "1", 24, UIPalette.LacquerRed, TextAnchor.MiddleCenter,
                 useTitleFont: true, anchorMin: new Vector2(0.16f, 0.08f), anchorMax: new Vector2(0.84f, 0.56f), padding: Vector2.zero);
             _calendarDayText.raycastTarget = false;
 
-            // 3. Vintage 16:15 AM Radio resting on Right Window Sill
             var radRt = UIBuilder.CreateRect("CounterRadio", root, new Vector2(0.835f, 0.455f), new Vector2(0.955f, 0.625f), Vector2.zero, Vector2.zero);
             _radioImg = radRt.gameObject.AddComponent<Image>();
             _radioImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/radio_idle");
@@ -163,11 +196,11 @@ namespace Game4h15.Unity
             var radBtn = radRt.gameObject.AddComponent<Button>();
             radBtn.onClick.AddListener(() => { _audio?.PlaySfx("sfx_ui_click"); _onRadioClicked?.Invoke(); });
 
-            // Crisp floating paper ribbon toast just below top overhang
-            var toastImg = UIBuilder.CreatePixelBox("ToastRibbon", root, new Vector2(0.20f, 0.825f), new Vector2(0.80f, 0.905f), PixelBoxStyle.DarkLedger);
+            // Crisp floating paper ribbon toast hosted ABOVE ModalCanvasLayer so Altar/Shop/Title toasts are ALWAYS visible!
+            var toastImg = UIBuilder.CreatePixelBox("ToastRibbon", toastHost ?? root, new Vector2(0.16f, 0.822f), new Vector2(0.84f, 0.905f), PixelBoxStyle.DarkLedger);
             toastImg.raycastTarget = false;
             _toastBox = toastImg.gameObject;
-            _toastText = UIBuilder.CreateText("ToastTxt", toastImg.transform, "", 18, UIPalette.GoldBright, TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true);
+            _toastText = UIBuilder.CreateText("ToastTxt", toastImg.transform, "", 16, UIPalette.GoldBright, TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true);
             _toastText.raycastTarget = false;
             _toastBox.SetActive(false);
         }
@@ -175,9 +208,9 @@ namespace Game4h15.Unity
         public void ShowToast(string msg)
         {
             if (string.IsNullOrEmpty(msg) || _toastBox == null) return;
-            _toastText.text = msg;
+            UIBuilder.SetStyledText(_toastText, msg);
             _toastBox.SetActive(true);
-            _toastTimer = 4.2f;
+            _toastTimer = 4.4f;
         }
 
         public void CompleteTypewriter()
@@ -197,10 +230,21 @@ namespace Game4h15.Unity
 
             _signTitleText.text = st.IsEndlessMode
                 ? MorningNewspaperEngine.GetAgencyTierName(st.CurrentAgencyTier).ToUpperInvariant()
-                : "ĐẠI LÝ VÉ SỐ 4h15";
+                : (st.IsDailyChallenge ? "THỬ THÁCH BẾN SÔNG 4h15" : "ĐẠI LÝ VÉ SỐ 4h15");
             _plaqueTimeText.text = $"Ngày {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
+            _lastDisplayedMinute = _session.Clock.CurrentMinute;
             _plaqueCashText.text = $"{st.Money:N0} đ";
             _calendarDayText.text = st.CurrentDay.ToString();
+
+            // Sync mute button visual state clearly!
+            if (_audio != null && _muteBtnLabel != null)
+            {
+                bool muted = _audio.IsMuted;
+                _muteBtnLabel.text = muted ? "TẮT" : "ÂM";
+                _muteBtnLabel.color = muted ? UIPalette.Paper : UIPalette.GoldBright;
+                if (_muteBtnImg != null)
+                    _muteBtnImg.color = muted ? new Color(0.65f, 0.58f, 0.55f, 1f) : Color.white;
+            }
 
             string bgKey = _session.Weather == WeatherType.OccultMist && _session.Clock.CurrentMinute >= 16 * 60
                 ? "Sprites/Backgrounds/bg_night_occult"
@@ -218,7 +262,6 @@ namespace Game4h15.Unity
             bool showGhost = _session.Weather == WeatherType.OccultMist ||
                              (_session.ActiveEncounter != null && _session.ActiveEncounter.Intent == CustomerIntent.GhostBoatCustomer);
             _ghostBoatRt.gameObject.SetActive(showGhost);
-            // Subtle diegetic Heat warning: distant Police Patrol Boat cruises past when Heat >= 45!
             bool patrolCruise = st.PoliceHeat >= 45 || (_session.PoliceRaid.CurrentRaid != null && _session.PoliceRaid.CurrentRaid.IsActive);
             _policeBoatRt.gameObject.SetActive(patrolCruise);
 
@@ -233,21 +276,27 @@ namespace Game4h15.Unity
                 _npcGroup.SetActive(true);
                 _npcPortraitImg.sprite = AssetRegistry.LoadSprite(enc.PortraitPath);
                 _npcNameText.text = enc.SpeakerName.ToUpperInvariant();
-                _npcCueText.text = enc.SubHint ?? "";
+                UIBuilder.SetStyledText(_npcCueText, enc.SubHint ?? "");
 
                 if (_lastEncounterId != enc.EncounterId)
                 {
                     _lastEncounterId = enc.EncounterId;
-                    _fullDialogue = enc.OpeningDialogue ?? "";
+                    _fullDialogue = UIBuilder.EnhanceBoldVisibility(enc.OpeningDialogue ?? "", UIPalette.Ink);
                     _typedChars = 0;
                     _typeTimer = 0f;
                     _npcWalkProgress = 0f;
+                    _patienceElapsed = 0f;
+                    _patienceTimedOut = false;
                     _npcDialogueText.text = "";
                 }
+
+                bool hasTimer = enc.PatienceSeconds > 0f && !enc.IsResolved;
+                if (_patienceBarBg != null) _patienceBarBg.SetActive(hasTimer);
             }
             else
             {
                 _npcGroup.SetActive(false);
+                if (_patienceBarBg != null) _patienceBarBg.SetActive(false);
                 _lastEncounterId = "";
             }
         }
@@ -257,7 +306,15 @@ namespace Game4h15.Unity
             float t = Time.unscaledTime;
             float dt = Time.unscaledDeltaTime;
 
-            // Smooth NPC arrival walk-bob & Typewriter text reveal
+            // Keep top clock synced with live workday tick!
+            if (_session != null && _plaqueTimeText != null && _lastDisplayedMinute != _session.Clock.CurrentMinute)
+            {
+                _lastDisplayedMinute = _session.Clock.CurrentMinute;
+                string dow = _session.Lottery.GetVietnameseDayOfWeek(_session.Stats.CurrentDay);
+                _plaqueTimeText.text = $"Ngày {_session.Stats.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
+            }
+
+            // Smooth NPC arrival walk-bob, Rich-Text-Safe Typewriter & Diegetic Customer Patience Bar
             if (_npcGroup != null && _npcGroup.activeSelf)
             {
                 if (_npcWalkProgress < 1f)
@@ -272,12 +329,34 @@ namespace Game4h15.Unity
                 if (_typedChars < _fullDialogue.Length)
                 {
                     _typeTimer += dt;
-                    int add = Mathf.Max(1, (int)(_typeTimer * 58f));
+                    int add = Mathf.Max(1, (int)(_typeTimer * 62f));
                     if (add > 0)
                     {
                         _typeTimer = 0f;
-                        _typedChars = Mathf.Min(_fullDialogue.Length, _typedChars + add);
-                        _npcDialogueText.text = _fullDialogue.Substring(0, _typedChars);
+                        int target = Mathf.Min(_fullDialogue.Length, _typedChars + add);
+                        _typedChars = AdvanceSafeRichTextIndex(_fullDialogue, _typedChars, target);
+                        _npcDialogueText.text = BuildSafeRichTextPrefix(_fullDialogue, _typedChars);
+                    }
+                }
+
+                // Customer patience ticks only while no modal covers the screen!
+                var enc = _session != null ? _session.ActiveEncounter : null;
+                bool modalBlocking = DrawersAndMiniGamesUI.IsAnyModalOpen;
+                if (enc != null && enc.PatienceSeconds > 0f && !enc.IsResolved && !_patienceTimedOut && !modalBlocking)
+                {
+                    _patienceElapsed += dt;
+                    float frac = Mathf.Clamp01(1f - _patienceElapsed / enc.PatienceSeconds);
+                    if (_patienceBarFill != null)
+                    {
+                        _patienceBarFill.rectTransform.anchorMax = new Vector2(frac, 1f);
+                        _patienceBarFill.color = frac > 0.45f ? UIPalette.Gold
+                            : (frac > 0.22f ? new Color(0.95f, 0.56f, 0.16f, 1f) : UIPalette.DangerRed);
+                    }
+                    if (_patienceElapsed >= enc.PatienceSeconds)
+                    {
+                        _patienceTimedOut = true;
+                        _audio?.PlaySfx("sfx_lose_thud", 0.7f);
+                        _session.HandleCustomerPatienceTimeout();
                     }
                 }
             }
@@ -325,6 +404,50 @@ namespace Game4h15.Unity
                 if (_toastTimer <= 0f && _toastBox != null)
                     _toastBox.SetActive(false);
             }
+        }
+
+        /// <summary>
+        /// Advances typewriter index while jumping cleanly across &lt;...&gt; Unity rich-text tags so raw tags never flash!
+        /// </summary>
+        private static int AdvanceSafeRichTextIndex(string full, int start, int target)
+        {
+            int idx = start;
+            while (idx < target && idx < full.Length)
+            {
+                if (full[idx] == '<')
+                {
+                    int close = full.IndexOf('>', idx);
+                    if (close > idx)
+                    {
+                        target = Mathf.Min(full.Length, target + (close - idx + 1));
+                        idx = close + 1;
+                        continue;
+                    }
+                }
+                idx++;
+            }
+            return Mathf.Min(full.Length, idx);
+        }
+
+        private static string BuildSafeRichTextPrefix(string full, int length)
+        {
+            if (length >= full.Length) return full;
+            string sub = full.Substring(0, length);
+            // Auto-close any open <i>, <b>, <color> tag while typing
+            int openI = CountTag(sub, "<i>") - CountTag(sub, "</i>");
+            int openB = CountTag(sub, "<b>") - CountTag(sub, "</b>");
+            int openC = CountTag(sub, "<color=") - CountTag(sub, "</color>");
+            for (int i = 0; i < openB; i++) sub += "</b>";
+            for (int i = 0; i < openI; i++) sub += "</i>";
+            for (int i = 0; i < openC; i++) sub += "</color>";
+            return sub;
+        }
+
+        private static int CountTag(string s, string tag)
+        {
+            int count = 0, idx = 0;
+            while ((idx = s.IndexOf(tag, idx, StringComparison.Ordinal)) >= 0) { count++; idx += tag.Length; }
+            return count;
         }
     }
 }

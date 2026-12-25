@@ -47,7 +47,8 @@ namespace Game4h15.Domain
         GluedDigit = 2,
         WrongDate = 3,
         Expired30Days = 4,
-        FakePaperNoUV = 5
+        FakePaperNoUV = 5,
+        WrongStationMismatch = 6
     }
 
     public enum CustomerIntent
@@ -141,6 +142,7 @@ namespace Game4h15.Domain
         public TamperType TamperType;
         public int TamperedDigitIndex;  // 0..5 for scrape/glue highlight
         public bool HasValidUVWatermark;
+        public bool HasHarmlessStain;   // Worn/creased legit ticket (Week 2+ decoy — don't reject blindly!)
         public bool IsFromFutureDay;    // Occult ticket!
         public bool IsPlayerOwned;      // Held unsold ticket by player
 
@@ -275,6 +277,8 @@ namespace Game4h15.Domain
         public long RequestedBetStake;
         public string SellerId;
         public StreetEventData StreetEvent;     // Non-null when Intent == StoryOrStreetEvent
+        public float PatienceSeconds;           // >0 = timed customer patience (Rush Hour / competitive pressure!)
+        public bool IsRushHour;
         public bool IsStoryScripted;
         public bool IsResolved;
     }
@@ -312,6 +316,9 @@ namespace Game4h15.Domain
         public long NetChange;
         public int KarmaDelta;
         public int HeatDelta;
+        public int MarketShareDelta;
+        public string ShiftGrade = "B";
+        public int ShiftScore;
         public string Headline;
         public List<string> Highlights = new List<string>();
     }

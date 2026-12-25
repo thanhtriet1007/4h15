@@ -28,21 +28,26 @@ namespace Game4h15.Domain
 
         public bool ShouldTriggerRaidToday(SurvivalStats stats, bool hasContraband)
         {
-            if (stats.PoliceHeat < 28) return false;
-            if (stats.PoliceHeat >= 75) return true;
-            double chance = (stats.PoliceHeat - 20) / 100.0 + (hasContraband ? 0.15 : 0.0);
+            // Never trigger an empty raid with zero contraband unless Heat is critical!
+            bool hasIllicitTrack = hasContraband || stats.UnlockedLoDe || stats.UnlockedCounterfeit;
+            if (!hasIllicitTrack && stats.PoliceHeat < 55) return false;
+
+            int threshold = stats.AscensionLevel >= 4 ? 20 : 25;
+            if (stats.PoliceHeat < threshold) return false;
+            if (stats.PoliceHeat >= 65) return true;
+            double chance = (stats.PoliceHeat - (threshold - 8)) / 90.0 + (hasContraband ? 0.18 : 0.0);
             return _rng.NextDouble() < chance;
         }
 
         public PoliceRaidState StartRaid(SurvivalStats stats, UnderworldEngine underworld, bool hasEarlyWarning, float extraHideSeconds = 0f)
         {
-            float baseTime = hasEarlyWarning ? 8.0f : 4.5f;
+            float baseTime = hasEarlyWarning ? 6.5f : 4.0f;
             float ascPenalty = stats.AscensionLevel * 0.35f;
             var raid = new PoliceRaidState
             {
                 IsActive = true,
                 InPanicHidePhase = true,
-                HideTimeRemaining = Math.Max(2.5f, baseTime + extraHideSeconds - ascPenalty),
+                HideTimeRemaining = Math.Max(2.2f, baseTime + extraHideSeconds - ascPenalty),
                 InspectorLine = hasEarlyWarning
                     ? "Thằng Tí đạp xe hét lớn: 'CHỦ QUẦY ƠI! VỎ LÃI CÔNG AN ĐANG CẬP BẾN!!' — Giấu tang vật ngay!"
                     : "TIẾNG CÒI HÚ SÁT BẾN ĐÒ! Trung Úy Hùng bước lên cầu gỗ — CHỈ CÒN VÀI GIÂY ĐỂ GIẤU ĐỒ!"
@@ -52,8 +57,12 @@ namespace Game4h15.Domain
                 raid.ContrabandLocations[ContrabandKind.LoDeNotebook] = HidingSpot.Exposed;
             if (stats.UnlockedCounterfeit)
                 raid.ContrabandLocations[ContrabandKind.CounterfeitKit] = HidingSpot.Exposed;
-            if (stats.TimesSwappedTickets > 0 && underworld.StolenTicketsWaitingWash.Count > 0)
+            if (underworld.StolenTicketsWaitingWash.Count > 0)
                 raid.ContrabandLocations[ContrabandKind.SwappedTicket] = HidingSpot.Exposed;
+
+            // Ensure at least one item if forced raid triggered on pure high heat
+            if (raid.ContrabandLocations.Count == 0)
+                raid.ContrabandLocations[ContrabandKind.LoDeNotebook] = HidingSpot.Exposed;
 
             CurrentRaid = raid;
             return raid;
@@ -76,37 +85,49 @@ namespace Game4h15.Domain
                 CurrentRaid.ContrabandLocations[k] = k == ContrabandKind.LoDeNotebook ? HidingSpot.WaterBucket : defaultSpot;
         }
 
-        public (bool cleanPass, string inspectionReport) RunInspection(SurvivalStats stats)
+        public (bool cleanPass, string inspectionReport) RunInspection(SurvivalStats stats, UnderworldEngine underworld = null)
         {
+            if (CurrentRaid == null || !CurrentRaid.IsActive)
+                return (true, "Không có đợt kiểm tra nào.");
+
             CurrentRaid.InPanicHidePhase = false;
             CurrentRaid.FoundEvidence.Clear();
 
             // Police ALWAYS find Exposed items!
-            // HiddenDrawer has a 25% chance to be checked unless player bought secret_lock upgrade!
+            // HiddenDrawer: 0% detection with secret_lock, otherwise 30%.
+            // BehindAltar: risky when Heat is elevated (15% at Heat>=40, 40% at Heat>=70) — makes secret_lock truly worth buying!
+            // WaterBucket: hides LoDeNotebook cleanly, but soaking unsettled slips costs 40% stake refund!
             bool hasSecretLock = stats.HasUpgrade("secret_lock");
+            long soakedLoss = 0;
             foreach (var kv in CurrentRaid.ContrabandLocations)
             {
                 if (kv.Value == HidingSpot.Exposed)
                 {
                     CurrentRaid.FoundEvidence.Add(kv.Key);
                 }
-                else if (kv.Value == HidingSpot.HiddenDrawer && !hasSecretLock && _rng.NextDouble() < 0.25)
+                else if (kv.Value == HidingSpot.HiddenDrawer && !hasSecretLock && _rng.NextDouble() < 0.30)
                 {
                     CurrentRaid.FoundEvidence.Add(kv.Key);
                 }
-                else if (kv.Value == HidingSpot.BehindAltar && stats.PoliceHeat >= 85 && _rng.NextDouble() < 0.20)
+                else if (kv.Value == HidingSpot.BehindAltar)
                 {
-                    CurrentRaid.FoundEvidence.Add(kv.Key);
+                    double altarRisk = stats.PoliceHeat >= 70 ? 0.40 : (stats.PoliceHeat >= 40 ? 0.15 : 0.0);
+                    if (altarRisk > 0 && _rng.NextDouble() < altarRisk)
+                        CurrentRaid.FoundEvidence.Add(kv.Key);
                 }
-                // WaterBucket destroys paper LoDe evidence safely!
+                else if (kv.Value == HidingSpot.WaterBucket && kv.Key == ContrabandKind.LoDeNotebook && underworld != null)
+                {
+                    soakedLoss += underworld.DamageUnsettledLoDeFromWater(stats);
+                }
             }
 
             if (CurrentRaid.FoundEvidence.Count == 0)
             {
                 CurrentRaid.Resolved = true;
                 CurrentRaid.IsActive = false;
-                stats.AddHeat(-18); // Cleared suspicion!
-                CurrentRaid.InspectorLine = "Trung Úy Hùng đảo mắt quanh quầy rồi gật đầu: 'Tạm thời chưa thấy sai phạm. Làm ăn đàng hoàng nghe chưa!'";
+                stats.AddHeat(-14);
+                string soakNote = soakedLoss > 0 ? $" (Nhúng sổ vô thùng nước làm nhòe phơi, mất {SurvivalStats.FormatVnd(soakedLoss)} tiền hoàn khách!)" : "";
+                CurrentRaid.InspectorLine = "Trung Úy Hùng đảo mắt quanh quầy rồi gật đầu: 'Tạm thời chưa thấy sai phạm. Làm ăn đàng hoàng nghe chưa!'" + soakNote;
                 return (true, CurrentRaid.InspectorLine);
             }
 
@@ -117,14 +138,17 @@ namespace Game4h15.Domain
 
         public (bool arrested, string outcome) ResolveCaughtRaid(string action, SurvivalStats stats, float penaltyScale = 1.0f)
         {
+            if (CurrentRaid == null || !CurrentRaid.IsActive)
+                return (false, "");
+
             // action: "bribe", "fine", "surrender"
-            int severity = CurrentRaid.FoundEvidence.Count;
-            long fineAmount = (long)(1500000 * severity * penaltyScale);
-            long bribeAmount = (long)(1000000 * severity * penaltyScale);
+            int severity = Math.Max(1, CurrentRaid.FoundEvidence.Count);
+            long fineAmount = (long)(2000000 * severity * penaltyScale);
+            long bribeAmount = (long)(1200000 * severity * penaltyScale);
 
             if (action == "bribe")
             {
-                if (stats.Money < bribeAmount)
+                if (!stats.CanAfford(bribeAmount))
                 {
                     CurrentRaid.TriggeredArrestEnding = true;
                     CurrentRaid.Resolved = true;
@@ -132,12 +156,12 @@ namespace Game4h15.Domain
                     return (true, "Bạn không đủ tiền 'bồi dưỡng' mà còn định hối lộ cán bộ — BỊ CÒNG TAY ĐƯA THẲNG VỀ ĐỒN!");
                 }
 
-                // Bribe succeeds 65% of the time if heat < 85; fails if heat is extreme!
-                bool accepted = stats.PoliceHeat < 85 && _rng.NextDouble() < 0.70;
+                // Bribe succeeds 65% of the time if heat < 80; fails if heat is extreme!
+                bool accepted = stats.PoliceHeat < 80 && _rng.NextDouble() < 0.65;
                 if (accepted)
                 {
-                    stats.AddMoney(-bribeAmount);
-                    stats.AddHeat(-12);
+                    stats.TrySpend(bribeAmount);
+                    stats.AddHeat(-10);
                     stats.AddKarma(-12);
                     stats.TimesBribedPolice++;
                     CurrentRaid.Resolved = true;
@@ -155,7 +179,7 @@ namespace Game4h15.Domain
 
             if (action == "fine")
             {
-                if (severity >= 2 && stats.PoliceHeat >= 75)
+                if (stats.PoliceHeat >= 75 || (severity >= 2 && stats.PoliceHeat >= 55))
                 {
                     CurrentRaid.TriggeredArrestEnding = true;
                     CurrentRaid.Resolved = true;
@@ -163,11 +187,13 @@ namespace Game4h15.Domain
                     return (true, "Tang vật đường dây quá nghiêm trọng, không thể chỉ phạt hành chính — BỊ KHỞI TỐ TẠM GIAM!");
                 }
 
-                stats.AddMoney(-Math.Min(stats.Money, fineAmount));
-                stats.AddHeat(-15);
+                long emergency = stats.ApplyMandatoryDeduction(fineAmount);
+                stats.AddHeat(-12);
+                stats.AddMarketShare(-6);
                 CurrentRaid.Resolved = true;
                 CurrentRaid.IsActive = false;
-                return (false, $"Bạn cúi đầu nộp phạt hành chính {SurvivalStats.FormatVnd(fineAmount)} và bị tịch thu tang vật.");
+                string debtNote = emergency > 0 ? $" Không đủ tiền nộp phạt phải chạy qua Anh Hai vay nóng {SurvivalStats.FormatVnd(emergency)}!" : "";
+                return (false, $"Bạn cúi đầu nộp phạt hành chính {SurvivalStats.FormatVnd(fineAmount)} và bị tịch thu tang vật.{debtNote}");
             }
 
             CurrentRaid.TriggeredArrestEnding = true;

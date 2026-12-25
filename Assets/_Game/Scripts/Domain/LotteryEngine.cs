@@ -76,21 +76,27 @@ namespace Game4h15.Domain
             return rack;
         }
 
-        public TicketData CreateTicket(StationInfo station, int drawDay, string digits, TamperType tamper = TamperType.None, bool futureGhost = false)
+        public TicketData CreateTicket(StationInfo station, int drawDay, string digits, TamperType tamper = TamperType.None, bool futureGhost = false, bool harmlessStain = false)
         {
             _ticketSeq++;
+            var safeStation = station ?? AllStations[0];
+            string cleanDigits = string.IsNullOrEmpty(digits) ? "000000" : digits.Trim();
+            if (cleanDigits.Length < 6) cleanDigits = cleanDigits.PadLeft(6, '0');
+            else if (cleanDigits.Length > 6) cleanDigits = cleanDigits.Substring(cleanDigits.Length - 6, 6);
+
             var t = new TicketData
             {
                 TicketId = $"VS{drawDay:00}-{_ticketSeq}",
-                StationCode = station.Code,
-                StationName = station.DisplayName,
+                StationCode = safeStation.Code,
+                StationName = safeStation.DisplayName,
                 DrawDay = futureGhost ? drawDay + 1 : drawDay,
-                Digits = digits.PadLeft(6, '0').Substring(0, 6),
+                Digits = cleanDigits,
                 SerialCode = $"K{drawDay:00}T{_rng.Next(10, 99)}",
                 IsTampered = tamper != TamperType.None,
                 TamperType = tamper,
                 TamperedDigitIndex = tamper == TamperType.ScrapedDigit || tamper == TamperType.GluedDigit ? _rng.Next(1, 6) : -1,
                 HasValidUVWatermark = tamper != TamperType.FakePaperNoUV,
+                HasHarmlessStain = harmlessStain && tamper == TamperType.None,
                 IsFromFutureDay = futureGhost,
                 IsPlayerOwned = false
             };
@@ -154,6 +160,10 @@ namespace Game4h15.Domain
         {
             if (ticket == null || draw == null || ticket.StationCode != draw.StationCode)
                 return new PrizeMatchResult { IsWinner = false, PrizeName = "Trật đài / Không trúng" };
+
+            if (string.IsNullOrEmpty(ticket.Digits) || ticket.Digits.Length < 6 ||
+                string.IsNullOrEmpty(draw.SpecialPrize) || draw.SpecialPrize.Length < 6)
+                return new PrizeMatchResult { IsWinner = false, PrizeName = "Không trúng" };
 
             string d = ticket.Digits;
             if (d == draw.SpecialPrize)
@@ -219,6 +229,11 @@ namespace Game4h15.Domain
                 defectReason = "Giấy giả — soi đèn UV không thấy hoa văn bảo an!";
                 return false;
             }
+            if (ticket.TamperType == TamperType.WrongStationMismatch)
+            {
+                defectReason = $"Sai đài mở thưởng — dãy số này trúng ở đài khác chứ không phải {ticket.StationName}!";
+                return false;
+            }
             if (ticket.TamperType == TamperType.ScrapedDigit)
             {
                 defectReason = $"Phát hiện vết dao lam cạo sửa ở chữ số thứ {ticket.TamperedDigitIndex + 1}!";
@@ -241,21 +256,26 @@ namespace Game4h15.Domain
             return true;
         }
 
-        public TicketData BuildWinningTicketForDraw(StationDrawResult draw, string tier, TamperType tamper = TamperType.None)
+        public TicketData BuildWinningTicketForDraw(StationDrawResult draw, string tier, TamperType tamper = TamperType.None, StationInfo overrideWrongStation = null, bool harmlessStain = false)
         {
-            var st = GetStationByCode(draw.StationCode);
+            if (draw == null) return CreateTicket(AllStations[0], 1, "000000", tamper);
+            var st = (tamper == TamperType.WrongStationMismatch && overrideWrongStation != null)
+                ? overrideWrongStation
+                : GetStationByCode(draw.StationCode);
+            string p4 = (draw.Prize4 != null && draw.Prize4.Length > 0) ? draw.Prize4[0] : "00000";
+            string p6 = (draw.Prize6 != null && draw.Prize6.Length > 0) ? draw.Prize6[0] : "0000";
             string digits;
             switch (tier)
             {
-                case "Special": digits = draw.SpecialPrize; break;
-                case "Prize1": digits = $"{_rng.Next(0, 10)}{draw.Prize1}"; break;
-                case "Prize4": digits = $"{_rng.Next(0, 10)}{draw.Prize4[0]}"; break;
-                case "Prize5": digits = $"{_rng.Next(0, 100):00}{draw.Prize5}"; break;
-                case "Prize6": digits = $"{_rng.Next(0, 100):00}{draw.Prize6[0]}"; break;
-                case "Prize7": digits = $"{_rng.Next(0, 1000):000}{draw.Prize7}"; break;
-                default: digits = $"{_rng.Next(0, 10000):0000}{draw.Prize8}"; break;
+                case "Special": digits = draw.SpecialPrize ?? "000000"; break;
+                case "Prize1": digits = $"{_rng.Next(0, 10)}{draw.Prize1 ?? "00000"}"; break;
+                case "Prize4": digits = $"{_rng.Next(0, 10)}{p4}"; break;
+                case "Prize5": digits = $"{_rng.Next(0, 100):00}{draw.Prize5 ?? "0000"}"; break;
+                case "Prize6": digits = $"{_rng.Next(0, 100):00}{p6}"; break;
+                case "Prize7": digits = $"{_rng.Next(0, 1000):000}{draw.Prize7 ?? "000"}"; break;
+                default: digits = $"{_rng.Next(0, 10000):0000}{draw.Prize8 ?? "00"}"; break;
             }
-            return CreateTicket(st, draw.DrawDay, digits, tamper);
+            return CreateTicket(st, draw.DrawDay, digits, tamper, futureGhost: false, harmlessStain: harmlessStain);
         }
 
         private static PrizeMatchResult BuildPrize(string name, long gross)

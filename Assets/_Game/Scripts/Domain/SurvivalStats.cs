@@ -10,18 +10,26 @@ namespace Game4h15.Domain
         public const int DemoDayCap = 7;
         public const long TicketWholesaleCost = 8500;
         public const long TicketRetailPrice = 10000;
-        public const long TicketSellerPrice = 8800;
+        public const long TicketSellerPrice = 9000;
 
         public int CurrentDay = 1;
         public int AscensionLevel = 0;      // 0..5 ("Tháng Cô Hồn")
         public bool IsEndlessMode = false;
+        public bool IsDailyChallenge = false;
+        public int RunSeed = 415;
         public AgencyTier CurrentAgencyTier = AgencyTier.Tier4_WoodenStall;
-        public long Money = 1500000;
+        public long Money = 1200000;
         public long TotalDebtRemaining = 25000000;
         public long LoanSharkDebt = 0;
+        public int LoanSharkWeeksUnpaid = 0;
         public int PoliceHeat = 0;          // 0..100
         public int Karma = 10;              // -100..+100
         public int Reputation = 25;         // 0..100
+        public int MarketShare = 50;        // 0..100 vs Rival Kiosk "Sạp Bà Sáu Mập"
+        public int DailyExactChangeStreak = 0;
+        public int TotalRunScore = 0;
+        public int DayMistakeCount = 0;
+        public int DayPerfectServiceCount = 0;
         public int OccultPactCount = 0;
         public int TimesCaughtCounterfeit = 0;
         public int TimesSwappedTickets = 0;
@@ -34,12 +42,17 @@ namespace Game4h15.Domain
         public bool HasOfferedFruitToday = false;
         public bool HasOfferedCoffeeToday = false;
         public bool HasTornCalendarToday = false;
+        public bool HasCraftedFakeToday = false;
+        public bool HasRolledMorningOmenToday = false;
+        public float TomorrowOmenBonusChance = 0f;
 
         public AltarState CurrentAltarState = AltarState.Normal;
         public OmenType TodayOmen = OmenType.Calm;
         public string NextDayOccultGuaranteedTwoDigits = ""; // From Lộc Âm pact!
         public string TodayOccultGuaranteedTwoDigits = "";
         public string FortuneTellerHintTail = "";            // From Thầy bói dạo!
+        public string ClueStationCode = "";                  // Diegetic clue station for 15:45 speculation
+        public string ClueDigitHint = "";                    // 2-digit clue tail for 15:45 speculation
 
         public List<string> OwnedUpgrades = new List<string>();
         public List<string> EquippedRelics = new List<string>();
@@ -47,9 +60,62 @@ namespace Game4h15.Domain
 
         public bool HasUpgrade(string id) => OwnedUpgrades.Contains(id);
 
+        public bool CanAfford(long cost) => cost <= 0 || Money >= cost;
+
+        /// <summary>
+        /// Safe voluntary spend: never drives Money negative.
+        /// </summary>
+        public bool TrySpend(long cost)
+        {
+            if (cost <= 0) return true;
+            if (Money < cost) return false;
+            Money -= cost;
+            return true;
+        }
+
+        /// <summary>
+        /// Safely deducts up to available positive cash (prevents -Math.Min sign-flip bugs!).
+        /// </summary>
+        public long DeductUpToAvailable(long amount)
+        {
+            if (amount <= 0 || Money <= 0) return 0;
+            long actual = Math.Min(Money, amount);
+            Money -= actual;
+            return actual;
+        }
+
+        /// <summary>
+        /// Mandatory payout / fine / daily living deduction:
+        /// Money NEVER goes negative — any shortfall is immediately covered by an emergency
+        /// Anh Hai Bến Phà loan-shark tab (+25% interest, rounded to 50k) so the player feels real debt pressure!
+        /// Returns the emergency loan amount added (0 if fully paid from cash).
+        /// </summary>
+        public long ApplyMandatoryDeduction(long amount)
+        {
+            if (amount <= 0) return 0;
+            if (Money >= amount)
+            {
+                Money -= amount;
+                return 0;
+            }
+            long shortfall = amount - Math.Max(0L, Money);
+            Money = 0;
+            long emergencyTab = ((long)Math.Ceiling(shortfall * 1.25 / 50000.0)) * 50000L;
+            LoanSharkDebt += Math.Max(50000L, emergencyTab);
+            AddHeat(4);
+            return emergencyTab;
+        }
+
         public void AddMoney(long delta)
         {
-            Money += delta;
+            if (delta >= 0)
+            {
+                Money += delta;
+            }
+            else
+            {
+                ApplyMandatoryDeduction(-delta);
+            }
         }
 
         public void AddHeat(int delta)
@@ -67,18 +133,23 @@ namespace Game4h15.Domain
             Reputation = Clamp(Reputation + delta, 0, 100);
         }
 
+        public void AddMarketShare(int delta)
+        {
+            MarketShare = Clamp(MarketShare + delta, 0, 100);
+        }
+
         public long GetWeeklyDebtInstallmentForDay(int day)
         {
-            double ascMult = 1.0 + AscensionLevel * 0.15;
+            double ascMult = 1.0 + AscensionLevel * 0.12;
             if (IsEndlessMode && day > MaxDays)
             {
                 if (day % 7 != 0) return 0;
                 int endlessWeek = (day - MaxDays) / 7;
-                return (long)(8000000 * Math.Pow(1.22, endlessWeek) * ascMult);
+                return (long)(8500000 * Math.Pow(1.22, endlessWeek) * ascMult);
             }
             if (TotalDebtRemaining <= 0) return 0;
             if (day == 7) return Math.Min((long)(4000000 * ascMult), TotalDebtRemaining);
-            if (day == 14) return Math.Min((long)(6000000 * ascMult), TotalDebtRemaining);
+            if (day == 14) return Math.Min((long)(5500000 * ascMult), TotalDebtRemaining);
             if (day == 21) return Math.Min((long)(7000000 * ascMult), TotalDebtRemaining);
             if (day == 30) return TotalDebtRemaining;
             return 0;

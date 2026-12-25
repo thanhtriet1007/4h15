@@ -59,6 +59,7 @@ namespace Game4h15.Domain
     {
         public static WeeklyModifierType GetWeeklyModifier(int day, int ascensionLevel)
         {
+            if (ascensionLevel >= 5 && day % 5 == 0) return WeeklyModifierType.GhostMonth;
             if (ascensionLevel >= 3 && day % 7 == 0) return WeeklyModifierType.GhostMonth;
             if (day <= 7) return WeeklyModifierType.None;
             if (day <= 14) return WeeklyModifierType.FloodSeason;
@@ -82,7 +83,7 @@ namespace Game4h15.Domain
             switch (mod)
             {
                 case WeeklyModifierType.FloodSeason: return "MÙA NƯỚC NỔI (Mưa dày · Rộ tiền giả 500k)";
-                case WeeklyModifierType.CountyCrackdown: return "CAO ĐIỂM TRUY QUÉT (Heat x1.4 · Công An chìm rặt giọng)";
+                case WeeklyModifierType.CountyCrackdown: return "CAO ĐIỂM TRUY QUÉT (Vỏ lãi tuần tra dày · Công An chìm rặt giọng)";
                 case WeeklyModifierType.PowerOutageStorm: return "BÃO CÚP ĐIỆN (Chiều tối mù phải soi đèn dầu)";
                 case WeeklyModifierType.GhostMonth: return "THÁNG CÔ HỒN (Ghe Ma & Lộc Âm hiện diện dày đặc)";
                 default: return "Bến Đò Bình Thường";
@@ -135,33 +136,45 @@ namespace Game4h15.Domain
 
             string lead;
             string forecast;
+            string rivalStatus = day < 4
+                ? ""
+                : (stats.MarketShare >= 68
+                    ? " Sạp 4h15 đang áp đảo bến đò, khách bỏ Sạp Bà Sáu Mập kéo qua đây nườm nượp!"
+                    : (stats.MarketShare <= 35
+                        ? " CẢNH BÁO: Sạp Bà Sáu Mập bên kia cầu đang giành gần hết khách quen bến phà!"
+                        : " Sạp Bà Sáu Mập bên kia sông vẫn bám sát tranh khách từng buổi sáng."));
+
+            string clueHint = !string.IsNullOrEmpty(stats.ClueDigitHint) && !string.IsNullOrEmpty(stats.ClueStationCode)
+                ? $" Dân chợ sáng nay rỉ tai nhau đài {stats.ClueStationCode} hay về đuôi [{stats.ClueDigitHint}]."
+                : "";
+
             switch (mod)
             {
                 case WeeklyModifierType.FloodSeason:
                     lead = "NƯỚC NỔI DÂNG CAO — CẢNH BÁO TIỀN GIẢ 500 NGÀN TRÔI NỔI!";
-                    forecast = "Khách trả tờ 500k đòi thối tiền lẻ nhớ bật ĐÈN UV kiểm tra dây bảo hiểm kẻo mất trắng 400k!";
+                    forecast = "Khách trả tờ 500k đòi thối tiền lẻ nhớ bật ĐÈN UV soi dây bảo hiểm kẻo mất trắng 400k!" + rivalStatus + clueHint;
                     break;
                 case WeeklyModifierType.CountyCrackdown:
                     lead = "HUYỆN MỞ ĐỢT CAO ĐIỂM TRUY QUÉT LÔ ĐỀ & VÉ SỐ GIẢ!";
-                    forecast = "Độ nóng pháp luật tăng mạnh x1.4. Công An chìm tuần này ăn nói rất giống dân miền Tây — coi kỹ ánh mắt & thái độ!";
+                    forecast = "Vỏ lãi tuần tra liên tục, ai làm ăn ngầm rất dễ bị sờ gáy. Công An chìm tuần này nói rặt giọng miền Tây!" + rivalStatus + clueHint;
                     break;
                 case WeeklyModifierType.PowerOutageStorm:
                     lead = isPowerOutageToday
                         ? "GIÓ LỐC ĐỨT DÂY ĐIỆN BẾN SÔNG — CHIỀU NAY CÚP ĐIỆN!"
                         : "MƯA BÃO LỚN — CẨN THẬN TỤI DÀN CẢNH MÓC VÉ!";
-                    forecast = isPowerOutageToday
+                    forecast = (isPowerOutageToday
                         ? "Chiều nay quầy sẽ tối om chỉ còn ánh đèn dầu lập lòe (trừ khi bạn có Đèn Dầu Hột Vịt Cổ)!"
-                        : "Hễ có khách la lớn đánh rơi đồ hay chỉ ra sông, giữ chặt xấp vé trên mặt bàn!";
+                        : "Hễ có khách la lớn đánh rơi đồ hay chỉ ra sông, giữ chặt xấp vé trên mặt bàn!") + rivalStatus + clueHint;
                     break;
                 case WeeklyModifierType.GhostMonth:
                     lead = "TRĂNG TRÒN THÁNG CÔ HỒN — DÂN CHÀI THẤY ĐÈN XANH TRÔI NGƯỢC DÒNG";
-                    forecast = "Vía sông động mạnh. Ghe Ma dễ cập bến chiều muộn — tiền âm phủ có thể trộn lẫn trong cọc tiền thật!";
+                    forecast = "Vía sông động mạnh. Ghe Ma dễ cập bến chiều muộn — tiền âm phủ có thể trộn lẫn trong cọc tiền thật!" + rivalStatus + clueHint;
                     break;
                 default:
                     lead = day == 1
                         ? "NGÀY ĐẦU TIẾP QUẢN SẠP VÉ BẾN ĐÒ — MÓN NỢ 25 TRIỆU ĐÈ VAI"
                         : $"TIN BẾN SÔNG NGÀY {day} — 4H15 CHIỀU NAY AI ĐỔI ĐỜI?";
-                    forecast = "Nhớ tra Sổ Mơ lấy tiền bo, soi kỹ vé giả chiều 16:45, và đừng để bể hụi nếu ghi lô đề gầm bàn.";
+                    forecast = "Nhớ tra Sổ Mơ, đếm đúng tiền thối nhanh tay trước khi khách bỏ sang sạp đối thủ, và soi kỹ vé giả 16:45." + rivalStatus + clueHint;
                     break;
             }
 

@@ -34,7 +34,10 @@ namespace Game4h15.Editor
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.statusBarHidden = true;
             PlayerSettings.runInBackground = true;
+            PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.BottomEdge | UnityEngine.iOS.SystemGestureDeferMode.TopEdge;
+            PlayerSettings.Android.renderOutsideSafeArea = true;
         }
 
         [MenuItem("4h15/2. Configure Pixel Fonts (HintedRaster Crisp)")]

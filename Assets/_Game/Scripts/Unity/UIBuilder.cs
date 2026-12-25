@@ -305,8 +305,12 @@ namespace Game4h15.Unity
             scroll.horizontal = false;
             scroll.vertical = true;
             scroll.scrollSensitivity = 24f;
+            scroll.movementType = ScrollRect.MovementType.Elastic;
+            scroll.inertia = true;
+            scroll.decelerationRate = 0.135f;
 
-            var viewport = CreateRect("Viewport", root, Vector2.zero, Vector2.one, new Vector2(4, 4), new Vector2(-4, -4));
+            // Reserve 10px right lane for slim diegetic vertical scrollbar
+            var viewport = CreateRect("Viewport", root, Vector2.zero, Vector2.one, new Vector2(4, 4), new Vector2(-12, -4));
             viewport.gameObject.AddComponent<RectMask2D>();
 
             var content = CreateRect("Content", viewport, new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero);
@@ -322,17 +326,102 @@ namespace Game4h15.Unity
             var csf = content.gameObject.AddComponent<ContentSizeFitter>();
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            // Slim pixel-art scrollbar track & gold thumb (gives clear mobile + desktop scroll cue!)
+            var sbRt = CreateRect("VScrollbar", root, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-9f, 4f), new Vector2(-2f, -4f));
+            var trackImg = sbRt.gameObject.AddComponent<Image>();
+            trackImg.color = new Color(0.14f, 0.09f, 0.07f, 0.32f);
+
+            var slideArea = CreateRect("SlidingArea", sbRt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var handleRt = CreateRect("Handle", slideArea, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var handleImg = handleRt.gameObject.AddComponent<Image>();
+            handleImg.color = new Color(0.84f, 0.64f, 0.24f, 0.85f);
+
+            var sb = sbRt.gameObject.AddComponent<Scrollbar>();
+            sb.direction = Scrollbar.Direction.BottomToTop;
+            sb.handleRect = handleRt;
+            sb.targetGraphic = handleImg;
+
             scroll.viewport = viewport;
             scroll.content = content;
+            scroll.verticalScrollbar = sb;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             contentRoot = content;
             return root;
         }
+
+        /// <summary>
+        /// Ensures compact buttons still meet Apple/Android 44pt ergonomic hit-target minimums
+        /// via an invisible raycast pad child without distorting crisp pixel art visuals.
+        /// </summary>
+        public static void EnsureMinTouchTarget(RectTransform rt, float minCanvasSize = 44f)
+        {
+            if (rt == null) return;
+            var padRt = CreateRect("TouchHitPad", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-minCanvasSize * 0.5f, -minCanvasSize * 0.5f),
+                new Vector2(minCanvasSize * 0.5f, minCanvasSize * 0.5f));
+            var img = padRt.gameObject.AddComponent<Image>();
+            img.color = Color.clear;
+            img.raycastTarget = true;
+            padRt.SetAsFirstSibling();
+        }
     }
 
+    /// <summary>
+    /// Automatically computes crisp GridLayoutGroup.cellSize from live RectTransform dimensions
+    /// so ticket racks NEVER clip on iPhone 15 Pro (19.5:9), Desktop (16:9), or iPad (4:3).
+    /// </summary>
+    [RequireComponent(typeof(GridLayoutGroup))]
+    public class ResponsiveGridFitter : MonoBehaviour
+    {
+        public int Columns = 2;
+        public int Rows = 3;
+        public float MaxCellHeight = 44f;
+
+        private GridLayoutGroup _grid;
+        private RectTransform _rt;
+
+        private void Awake()
+        {
+            _grid = GetComponent<GridLayoutGroup>();
+            _rt = GetComponent<RectTransform>();
+        }
+
+        private void Start() => Refit();
+        private void OnRectTransformDimensionsChange() => Refit();
+
+        public void Refit()
+        {
+            if (_grid == null) _grid = GetComponent<GridLayoutGroup>();
+            if (_rt == null) _rt = GetComponent<RectTransform>();
+            if (_grid == null || _rt == null) return;
+
+            float w = _rt.rect.width;
+            float h = _rt.rect.height;
+            if (w <= 10f || h <= 10f) return;
+
+            int cols = Mathf.Max(1, Columns);
+            int rows = Mathf.Max(1, Rows);
+            float cw = Mathf.Floor((w - _grid.spacing.x * (cols - 1) - _grid.padding.left - _grid.padding.right) / cols);
+            float ch = Mathf.Floor((h - _grid.spacing.y * (rows - 1) - _grid.padding.top - _grid.padding.bottom) / rows);
+            if (MaxCellHeight > 0f) ch = Mathf.Min(ch, MaxCellHeight);
+            _grid.cellSize = new Vector2(Mathf.Max(40f, cw), Mathf.Max(26f, ch));
+        }
+    }
+
+    /// <summary>
+    /// Hardened Safe-Area fitter for iPhone Notch / Dynamic Island / Home Indicator & Android cutouts.
+    /// Tracks safeArea, screen size, and orientation flips (LandscapeLeft <-> LandscapeRight),
+    /// applying balanced horizontal insets so the wooden kiosk stays centered and unobstructed.
+    /// </summary>
     public class MobileSafeAreaFitter : MonoBehaviour
     {
+        public bool SymmetricHorizontal = true;
+
         private RectTransform _rt;
         private Rect _lastSafeArea;
+        private int _lastW;
+        private int _lastH;
+        private ScreenOrientation _lastOrientation;
 
         private void Awake()
         {
@@ -342,22 +431,37 @@ namespace Game4h15.Unity
 
         private void Update()
         {
-            if (_lastSafeArea != Screen.safeArea)
+            if (_lastSafeArea != Screen.safeArea || _lastW != Screen.width || _lastH != Screen.height || _lastOrientation != Screen.orientation)
                 Apply();
         }
 
         private void Apply()
         {
             if (_rt == null || Screen.width <= 0 || Screen.height <= 0) return;
-            _lastSafeArea = Screen.safeArea;
-            Vector2 min = _lastSafeArea.position;
-            Vector2 max = _lastSafeArea.position + _lastSafeArea.size;
-            min.x /= Screen.width;
-            min.y /= Screen.height;
-            max.x /= Screen.width;
-            max.y /= Screen.height;
+            Rect safe = Screen.safeArea;
+            if (safe.width <= 0f || safe.height <= 0f)
+                safe = new Rect(0f, 0f, Screen.width, Screen.height);
+
+            _lastSafeArea = safe;
+            _lastW = Screen.width;
+            _lastH = Screen.height;
+            _lastOrientation = Screen.orientation;
+
+            float leftInset = Mathf.Max(0f, safe.xMin);
+            float rightInset = Mathf.Max(0f, Screen.width - safe.xMax);
+            if (SymmetricHorizontal)
+            {
+                float maxSide = Mathf.Max(leftInset, rightInset);
+                leftInset = maxSide;
+                rightInset = maxSide;
+            }
+
+            Vector2 min = new Vector2(leftInset / Screen.width, Mathf.Clamp01(safe.yMin / Screen.height));
+            Vector2 max = new Vector2(1f - rightInset / Screen.width, Mathf.Clamp01(safe.yMax / Screen.height));
             _rt.anchorMin = min;
             _rt.anchorMax = max;
+            _rt.offsetMin = Vector2.zero;
+            _rt.offsetMax = Vector2.zero;
         }
     }
 }
