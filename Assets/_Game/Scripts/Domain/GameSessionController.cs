@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Game4h15.Domain.Security;
 
 namespace Game4h15.Domain
 {
@@ -47,6 +48,7 @@ namespace Game4h15.Domain
         private Random _rng;
         private int _encounterSeq = 1;
         private bool _raidHappenedToday;
+        private bool _borrowedSharkTonight;
         private long _dayStartMoney;
         private int _dayStartKarma;
         private int _dayStartHeat;
@@ -90,6 +92,7 @@ namespace Game4h15.Domain
         public void SetMetaProfile(MetaProfile meta)
         {
             Meta = meta ?? new MetaProfile();
+            Meta.EnsureListsNonNull();
         }
 
         public void StartNewGame(int seed = 415, int ascensionLevel = -1, bool isDailyChallenge = false)
@@ -99,8 +102,11 @@ namespace Game4h15.Domain
             Stats.RunSeed = seed;
             Stats.IsDailyChallenge = isDailyChallenge;
             Stats.AscensionLevel = ascensionLevel >= 0 ? Math.Min(5, ascensionLevel) : (isDailyChallenge ? 0 : Meta.SelectedAscension);
+            if (Stats.AscensionLevel > 0)
+                Stats.SetDebtRemaining((long)(25000000L * (1.0 + Stats.AscensionLevel * 0.12)));
             if (Stats.AscensionLevel >= 5) Stats.Money = 800000;
             if (Stats.AscensionLevel >= 2) Stats.MarketShare = 45;
+            Stats.SyncProtectedMirrors();
             Meta.TotalRunsPlayed++;
 
             ActiveEnding = EndingType.None;
@@ -114,9 +120,10 @@ namespace Game4h15.Domain
 
         public void StartDailyChallenge()
         {
-            int seed = DateTime.Now.Year * 10000 + DateTime.Now.Month * 100 + DateTime.Now.Day;
+            var vnNow = DateTime.UtcNow.AddHours(7);
+            int seed = vnNow.Year * 10000 + vnNow.Month * 100 + vnNow.Day;
             StartNewGame(seed, ascensionLevel: 0, isDailyChallenge: true);
-            NotifyToast($"THỬ THÁCH BẾN SÔNG HÔM NAY ({DateTime.Now:dd/MM/yyyy}) — Cùng bộ đề cố định để đua điểm!");
+            NotifyToast($"THỬ THÁCH BẾN SÔNG HÔM NAY ({vnNow:dd/MM/yyyy}) — Cùng bộ đề cố định để đua điểm!");
         }
 
         public void ReturnToTitle()
@@ -136,7 +143,7 @@ namespace Game4h15.Domain
             Stats.IsEndlessMode = true;
             ActiveEnding = EndingType.None;
             CanContinueIntoEndless = false;
-            Stats.TotalDebtRemaining = 0;
+            Stats.SetDebtRemaining(0);
             int nextEndlessDay = Math.Max(SurvivalStats.MaxDays + 1, Stats.CurrentDay + 1);
             BeginDay(nextEndlessDay);
             NotifyToast("CHÀO MỪNG CHẾ ĐỘ LEO CẤP ĐẠI LÝ! Sạp gỗ chính thức lên hạng Quầy Chợ Nổi!");
@@ -147,6 +154,10 @@ namespace Game4h15.Domain
             Stats.CurrentDay = day;
             Stats.UpdateAgencyTierForDay();
             if (day > Meta.HighestDayReached) Meta.HighestDayReached = day;
+
+            // Deterministic per-day RNG seed prevents morning save-scumming of weather, omens, clues & rack!
+            int daySeed = unchecked(Stats.RunSeed * 73856093 ^ day * 19349663 ^ (Stats.AscensionLevel + 1) * 83492791);
+            _rng = new Random(daySeed);
 
             Stats.HasOfferedIncenseToday = false;
             Stats.HasOfferedFruitToday = false;
@@ -169,6 +180,7 @@ namespace Game4h15.Domain
             Clock.ResetToMorning();
             Phase = DayPhase.MorningPrep;
             _raidHappenedToday = false;
+            _borrowedSharkTonight = false;
             ActiveEncounter = null;
             PlayerHeldTickets.Clear();
             TodayDraws.Clear();
@@ -257,10 +269,22 @@ namespace Game4h15.Domain
             seededTails.Add(dream1.LuckyNumbers[0]);
             seededTails.Add(dream2.LuckyNumbers[0]);
 
+            var todayCameo = ViralCameoEngine.PickForDay(day, Stats.RunSeed, Stats.IsDailyChallenge ? null : Meta.MetCameoIds);
+            if (todayCameo != null)
+            {
+                int copies = Math.Max(2, todayCameo.TicketsRequested);
+                for (int ci = 0; ci < copies; ci++)
+                    seededTails.Add(todayCameo.LuckyTwoDigits);
+            }
+
             int perStation = Stats.HasUpgrade("glass_cabinet") ? 6 : 5;
             RackTickets = Lottery.GenerateDailyRack(day, perStation, seededTails);
+            // Guarantee the advertised ClueStationCode carries today's ClueDigitHint!
+            var clueSlot = RackTickets.FirstOrDefault(t => t.StationCode == Stats.ClueStationCode);
+            if (clueSlot != null && !string.IsNullOrEmpty(Stats.ClueDigitHint) && Stats.ClueDigitHint.Length == 2 && clueSlot.Digits.Length == 6)
+                clueSlot.Digits = clueSlot.Digits.Substring(0, 4) + Stats.ClueDigitHint;
 
-            BuildDayEncounterQueue(day, dream1, dream2);
+            BuildDayEncounterQueue(day, dream1, dream2, todayCameo);
             NotifyToast($"{TodayPaper.IssueTitle}: {TodayPaper.LeadHeadline}");
             OnStateChanged?.Invoke();
         }
@@ -273,7 +297,7 @@ namespace Game4h15.Domain
             return Math.Max(12f, baseSec * ascScale);
         }
 
-        private void BuildDayEncounterQueue(int day, DreamEntry dream1, DreamEntry dream2)
+        private void BuildDayEncounterQueue(int day, DreamEntry dream1, DreamEntry dream2, ViralCameoDefinition todayCameo = null)
         {
             DayQueue.Clear();
             var stationsToday = Lottery.GetStationsForDay(day);
@@ -343,6 +367,26 @@ namespace Game4h15.Domain
                     TicketsRequestedCount = reqNorm,
                     CashOffered = billNorm,
                     PatienceSeconds = ComputeCustomerPatience(false)
+                });
+            }
+
+            // 2B. Viral Parody VIP Cameo Guest (every even day — 15 memorable personalities!)
+            if (todayCameo != null)
+            {
+                DayQueue.Enqueue(new CustomerEncounter
+                {
+                    EncounterId = $"VIP{_encounterSeq++}",
+                    CameoId = todayCameo.Id,
+                    SpeakerName = todayCameo.DisplayName,
+                    PortraitPath = todayCameo.PortraitPath,
+                    Intent = CustomerIntent.BuyNormalTicket,
+                    RequestedStationCode = "",
+                    RequestedTwoDigits = todayCameo.LuckyTwoDigits,
+                    OpeningDialogue = todayCameo.OpeningDialogue,
+                    SubHint = $"<b>[VIP · {todayCameo.TitleBadge}]</b> {todayCameo.SubHint}",
+                    TicketsRequestedCount = todayCameo.TicketsRequested,
+                    CashOffered = todayCameo.CashOffered,
+                    PatienceSeconds = ComputeCustomerPatience(false) + 4f
                 });
             }
 
@@ -711,6 +755,7 @@ namespace Game4h15.Domain
                 PoliceRaid.ShouldTriggerRaidToday(Stats, Underworld.HasAnyContraband))
             {
                 _raidHappenedToday = true;
+                ActiveEncounter = null;
                 var raid = PoliceRaid.StartRaid(Stats, Underworld, Sellers.HasEarlyPoliceWarning, Relics.GetExtraRaidHideSeconds());
                 NotifyToast(raid.InspectorLine);
                 OnPoliceRaidTriggered?.Invoke(raid);
@@ -748,6 +793,14 @@ namespace Game4h15.Domain
             Stats.DayMistakeCount++;
             Stats.AddReputation(-4);
             Stats.AddMarketShare(-4);
+
+            var timedCameo = ViralCameoEngine.GetById(ActiveEncounter.CameoId);
+            if (timedCameo != null)
+            {
+                Meta.RecordCameo(timedCameo.Id);
+                Stats.AddMarketShare(-2);
+                Stats.Blackboard.YesterdayMajorEvent = timedCameo.BadNewsHeadline;
+            }
 
             string msg = $"{ActiveEncounter.SpeakerName} chờ lâu sốt ruột bỏ sang Sạp Bà Sáu Mập bên kia cầu mua mất rồi!";
             _todayHighlights.Add(msg);
@@ -1298,6 +1351,51 @@ namespace Game4h15.Domain
             string msg;
             bool goodMatch = false;
 
+            // Evaluate tactile change-counting accuracy / short-changing FIRST so short-changing a VIP Cameo
+            // never accidentally awards their viral praise!
+            long expectedChange = Math.Max(0, ActiveEncounter.CashOffered - pickedTickets.Count * SurvivalStats.TicketRetailPrice);
+            long clampedChange = Math.Max(0, Math.Min(changeGiven, ActiveEncounter.CashOffered));
+            long changeDiff = clampedChange - expectedChange;
+            long extraChangeDelta = 0;
+            bool saleCancelled = false;
+            bool shortChangeCaught = false;
+            string changeSuffix = "";
+
+            if (changeDiff < 0)
+            {
+                long shorted = Math.Abs(changeDiff);
+                double caughtChance = shorted <= 20000 ? 0.65 : 0.95;
+                shortChangeCaught = _rng.NextDouble() < caughtChance;
+                if (!shortChangeCaught)
+                {
+                    extraChangeDelta = shorted;
+                    Stats.DailyExactChangeStreak = 0;
+                    Stats.AddKarma(-5);
+                    changeSuffix = $" Khách vội chạy đò không đếm lại — bạn ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!";
+                }
+                else
+                {
+                    saleCancelled = true;
+                    Stats.DailyExactChangeStreak = 0;
+                    Stats.DayMistakeCount++;
+                    Stats.AddReputation(-12);
+                    Stats.AddKarma(-6);
+                    Stats.AddMarketShare(-5);
+                    long em = Stats.ApplyMandatoryDeduction(50000);
+                    _todayFinesAndExpenses += 50000;
+                    changeSuffix = $"BỊ BẮT TẠI TRẬN THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách quăng trả vé chửi ầm bến đò rồi kéo qua Sạp Bà Sáu (-50.000đ tiền dỗ khách).";
+                    if (em > 0) changeSuffix += $" Hụt két phải ghi nợ nóng {SurvivalStats.FormatVnd(em)}!";
+                }
+            }
+            else if (changeDiff > 0)
+            {
+                extraChangeDelta = -changeDiff;
+                Stats.DailyExactChangeStreak = 0;
+                Stats.DayMistakeCount++;
+                Stats.AddKarma(1);
+                changeSuffix = $" Bạn thối dư mất {SurvivalStats.FormatVnd(changeDiff)}!";
+            }
+
             if (ActiveEncounter.Intent == CustomerIntent.BuyFromDream)
             {
                 var bestTicket = pickedTickets[0];
@@ -1346,22 +1444,59 @@ namespace Game4h15.Domain
             else
             {
                 var primary = pickedTickets[0];
-                bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) ||
-                                    pickedTickets.Any(t => t.StationCode == ActiveEncounter.RequestedStationCode);
-                if (rightStation)
+                var cameo = ViralCameoEngine.GetById(ActiveEncounter.CameoId);
+                if (cameo != null)
                 {
-                    goodMatch = true;
-                    packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
-                    Stats.AddReputation(1);
-                    msg = $"Giao gọn {pickedTickets.Count} tờ {primary.StationName}.";
+                    Meta.RecordCameo(cameo.Id);
+                    bool matchedCameoDigits = pickedTickets.Any(t => t.LastTwoDigits == cameo.LuckyTwoDigits);
+                    if (!saleCancelled && matchedCameoDigits && exactTicketCount && (changeDiff == 0 || !shortChangeCaught && changeDiff < 0))
+                    {
+                        goodMatch = true;
+                        tip = cameo.ViralTipAmount;
+                        packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
+                        Stats.AddMarketShare(cameo.GoodMarketShareDelta);
+                        Stats.AddReputation(cameo.GoodReputationDelta);
+                        Stats.AddKarma(cameo.GoodKarmaDelta);
+                        if (cameo.GrantsFakeBillImmunity) Stats.FakeBillProtectionDays = 2;
+                        if (cameo.BoostsAllSellersLoyalty && Sellers != null)
+                        {
+                            foreach (var sl in Sellers.Sellers)
+                                if (!sl.HasQuit) sl.Loyalty = Math.Min(100, sl.Loyalty + 10);
+                        }
+                        Stats.Blackboard.YesterdayMajorEvent = cameo.GoodNewsHeadline;
+                        _todayHighlights.Add(cameo.GoodNewsHeadline);
+                        msg = $"{cameo.GoodReactionLine} (+{SurvivalStats.FormatVnd(tip)} tiền lộc VIP)";
+                    }
+                    else
+                    {
+                        packProfit = packProfit / 2;
+                        Stats.AddMarketShare(cameo.BadMarketShareDelta);
+                        Stats.AddReputation(cameo.BadReputationDelta);
+                        if (!shortChangeCaught) Stats.DayMistakeCount++;
+                        Stats.Blackboard.YesterdayMajorEvent = cameo.BadNewsHeadline;
+                        _todayHighlights.Add(cameo.BadNewsHeadline);
+                        msg = cameo.BadReactionLine;
+                    }
                 }
                 else
                 {
-                    packProfit = packProfit / 2;
-                    Stats.AddReputation(-3);
-                    Stats.AddMarketShare(-2);
-                    Stats.DayMistakeCount++;
-                    msg = "Đưa lộn đài khách dặn! Khách càu nhàu chỉ lấy nửa cọc.";
+                    bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) ||
+                                        pickedTickets.Any(t => t.StationCode == ActiveEncounter.RequestedStationCode);
+                    if (rightStation)
+                    {
+                        goodMatch = true;
+                        packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
+                        Stats.AddReputation(1);
+                        msg = $"Giao gọn {pickedTickets.Count} tờ {primary.StationName}.";
+                    }
+                    else
+                    {
+                        packProfit = packProfit / 2;
+                        Stats.AddReputation(-3);
+                        Stats.AddMarketShare(-2);
+                        Stats.DayMistakeCount++;
+                        msg = "Đưa lộn đài khách dặn! Khách càu nhàu chỉ lấy nửa cọc.";
+                    }
                 }
             }
 
@@ -1373,49 +1508,15 @@ namespace Game4h15.Domain
                 msg += $" (Khách hỏi {requestedCount} tờ nhưng bạn đưa {pickedTickets.Count} tờ!)";
             }
 
-            // Evaluate tactile change-counting accuracy / short-changing!
-            long expectedChange = Math.Max(0, ActiveEncounter.CashOffered - pickedTickets.Count * SurvivalStats.TicketRetailPrice);
-            long clampedChange = Math.Max(0, Math.Min(changeGiven, ActiveEncounter.CashOffered));
-            long changeDiff = clampedChange - expectedChange;
-            long extraChangeDelta = 0;
-            bool saleCancelled = false;
-
-            if (changeDiff < 0)
+            if (shortChangeCaught)
             {
-                long shorted = Math.Abs(changeDiff);
-                double caughtChance = shorted <= 20000 ? 0.65 : 0.95;
-                bool caught = _rng.NextDouble() < caughtChance;
-                if (!caught)
-                {
-                    extraChangeDelta = shorted;
-                    Stats.DailyExactChangeStreak = 0;
-                    Stats.AddKarma(-5);
-                    msg += $" Khách vội chạy đò không đếm lại — bạn ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!";
-                }
-                else
-                {
-                    // Real monetary & reputation penalty when caught short-changing!
-                    saleCancelled = true;
-                    Stats.DailyExactChangeStreak = 0;
-                    Stats.DayMistakeCount++;
-                    Stats.AddReputation(-12);
-                    Stats.AddKarma(-6);
-                    Stats.AddMarketShare(-5);
-                    long em = Stats.ApplyMandatoryDeduction(50000);
-                    _todayFinesAndExpenses += 50000;
-                    msg = $"BỊ BẮT TẠI TRẬN THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách quăng trả vé chửi ầm bến đò rồi kéo qua Sạp Bà Sáu (-50.000đ tiền dỗ khách).";
-                    if (em > 0) msg += $" Hụt két phải ghi nợ nóng {SurvivalStats.FormatVnd(em)}!";
-                }
+                msg = changeSuffix;
             }
-            else if (changeDiff > 0)
+            else if (!string.IsNullOrEmpty(changeSuffix))
             {
-                extraChangeDelta = -changeDiff;
-                Stats.DailyExactChangeStreak = 0;
-                Stats.DayMistakeCount++;
-                Stats.AddKarma(1);
-                msg += $" Bạn thối dư mất {SurvivalStats.FormatVnd(changeDiff)}!";
+                msg += changeSuffix;
             }
-            else
+            else if (changeDiff == 0)
             {
                 // Exact change streak reward!
                 Stats.DailyExactChangeStreak++;
@@ -1634,7 +1735,7 @@ namespace Game4h15.Domain
                     blessedTail = (clueMatch ?? PlayerHeldTickets[0]).LastTwoDigits;
             }
 
-            TodayDraws = Lottery.RunDailyDraw(Stats.CurrentDay, Stats.TodayOccultGuaranteedTwoDigits, blessedTail);
+            TodayDraws = Lottery.RunDailyDraw(Stats.CurrentDay, Stats.TodayOccultGuaranteedTwoDigits, blessedTail, Stats.ClueStationCode);
             Clock.JumpTo(DayClock.DrawMinute);
             Phase = DayPhase.RadioDraw1615;
 
@@ -1884,7 +1985,7 @@ namespace Game4h15.Domain
             if (res.cleanPass)
             {
                 _todayHighlights.Add("Thoát hiểm ngoạn mục trong đợt kiểm tra hành chính của Công An xã.");
-                if (Phase == DayPhase.SellingAndEvents && ActiveEncounter == null)
+                if (Phase == DayPhase.SellingAndEvents && (ActiveEncounter == null || ActiveEncounter.IsResolved))
                     AdvanceToNextDayEncounter();
             }
             OnStateChanged?.Invoke();
@@ -1903,7 +2004,7 @@ namespace Game4h15.Domain
                 return res.outcome;
             }
 
-            if (Phase == DayPhase.SellingAndEvents && ActiveEncounter == null)
+            if (Phase == DayPhase.SellingAndEvents && (ActiveEncounter == null || ActiveEncounter.IsResolved))
                 AdvanceToNextDayEncounter();
 
             OnStateChanged?.Invoke();
@@ -2009,6 +2110,7 @@ namespace Game4h15.Domain
 
         public string BorrowFromLoanShark(long amount = 3000000)
         {
+            _borrowedSharkTonight = true;
             string msg = Underworld.TakeLoanSharkMoney(amount, Stats);
             NotifyToast(msg);
             OnStateChanged?.Invoke();
@@ -2029,7 +2131,7 @@ namespace Game4h15.Domain
                 return msg;
             }
             long paid = Stats.LoanSharkDebt;
-            Stats.LoanSharkDebt = 0;
+            Stats.SetLoanSharkDebt(0);
             Stats.LoanSharkWeeksUnpaid = 0;
             NotifyToast($"Đã trả sạch {SurvivalStats.FormatVnd(paid)} nợ nóng cho Anh Hai Bến Phà!");
             OnStateChanged?.Invoke();
@@ -2046,7 +2148,7 @@ namespace Game4h15.Domain
                 if (Stats.TrySpend(due))
                 {
                     if (!Stats.IsEndlessMode)
-                        Stats.TotalDebtRemaining = Math.Max(0, Stats.TotalDebtRemaining - due);
+                        Stats.SetDebtRemaining(Math.Max(0, Stats.TotalDebtRemaining - due));
                     NotifyToast($"Đã đóng đủ mốc tuần ({SurvivalStats.FormatVnd(due)})!");
                 }
                 else
@@ -2056,11 +2158,11 @@ namespace Game4h15.Domain
                 }
             }
 
-            // Weekly Loan Shark compounding enforcement!
-            if (Stats.CurrentDay % 7 == 0 && Stats.LoanSharkDebt > 0)
+            // Weekly Loan Shark compounding enforcement (skip if borrowed on this exact night!)
+            if (Stats.CurrentDay % 7 == 0 && Stats.LoanSharkDebt > 0 && !_borrowedSharkTonight)
             {
                 Stats.LoanSharkWeeksUnpaid++;
-                Stats.LoanSharkDebt = (long)(Stats.LoanSharkDebt * 1.25);
+                Stats.SetLoanSharkDebt((long)(Stats.LoanSharkDebt * 1.25));
                 if (Stats.LoanSharkWeeksUnpaid >= 2 || Stats.LoanSharkDebt >= 8500000)
                 {
                     TriggerEnding(EndingType.BankruptFleeByBoat);
@@ -2085,7 +2187,7 @@ namespace Game4h15.Domain
             // Endless Tier 1 Master Milestone (Day 60!)
             if (Stats.IsEndlessMode && Stats.CurrentDay == 60)
             {
-                TriggerEnding(EndingType.MekongMasterTier1);
+                TriggerEnding(Stats.LoanSharkDebt > 0 ? EndingType.BankruptFleeByBoat : EndingType.MekongMasterTier1);
                 return EndingNarrative;
             }
 
@@ -2112,6 +2214,7 @@ namespace Game4h15.Domain
             }
 
             Stats.AddHeat(-2); // Tighter nightly heat decay so underworld crimes actually accumulate tension!
+            if (Stats.FakeBillProtectionDays > 0) Stats.FakeBillProtectionDays--;
             BeginDay(Stats.CurrentDay + 1);
             // Auto-save cleanly at the START of the next morning (eliminates Night-Ledger day-duplication exploit!)
             OnAutoSaveRequested?.Invoke();
@@ -2122,7 +2225,9 @@ namespace Game4h15.Domain
         {
             ActiveEnding = ending;
             Phase = DayPhase.Ending;
-            Meta.RecordEnding(ending, Stats.CurrentDay, Stats.TotalRunScore, Stats.IsDailyChallenge, Stats.IsEndlessMode);
+            int recordedScore = SecurityTamperBus.IsSessionTainted ? 0 : Stats.TotalRunScore;
+            bool recordDaily = Stats.IsDailyChallenge && !SecurityTamperBus.IsSessionTainted;
+            Meta.RecordEnding(ending, Stats.CurrentDay, recordedScore, recordDaily, Stats.IsEndlessMode, Stats.AscensionLevel);
             CanContinueIntoEndless =
                 ending == EndingType.GoodRiverHonor ||
                 ending == EndingType.UnderworldKingpin ||

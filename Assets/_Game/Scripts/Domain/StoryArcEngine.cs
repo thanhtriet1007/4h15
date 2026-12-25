@@ -214,9 +214,10 @@ namespace Game4h15.Domain
             if (day >= 4)
             {
                 double roll = _rng.NextDouble();
-                if (mod == WeeklyModifierType.FloodSeason && roll < 0.45)
+                bool allowFake500k = stats.FakeBillProtectionDays <= 0;
+                if (allowFake500k && mod == WeeklyModifierType.FloodSeason && roll < 0.45)
                     return BuildFakeBill500kEvent();
-                if (roll < 0.26)
+                if (allowFake500k && roll < 0.26)
                     return BuildFakeBill500kEvent();
                 if (roll < 0.50)
                     return BuildSnatchThiefEvent();

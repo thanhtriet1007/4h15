@@ -1,0 +1,35 @@
+<linker>
+  <!-- Preserve ONLY JsonUtility serializable DTOs, runtime entry points, and reflected Input System types so IL2CPP ManagedStrippingLevel.High strips unused code cleanly! -->
+  <assembly fullname="Game4h15.Domain">
+    <type fullname="Game4h15.Domain.SavePayload" preserve="all" />
+    <type fullname="Game4h15.Domain.SellerSaveState" preserve="all" />
+    <type fullname="Game4h15.Domain.SurvivalStats" preserve="all" />
+    <type fullname="Game4h15.Domain.StoryBlackboard" preserve="all" />
+    <type fullname="Game4h15.Domain.MetaProfile" preserve="all" />
+    <type fullname="Game4h15.Domain.TicketData" preserve="all" />
+    <type fullname="Game4h15.Domain.StationDrawResult" preserve="all" />
+    <type fullname="Game4h15.Domain.DaySummaryReport" preserve="all" />
+    <type fullname="Game4h15.Domain.Security.CheatEconomyManager" preserve="all" />
+    <type fullname="Game4h15.Domain.Security.DebugUnlockAllEndings" preserve="all" />
+    <type fullname="Game4h15.Domain.Security.PlaintextPrizeOverride" preserve="all" />
+  </assembly>
+  <assembly fullname="Game4h15.Unity">
+    <type fullname="Game4h15.Unity.GameBootstrap" preserve="all" />
+    <type fullname="Game4h15.Unity.Security.RuntimeIntegrityGuard" preserve="all" />
+    <type fullname="Game4h15.Unity.RiverWindowView" preserve="all" />
+    <type fullname="Game4h15.Unity.DeskWorkspaceView" preserve="all" />
+    <type fullname="Game4h15.Unity.DrawersAndMiniGamesUI" preserve="all" />
+    <type fullname="Game4h15.Unity.AudioController" preserve="all" />
+    <type fullname="Game4h15.Unity.DraggableInspectLens" preserve="all" />
+    <type fullname="Game4h15.Unity.MobileSafeAreaFitter" preserve="all" />
+    <type fullname="Game4h15.Unity.ResponsiveGridFitter" preserve="all" />
+  </assembly>
+  <assembly fullname="Unity.InputSystem">
+    <type fullname="UnityEngine.InputSystem.Keyboard" preserve="all" />
+    <type fullname="UnityEngine.InputSystem.Controls.ButtonControl" preserve="all" />
+    <type fullname="UnityEngine.InputSystem.Controls.KeyControl" preserve="all" />
+    <type fullname="UnityEngine.InputSystem.UI.InputSystemUIInputModule" preserve="all" />
+    <type fullname="UnityEngine.InputSystem.UI.UIPointerBehavior" preserve="all" />
+    <type fullname="UnityEngine.InputSystem.UI.ExtendedPointerEventData" preserve="all" />
+  </assembly>
+</linker>

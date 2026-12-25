@@ -618,7 +618,7 @@ def generate_kiosk_and_props():
         d.rectangle([126, py, 128, py + 2], fill=(92, 248, 210, 250))
     save_img(img, os.path.join("Props", "ticket_uv_watermark.png"))
 
-    # 5. Spatial UV Spotlight Beam (96x96) — soft glowing violet-cyan radial spotlight centered at (48,48)!
+    # 5. Spatial UV Spotlight Beam (96x96) — quantized 16-bit Bayer-dithered violet-cyan radial spotlight!
     img = Image.new("RGBA", (96, 96), P["trans"])
     px_u = img.load()
     for yy in range(96):
@@ -627,12 +627,15 @@ def generate_kiosk_and_props():
             dy = (yy - 48) / 46.0
             dist = math.sqrt(dx * dx + dy * dy)
             if dist <= 1.0:
-                fall = (1.0 - dist) ** 1.6
-                r = int(158 + 30 * fall)
-                g = int(92 + 120 * fall)
-                b = 255
-                a = int(165 * fall)
-                px_u[xx, yy] = (r, g, b, a)
+                fall = (1.0 - dist) ** 1.4
+                bayer = (BAYER4[yy & 3][xx & 3] + 0.5) / 16.0
+                if fall > bayer * 0.72:
+                    if dist < 0.42:
+                        px_u[xx, yy] = (188, 198, 255, 130)
+                    elif dist < 0.72:
+                        px_u[xx, yy] = (168, 128, 255, 92)
+                    else:
+                        px_u[xx, yy] = (146, 86, 240, 56)
     save_img(img, os.path.join("Props", "uv_beam_glow.png"))
 
     # 6. Crystal-Clear Centered Loupe Ring (96x96) — optical center EXACTLY at (48,48), handle bottom-right!
@@ -667,14 +670,16 @@ def generate_kiosk_and_props():
         d.line([(fx, fy), (fx + 5, fy - 2)], fill=(92, 255, 225, 240))
     save_img(img, os.path.join("Props", "bill_500k_uv_real.png"))
 
-    # Fake 500k under UV: NO security thread, dull blotchy magenta paper-brightener glare, dead opaque window!
+    # Fake 500k under UV: NO security thread, blotchy optical-brightener paper glare, dead opaque smudged window!
     img = Image.new("RGBA", (128, 64), P["trans"])
     d = ImageDraw.Draw(img)
-    # Cheap bleached paper glows blotchy violet-red, NO thread, opaque smudged window
-    d.rectangle([6, 6, 122, 58], fill=(225, 70, 145, 85), outline=(255, 80, 120, 210), width=2)
-    d.rectangle([88, 12, 118, 52], fill=(32, 14, 24, 175), outline=(220, 60, 80, 240), width=2)
-    d.line([(92, 16), (114, 48)], fill=(255, 90, 90, 235), width=2)
-    d.line([(114, 16), (92, 48)], fill=(255, 90, 90, 235), width=2)
+    d.rectangle([6, 6, 122, 58], fill=(225, 70, 145, 78), outline=(255, 90, 135, 195), width=2)
+    # Diegetic bleached brightener blotches & smudged opaque polymer window (zero UI-style X!)
+    for bx, by, bw, bh in [(18, 14, 24, 14), (48, 24, 18, 20), (68, 12, 16, 12), (26, 38, 22, 12)]:
+        d.ellipse([bx, by, bx + bw, by + bh], fill=(242, 108, 168, 92))
+    d.rectangle([88, 12, 118, 52], fill=(28, 16, 26, 195), outline=(140, 74, 96, 210), width=2)
+    for sy in range(16, 48, 6):
+        d.line([(92, sy), (114, sy + 2)], fill=(72, 42, 58, 180))
     save_img(img, os.path.join("Props", "bill_500k_uv_fake.png"))
 
     # 8. Tools & Books (Legacy icon references kept crisp)
@@ -988,6 +993,284 @@ def generate_all_npcs():
     draw_npc_portrait("npc_villager_f.png", P["skin"], P["skin_shadow"], P["hyacinth_purple"], P["sunset_top"], P["ink"], mood="smile")
     draw_npc_portrait("npc_villager_m.png", P["skin_tan"], P["skin_tan_s"], P["leaf_mid"], P["leaf_dark"], P["ink"], hat="non_la", mood="normal")
 
+    # 15 Legally Safe Viral Parody VIP Cameos (distinct 72x84 16-bit silhouettes & iconic props!)
+    generate_viral_cameo_portraits()
+
+
+def _base_cameo_canvas(skin, skin_s, shirt, shirt_s, bg_tint=None):
+    img = Image.new("RGBA", (72, 84), P["trans"])
+    d = ImageDraw.Draw(img)
+    if bg_tint:
+        d.ellipse([6, 8, 66, 78], fill=bg_tint)
+    # Shoulders
+    d.polygon([(8, 84), (14, 54), (58, 54), (64, 84)], fill=shirt, outline=P["outline"])
+    d.polygon([(14, 55), (24, 84), (8, 84)], fill=shirt_s)
+    # Neck & head
+    d.rectangle([30, 46, 42, 56], fill=skin_s, outline=P["outline"])
+    d.ellipse([21, 18, 51, 50], fill=skin, outline=P["outline"])
+    d.arc([22, 20, 49, 49], 100, 210, fill=skin_s, width=2)
+    return img, d
+
+
+def _draw_face(d, mood="smile", brow_c=None, glasses=None, beard=None, blush=False):
+    bc = brow_c if brow_c else P["ink"]
+    # Eyes
+    d.rectangle([28, 32, 31, 35], fill=P["ink"])
+    d.rectangle([41, 32, 44, 35], fill=P["ink"])
+    d.point((28, 32), fill=P["cream"])
+    d.point((41, 32), fill=P["cream"])
+    if blush:
+        d.rectangle([24, 37, 27, 39], fill=(235, 145, 145, 180))
+        d.rectangle([45, 37, 48, 39], fill=(235, 145, 145, 180))
+    # Brows
+    if mood == "stern":
+        d.line([(26, 28), (32, 30)], fill=bc, width=2)
+        d.line([(46, 28), (40, 30)], fill=bc, width=2)
+    elif mood == "sly":
+        d.line([(26, 29), (32, 27)], fill=bc, width=2)
+        d.line([(40, 29), (46, 27)], fill=bc, width=2)
+    elif mood == "relieved":
+        d.line([(26, 30), (32, 28)], fill=bc)
+        d.line([(40, 28), (46, 30)], fill=bc)
+    else:
+        d.line([(27, 28), (32, 28)], fill=bc)
+        d.line([(40, 28), (45, 28)], fill=bc)
+    # Beard / stubble
+    if beard == "full":
+        d.arc([23, 32, 49, 49], 20, 160, fill=P["wood_dark"], width=3)
+        d.line([(31, 39), (41, 39)], fill=P["wood_dark"], width=2)
+    elif beard == "goatee":
+        d.rectangle([33, 45, 39, 48], fill=P["ink"])
+    # Mouth
+    if mood == "smile":
+        d.arc([31, 39, 41, 45], 10, 170, fill=P["ink"], width=1)
+    elif mood == "big_grin":
+        d.pieslice([30, 39, 42, 46], 0, 180, fill=P["cream"], outline=P["ink"])
+    elif mood == "sly":
+        d.line([(32, 42), (41, 40)], fill=P["ink"])
+    else:
+        d.line([(32, 42), (40, 42)], fill=P["ink"])
+    # Glasses
+    if glasses == "gold_round":
+        d.ellipse([24, 29, 34, 39], outline=P["gold_hi"], width=2)
+        d.ellipse([38, 29, 48, 39], outline=P["gold_hi"], width=2)
+        d.line([(34, 33), (38, 33)], fill=P["gold_hi"])
+    elif glasses == "square":
+        d.rectangle([25, 30, 34, 37], outline=P["ink"], width=2)
+        d.rectangle([38, 30, 47, 37], outline=P["ink"], width=2)
+        d.line([(34, 33), (38, 33)], fill=P["ink"])
+    elif glasses == "shades":
+        d.rectangle([24, 30, 35, 36], fill=P["black"], outline=P["gray_l"])
+        d.rectangle([37, 30, 48, 36], fill=P["black"], outline=P["gray_l"])
+        d.line([(26, 31), (30, 31)], fill=P["steel_hi"])
+        d.line([(39, 31), (43, 31)], fill=P["steel_hi"])
+
+
+def generate_viral_cameo_portraits():
+    # 1. Tộc Trưởng Bến Đò — dark tee, red-LED gaming headset, mic boom, khô bò jar
+    img, d = _base_cameo_canvas(P["skin_tan"], P["skin_tan_s"], (34, 38, 46, 255), P["black"], (200, 48, 48, 32))
+    d.pieslice([20, 16, 52, 36], 180, 360, fill=P["ink"], outline=P["outline"])
+    d.arc([16, 12, 56, 44], 180, 360, fill=(44, 48, 56, 255), width=4)  # headset band
+    d.rectangle([15, 28, 22, 41], fill=(32, 34, 40, 255), outline=P["outline"])
+    d.rectangle([50, 28, 57, 41], fill=(32, 34, 40, 255), outline=P["outline"])
+    d.rectangle([17, 31, 19, 38], fill=P["lacquer_hi"])  # red LED glow!
+    d.rectangle([53, 31, 55, 38], fill=P["lacquer_hi"])
+    _draw_face(d, mood="big_grin")
+    d.line([(21, 39), (32, 44)], fill=P["gray_m"], width=2)  # boom mic
+    d.ellipse([30, 42, 35, 46], fill=P["black"])
+    # Khô bò jar on right shoulder corner
+    d.rectangle([52, 60, 66, 80], fill=P["lacquer_red"], outline=P["outline"])
+    d.rectangle([53, 57, 65, 61], fill=P["gold_hi"], outline=P["outline"])
+    d.rectangle([55, 66, 63, 74], fill=P["paper"])
+    save_img(img, os.path.join("NPC", "npc_cameo_toc_truong.png"))
+
+    # 2. Hoa Khôi Đèn Tròn — long dark hair, bright LED ring light halo behind, cream blouse, matcha cup
+    img, d = _base_cameo_canvas(P["skin_hi"], P["skin"], (242, 226, 208, 255), P["paper_shadow"], (255, 248, 210, 45))
+    d.ellipse([10, 6, 62, 58], outline=(255, 250, 222, 230), width=3)  # LED ring light halo!
+    d.pieslice([19, 15, 53, 42], 180, 360, fill=P["ink"], outline=P["outline"])
+    d.rectangle([17, 26, 23, 56], fill=P["ink"])
+    d.rectangle([49, 26, 55, 56], fill=P["ink"])
+    _draw_face(d, mood="smile", blush=True)
+    # Matcha iced cup with straw
+    d.polygon([(52, 62), (65, 62), (63, 81), (54, 81)], fill=(122, 188, 102, 255), outline=P["outline"])
+    d.line([(59, 54), (58, 63)], fill=P["cream"], width=2)
+    save_img(img, os.path.join("NPC", "npc_cameo_hoa_khoi_live.png"))
+
+    # 3. Nữ Game Thủ Tai Mèo — pink cat-ear headset, violet hoodie, mini frying pan charm
+    img, d = _base_cameo_canvas(P["skin_hi"], P["skin"], (124, 78, 158, 255), (76, 44, 104, 255), (242, 138, 188, 40))
+    d.pieslice([20, 16, 52, 39], 180, 360, fill=(68, 42, 34, 255), outline=P["outline"])
+    d.rectangle([18, 26, 23, 52], fill=(68, 42, 34, 255))
+    d.rectangle([49, 26, 54, 52], fill=(68, 42, 34, 255))
+    # Pink cat ears + headset band
+    d.arc([16, 12, 56, 42], 180, 360, fill=(242, 132, 178, 255), width=3)
+    d.polygon([(19, 18), (24, 6), (30, 15)], fill=(242, 132, 178, 255), outline=P["outline"])
+    d.polygon([(42, 15), (48, 6), (53, 18)], fill=(242, 132, 178, 255), outline=P["outline"])
+    d.rectangle([15, 29, 21, 40], fill=(242, 132, 178, 255), outline=P["outline"])
+    d.rectangle([51, 29, 57, 40], fill=(242, 132, 178, 255), outline=P["outline"])
+    _draw_face(d, mood="big_grin", blush=True)
+    # Mini black frying pan charm
+    d.ellipse([52, 62, 65, 75], fill=P["black"], outline=P["steel_hi"])
+    d.line([(58, 75), (58, 83)], fill=P["gray_m"], width=3)
+    save_img(img, os.path.join("NPC", "npc_cameo_nu_game_thu.png"))
+
+    # 4. Anh Út Đũa Vàng — dark cap, cool shades, polo shirt, bamboo chopsticks in pocket
+    img, d = _base_cameo_canvas(P["skin_tan"], P["skin_tan_s"], (42, 62, 92, 255), (24, 36, 56, 255), (235, 190, 72, 30))
+    d.pieslice([19, 12, 53, 30], 180, 360, fill=P["black"], outline=P["outline"])
+    d.rectangle([18, 21, 58, 25], fill=P["wood_dark"], outline=P["outline"])
+    _draw_face(d, mood="sly", glasses="shades")
+    # Iconic pair of golden bamboo chopsticks sticking out of shirt pocket
+    d.rectangle([44, 64, 56, 77], fill=(28, 44, 68, 255), outline=P["outline"])
+    d.line([(47, 50), (49, 68)], fill=P["gold_hi"], width=2)
+    d.line([(52, 50), (53, 68)], fill=P["gold"], width=2)
+    save_img(img, os.path.join("NPC", "npc_cameo_dua_vang.png"))
+
+    # 5. Ông Hoàng Kim Sa — silver-streak spiked hair, sequined crimson/gold blazer, silk scarf
+    img, d = _base_cameo_canvas(P["skin_hi"], P["skin"], P["lacquer_red"], P["lacquer_dark"], (245, 200, 75, 45))
+    d.polygon([(20, 26), (24, 12), (34, 15), (42, 10), (52, 24), (48, 28), (22, 28)], fill=P["ink"], outline=P["outline"])
+    d.line([(32, 14), (44, 18)], fill=P["steel_hi"], width=3)  # silver streak!
+    _draw_face(d, mood="smile")
+    # Sequined blazer sparkles & flowing gold scarf
+    d.polygon([(28, 53), (44, 53), (40, 82), (32, 82)], fill=P["gold_hi"], outline=P["gold_dark"])
+    for sx, sy in [(18, 62), (24, 70), (50, 64), (54, 74), (20, 77)]:
+        d.point((sx, sy), fill=P["gold_hi"])
+    save_img(img, os.path.join("NPC", "npc_cameo_ong_hoang_nhac.png"))
+
+    # 6. Anh Ba Đại Gia Đình — white dress shirt, silver waistcoat, bowing polite hands
+    img, d = _base_cameo_canvas(P["skin"], P["skin_shadow"], P["cream"], P["gray_l"], (210, 226, 244, 40))
+    d.pieslice([20, 15, 52, 36], 180, 360, fill=P["ink"], outline=P["outline"])
+    _draw_face(d, mood="smile")
+    # Silver vest lapels
+    d.polygon([(18, 55), (34, 55), (34, 83), (14, 83)], fill=(176, 186, 198, 255), outline=P["outline"])
+    d.polygon([(38, 55), (54, 55), (58, 83), (38, 83)], fill=(176, 186, 198, 255), outline=P["outline"])
+    d.polygon([(34, 56), (38, 56), (37, 74), (35, 74)], fill=P["lacquer_red"])
+    # Clasped greeting hands with clear folded-finger crease
+    d.rounded_rectangle([27, 70, 45, 82], radius=4, fill=P["skin"], outline=P["outline"])
+    d.line([(36, 71), (36, 81)], fill=P["skin_shadow"])
+    d.line([(31, 75), (41, 75)], fill=P["skin_shadow"])
+    save_img(img, os.path.join("NPC", "npc_cameo_anh_ba_ca_si.png"))
+
+    # 7. Cậu Ba Múa Quạt — classic mullet hair, burgundy/gold retro jacket, waving fan-dance hand streaks
+    img, d = _base_cameo_canvas(P["skin"], P["skin_shadow"], (132, 28, 48, 255), (78, 16, 28, 255), (220, 96, 128, 35))
+    d.pieslice([20, 14, 52, 35], 180, 360, fill=P["ink"], outline=P["outline"])
+    d.rectangle([16, 28, 24, 52], fill=P["ink"])  # mullet tail left
+    d.rectangle([48, 28, 56, 52], fill=P["ink"])  # mullet tail right
+    d.line([(16, 58), (56, 58)], fill=P["gold_hi"], width=2)  # retro gold stripe
+    _draw_face(d, mood="sly")
+    # Motion-blur waving hands!
+    d.arc([4, 46, 24, 70], 110, 260, fill=P["gold_hi"], width=2)
+    d.arc([48, 46, 68, 70], 280, 70, fill=P["gold_hi"], width=2)
+    d.ellipse([7, 56, 16, 65], fill=P["skin"], outline=P["outline"])
+    d.ellipse([56, 56, 65, 65], fill=P["skin"], outline=P["outline"])
+    save_img(img, os.path.join("NPC", "npc_cameo_mua_quat.png"))
+
+    # 8. Thầy Đạo Lý Hoa Hồng — slicked hair, floral shirt, thick gold chain, red rose pin
+    img, d = _base_cameo_canvas(P["skin_tan"], P["skin_tan_s"], (46, 98, 128, 255), (28, 62, 84, 255), (242, 186, 68, 35))
+    d.pieslice([20, 15, 52, 35], 180, 360, fill=P["black"], outline=P["outline"])
+    d.line([(26, 18), (44, 18)], fill=P["gray_m"])  # slicked sheen
+    _draw_face(d, mood="stern", beard="goatee")
+    # Floral shirt dots + gold chain + red rose
+    for fx, fy in [(18, 66), (26, 75), (48, 66), (54, 76)]:
+        d.ellipse([fx, fy, fx + 4, fy + 4], fill=P["sunset_low"])
+    d.arc([24, 52, 48, 68], 0, 180, fill=P["gold_hi"], width=3)
+    d.ellipse([48, 58, 56, 66], fill=P["lacquer_hi"], outline=P["outline"])  # red rose!
+    d.line([(52, 66), (52, 74)], fill=P["leaf_hi"], width=2)
+    save_img(img, os.path.join("NPC", "npc_cameo_thay_dao_ly.png"))
+
+    # 9. Anh Hai Vùng Cao — olive vest over flannel, phone gimbal, smoked-meat pouch
+    img, d = _base_cameo_canvas(P["skin_tan"], P["skin_tan_s"], (86, 102, 58, 255), (54, 66, 36, 255), (146, 178, 96, 35))
+    d.pieslice([20, 16, 52, 36], 180, 360, fill=P["ink"], outline=P["outline"])
+    _draw_face(d, mood="big_grin")
+    # Flannel inner collar
+    d.polygon([(30, 54), (42, 54), (36, 68)], fill=P["lacquer_red"], outline=P["outline"])
+    # Handheld phone gimbal on right!
+    d.rectangle([54, 48, 64, 64], fill=P["black"], outline=P["steel_hi"])
+    d.rectangle([56, 50, 62, 61], fill=P["river_light"])
+    d.line([(59, 64), (59, 80)], fill=P["gray_m"], width=3)
+    save_img(img, os.path.join("NPC", "npc_cameo_hai_vung_cao.png"))
+
+    # 10. Tư Bơi Về Quê — damp muddy polo, tousled wet hair, relieved emotional face, crumpled 50k
+    img, d = _base_cameo_canvas(P["skin_tan"], P["skin_tan_s"], (116, 134, 124, 255), (74, 84, 72, 255), (96, 152, 168, 35))
+    d.pieslice([20, 16, 52, 38], 180, 360, fill=P["ink"], outline=P["outline"])
+    # Wet strands & organic river-silt smudges on damp polo
+    d.line([(26, 24), (25, 31)], fill=P["ink"], width=2)
+    d.line([(44, 24), (46, 30)], fill=P["ink"], width=2)
+    for mx, my, mw, mh in [(16, 66, 7, 4), (23, 75, 5, 3), (45, 69, 8, 4), (50, 77, 6, 3)]:
+        d.ellipse([mx, my, mx + mw, my + mh], fill=P["wood_mid"])
+    _draw_face(d, mood="relieved")
+    d.rectangle([28, 36, 30, 38], fill=(130, 212, 242, 255))  # clear relieved tear glint
+    save_img(img, os.path.join("NPC", "npc_cameo_thoat_bay_bien_gioi.png"))
+
+    # 11. Anh Mười Sọc Xanh — sky-blue/white striped #10 jersey, short beard, mate gourd & straw
+    img, d = _base_cameo_canvas(P["skin_hi"], P["skin"], (244, 248, 252, 255), (208, 224, 238, 255), (104, 186, 242, 42))
+    # Vertical sky-blue stripes!
+    for sx in (18, 30, 42, 54):
+        d.rectangle([sx, 55, sx + 5, 83], fill=(92, 178, 236, 255))
+    d.pieslice([20, 16, 52, 36], 180, 360, fill=(72, 48, 34, 255), outline=P["outline"])
+    _draw_face(d, mood="smile", brow_c=(72, 48, 34, 255), beard="full")
+    # Mate gourd cup + silver bombilla straw
+    d.ellipse([51, 65, 65, 80], fill=P["wood_mid"], outline=P["outline"])
+    d.line([(59, 54), (58, 67)], fill=P["steel_hi"], width=2)
+    save_img(img, os.path.join("NPC", "npc_cameo_so_muoi_soc_xanh.png"))
+
+    # 12. Anh Bảy Nước Lọc — crimson #07 jersey, sharp quiff hair, clear water bottle!
+    img, d = _base_cameo_canvas(P["skin_tan"], P["skin_tan_s"], (182, 28, 36, 255), (122, 16, 24, 255), (218, 52, 58, 35))
+    d.polygon([(20, 26), (22, 14), (36, 11), (50, 15), (52, 26)], fill=P["ink"], outline=P["outline"])
+    d.line([(20, 56), (52, 56)], fill=P["leaf_hi"], width=2)  # green collar trim
+    _draw_face(d, mood="big_grin")
+    # Clear water bottle held up!
+    d.rectangle([54, 52, 64, 79], fill=(168, 228, 248, 220), outline=P["outline"])
+    d.rectangle([56, 48, 62, 52], fill=P["cream"], outline=P["outline"])
+    d.rectangle([55, 62, 63, 70], fill=(72, 148, 212, 255))
+    save_img(img, os.path.join("NPC", "npc_cameo_so_bay_ao_do.png"))
+
+    # 13. Cô Bé Kính Tròn — wholesome tourist: bob haircut, straw sunhat, oversized round gold glasses, floral dress, vintage film camera
+    img, d = _base_cameo_canvas(P["skin_hi"], P["skin"], (246, 218, 174, 255), P["paper_shadow"], (252, 212, 226, 40))
+    # Floral sundress accents
+    for fx, fy in [(18, 64), (26, 74), (48, 66), (52, 76)]:
+        d.ellipse([fx, fy, fx + 3, fy + 3], fill=(238, 128, 158, 255))
+    # Bob haircut
+    d.pieslice([19, 16, 53, 40], 180, 360, fill=(44, 30, 28, 255), outline=P["outline"])
+    d.rectangle([18, 26, 23, 48], fill=(44, 30, 28, 255))
+    d.rectangle([49, 26, 54, 48], fill=(44, 30, 28, 255))
+    # Wide straw sunhat with red ribbon
+    d.ellipse([6, 13, 66, 24], fill=P["paper"], outline=P["outline"])
+    d.pieslice([18, 7, 54, 23], 180, 360, fill=P["paper_hi"], outline=P["outline"])
+    d.line([(18, 17), (54, 17)], fill=P["lacquer_red"], width=2)
+    _draw_face(d, mood="smile", glasses="gold_round", blush=True)
+    # Vintage film camera hanging on neck strap!
+    d.line([(28, 54), (30, 66)], fill=P["wood_dark"])
+    d.line([(44, 54), (42, 66)], fill=P["wood_dark"])
+    d.rectangle([28, 65, 44, 76], fill=P["black"], outline=P["steel_hi"])
+    d.ellipse([32, 67, 40, 75], fill=P["gray_m"], outline=P["steel_hi"])
+    save_img(img, os.path.join("NPC", "npc_cameo_du_khach_kinh_tron.png"))
+
+    # 14. Anh Chủ Tiệm Bánh Mì — square glasses, red/white shop apron, paper bag with baguettes
+    img, d = _base_cameo_canvas(P["skin"], P["skin_shadow"], P["cream"], P["gray_l"], (236, 178, 92, 35))
+    d.pieslice([20, 15, 52, 36], 180, 360, fill=P["ink"], outline=P["outline"])
+    _draw_face(d, mood="smile", glasses="square")
+    # Red bakery apron
+    d.rectangle([22, 56, 50, 83], fill=P["lacquer_red"], outline=P["outline"])
+    d.rectangle([28, 62, 44, 70], fill=P["cream"])
+    # Paper bag with golden baguettes!
+    d.rectangle([50, 62, 66, 82], fill=P["wood_light"], outline=P["outline"])
+    d.ellipse([51, 52, 58, 68], fill=P["gold"], outline=P["wood_dark"])
+    d.ellipse([58, 54, 65, 68], fill=P["gold_hi"], outline=P["wood_dark"])
+    save_img(img, os.path.join("NPC", "npc_cameo_chu_tiem_banh_mi.png"))
+
+    # 15. Cô Nàng Tạ Hồng — high ponytail, mint sporty zip jacket, pink mini dumbbell!
+    img, d = _base_cameo_canvas(P["skin_hi"], P["skin"], (108, 204, 176, 255), (62, 146, 122, 255), (142, 232, 206, 40))
+    # High sporty ponytail behind head
+    d.ellipse([44, 8, 60, 26], fill=(64, 38, 28, 255), outline=P["outline"])
+    d.pieslice([20, 16, 52, 38], 180, 360, fill=(64, 38, 28, 255), outline=P["outline"])
+    _draw_face(d, mood="big_grin", blush=True)
+    # White center zip line
+    d.line([(36, 55), (36, 83)], fill=P["cream"], width=2)
+    # Pink mini dumbbell!
+    d.line([(50, 68), (64, 68)], fill=P["steel_hi"], width=3)
+    d.rectangle([48, 63, 53, 73], fill=(244, 118, 168, 255), outline=P["outline"])
+    d.rectangle([61, 63, 66, 73], fill=(244, 118, 168, 255), outline=P["outline"])
+    save_img(img, os.path.join("NPC", "npc_cameo_ca_si_tap_ta.png"))
+
 
 def generate_ui_and_cover():
     # Artisan 9-slice Pixel Art UI Panels & Tactile Beveled Buttons (48x48, 8px 9-slice border)
@@ -1062,7 +1345,69 @@ def generate_ui_and_cover():
             sx += 7
         save_img(img, os.path.join("Props", bname))
 
-    # Convert generated AI square icon to PNG in Docs/Art and Resources/Sprites/UI
+    # Native 16-bit Pixel-Art Title Emblem (128x128 -> crisp 2x integer pixel art matching Title Board!)
+    emb = Image.new("RGBA", (128, 128), P["wood_dark"])
+    ed = ImageDraw.Draw(emb)
+    # Bayer-dithered Mekong 4h15 sunset sky & shimmering river inside gold-rimmed emblem
+    e_px = emb.load()
+    for yy in range(4, 124):
+        for xx in range(4, 124):
+            t = (yy - 4) / 120.0
+            bayer = (BAYER4[yy & 3][xx & 3] + 0.5) / 16.0
+            if yy < 68:
+                u = yy / 68.0
+                if u < 0.45:
+                    col = P["sunset_mid"] if (u / 0.45) > bayer else P["sunset_top"]
+                else:
+                    col = P["sunset_low"] if ((u - 0.45) / 0.55) > bayer else P["sunset_mid"]
+            else:
+                u = (yy - 68) / 56.0
+                col = P["river_deep"] if u > bayer else P["river_mid"]
+            e_px[xx, yy] = col
+    # Setting golden sun & river reflection streaks
+    ed.ellipse([48, 38, 80, 70], fill=P["gold_hi"], outline=P["sunset_low"])
+    ed.rectangle([4, 66, 123, 70], fill=P["wood_dark"])
+    for ry in range(72, 118, 5):
+        span = max(8, 28 - (ry - 72) // 2)
+        ed.line([(64 - span, ry), (64 + span, ry)], fill=P["gold_hi"] if ry % 10 == 2 else P["sunset_low"])
+    # Twin Mekong palm silhouettes on left & right banks
+    for px_t, dir_x in [(16, 1), (112, -1)]:
+        ed.line([(px_t, 68), (px_t + dir_x * 6, 30)], fill=P["outline"], width=3)
+        for dx, dy in [(-12, -6), (12, -6), (-14, 2), (14, 2), (0, -12)]:
+            ed.line([(px_t + dir_x * 6, 30), (px_t + dir_x * 6 + dx, 30 + dy)], fill=P["leaf_dark"], width=2)
+    # Tilted Mekong Lottery Ticket in center-upper
+    ed.polygon([(30, 22), (88, 14), (96, 78), (38, 86)], fill=P["paper"], outline=P["outline"])
+    ed.polygon([(33, 25), (85, 18), (92, 74), (40, 81)], outline=P["lacquer_red"])
+    ed.polygon([(34, 26), (84, 19), (86, 34), (36, 41)], fill=P["lacquer_red"])
+    ed.rectangle([45, 44, 83, 66], fill=P["paper_hi"], outline=P["gold_dark"])
+    # Brass Loupe over the ticket!
+    ed.line([(48, 72), (24, 98)], fill=P["wood_dark"], width=8)
+    ed.line([(47, 73), (26, 96)], fill=P["wood_hi"], width=4)
+    ed.ellipse([44, 34, 84, 74], fill=(242, 252, 255, 90), outline=P["outline"], width=3)
+    ed.ellipse([46, 36, 82, 72], outline=P["gold"], width=4)
+    ed.ellipse([49, 39, 79, 69], outline=P["gold_hi"], width=1)
+    ed.arc([53, 43, 75, 65], 200, 260, fill=P["cream"], width=2)
+    # Glowing red coiled incense (Nhang Khoanh) in bottom-right + smoke wisps
+    for r_i in (18, 13, 8, 4):
+        ed.ellipse([96 - r_i, 92 - r_i, 96 + r_i, 92 + r_i], outline=P["lacquer_hi"] if r_i % 2 == 0 else P["lacquer_red"], width=2)
+    ed.ellipse([93, 89, 99, 95], fill=P["gold_hi"])  # glowing ember!
+    for sy in range(52, 86, 6):
+        sx = 96 + (3 if (sy // 6) % 2 == 0 else -3)
+        ed.point((sx, sy), fill=(245, 240, 232, 180))
+        ed.point((sx + 1, sy - 1), fill=(245, 240, 232, 120))
+    # Pink lotus crest at bottom center
+    ed.polygon([(64, 102), (56, 116), (72, 116)], fill=(246, 146, 178, 255), outline=P["outline"])
+    ed.polygon([(56, 108), (46, 116), (60, 118)], fill=(228, 108, 148, 255), outline=P["outline"])
+    ed.polygon([(72, 108), (68, 118), (82, 116)], fill=(228, 108, 148, 255), outline=P["outline"])
+    # Ornate wooden-gold outer pixel frame
+    ed.rectangle([0, 0, 127, 127], outline=P["outline"], width=2)
+    ed.rectangle([2, 2, 125, 125], outline=P["gold"], width=2)
+    ed.rectangle([4, 4, 123, 123], outline=P["wood_dark"], width=1)
+    for cx, cy in [(4, 4), (118, 4), (4, 118), (118, 118)]:
+        ed.rectangle([cx, cy, cx + 5, cy + 5], fill=P["gold_hi"], outline=P["lacquer_red"])
+    save_img(emb, os.path.join("UI", "title_emblem_pixel.png"))
+
+    # Convert generated AI square icon to PNG in Docs/Art and Resources/Sprites/UI (OS Launcher / Store Icon)
     src_icon = r"C:\Users\thanh\.gemini\antigravity\brain\4c1d52da-d4af-4c6a-a577-c687938f3bf2\icon_4h15_1798214135898.jpg"
     if os.path.exists(src_icon):
         ic = Image.open(src_icon).convert("RGBA").resize((512, 512), Image.Resampling.LANCZOS)

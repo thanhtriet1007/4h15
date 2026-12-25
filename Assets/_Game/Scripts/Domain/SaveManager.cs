@@ -48,34 +48,59 @@ namespace Game4h15.Domain
         {
             if (session == null || payload == null || payload.Stats == null) return;
             var s = payload.Stats;
-            session.Stats.CurrentDay = Math.Max(1, s.CurrentDay);
+            session.Stats.CurrentDay = Math.Max(1, Math.Min(365, s.CurrentDay));
             session.Stats.AscensionLevel = Math.Max(0, Math.Min(5, s.AscensionLevel));
             session.Stats.IsEndlessMode = s.IsEndlessMode;
             session.Stats.IsDailyChallenge = s.IsDailyChallenge;
             session.Stats.RunSeed = s.RunSeed > 0 ? s.RunSeed : 415;
             session.Stats.CurrentAgencyTier = s.CurrentAgencyTier;
-            session.Stats.Money = Math.Max(0L, s.Money);
-            session.Stats.TotalDebtRemaining = Math.Max(0L, s.TotalDebtRemaining);
-            session.Stats.LoanSharkDebt = Math.Max(0L, s.LoanSharkDebt);
-            session.Stats.LoanSharkWeeksUnpaid = Math.Max(0, s.LoanSharkWeeksUnpaid);
+            session.Stats.Money = Math.Max(0L, Math.Min(5000000000L, s.Money));
+            session.Stats.TotalDebtRemaining = Math.Max(0L, Math.Min(100000000L, s.TotalDebtRemaining));
+            session.Stats.LoanSharkDebt = Math.Max(0L, Math.Min(100000000L, s.LoanSharkDebt));
+            session.Stats.LoanSharkWeeksUnpaid = Math.Max(0, Math.Min(52, s.LoanSharkWeeksUnpaid));
             session.Stats.PoliceHeat = Math.Max(0, Math.Min(100, s.PoliceHeat));
             session.Stats.Karma = Math.Max(-100, Math.Min(100, s.Karma));
             session.Stats.Reputation = Math.Max(0, Math.Min(100, s.Reputation));
             session.Stats.MarketShare = payload.Version < 3 ? 50 : Math.Max(0, Math.Min(100, s.MarketShare));
-            session.Stats.TotalRunScore = Math.Max(0, s.TotalRunScore);
-            session.Stats.OccultPactCount = Math.Max(0, s.OccultPactCount);
-            session.Stats.TimesCaughtCounterfeit = Math.Max(0, s.TimesCaughtCounterfeit);
-            session.Stats.TimesSwappedTickets = Math.Max(0, s.TimesSwappedTickets);
-            session.Stats.TimesScammedSellers = Math.Max(0, s.TimesScammedSellers);
-            session.Stats.TimesBribedPolice = Math.Max(0, s.TimesBribedPolice);
+            session.Stats.TotalRunScore = Math.Max(0, Math.Min(9999999, s.TotalRunScore));
+            session.Stats.OccultPactCount = Math.Max(0, Math.Min(20, s.OccultPactCount));
+            session.Stats.TimesCaughtCounterfeit = Math.Max(0, Math.Min(200, s.TimesCaughtCounterfeit));
+            session.Stats.TimesSwappedTickets = Math.Max(0, Math.Min(200, s.TimesSwappedTickets));
+            session.Stats.TimesScammedSellers = Math.Max(0, Math.Min(200, s.TimesScammedSellers));
+            session.Stats.TimesBribedPolice = Math.Max(0, Math.Min(200, s.TimesBribedPolice));
+            session.Stats.FakeBillProtectionDays = Math.Max(0, Math.Min(7, s.FakeBillProtectionDays));
             session.Stats.UnlockedLoDe = s.UnlockedLoDe;
             session.Stats.UnlockedCounterfeit = s.UnlockedCounterfeit;
             session.Stats.TomorrowOmenBonusChance = Math.Max(0f, Math.Min(0.45f, s.TomorrowOmenBonusChance));
             session.Stats.NextDayOccultGuaranteedTwoDigits = s.NextDayOccultGuaranteedTwoDigits ?? "";
             session.Stats.TodayOccultGuaranteedTwoDigits = s.TodayOccultGuaranteedTwoDigits ?? "";
-            session.Stats.OwnedUpgrades = s.OwnedUpgrades != null ? new List<string>(s.OwnedUpgrades) : new List<string>();
-            session.Stats.EquippedRelics = s.EquippedRelics != null ? new List<string>(s.EquippedRelics) : new List<string>();
+
+            // Strict catalog validation: strip forged/unknown upgrade & relic IDs!
+            var validUpgrades = new List<string>();
+            if (s.OwnedUpgrades != null)
+            {
+                foreach (var upId in s.OwnedUpgrades)
+                {
+                    if (!string.IsNullOrEmpty(upId) && UpgradeDatabase.GetById(upId) != null && !validUpgrades.Contains(upId))
+                        validUpgrades.Add(upId);
+                }
+            }
+            session.Stats.OwnedUpgrades = validUpgrades;
+
+            var validRelics = new List<string>();
+            if (s.EquippedRelics != null)
+            {
+                foreach (var relId in s.EquippedRelics)
+                {
+                    if (!string.IsNullOrEmpty(relId) && RelicSynergyEngine.GetById(relId) != null && !validRelics.Contains(relId))
+                        validRelics.Add(relId);
+                }
+            }
+            session.Stats.EquippedRelics = validRelics;
             session.Stats.Blackboard = s.Blackboard ?? new StoryBlackboard();
+            if (session.Stats.Blackboard.Flags == null)
+                session.Stats.Blackboard.Flags = new List<string>();
+            session.Stats.SyncProtectedMirrors();
             session.Relics.RestoreActive(session.Stats.EquippedRelics);
             // Clear any stale in-memory run buffers from a prior session before restoring!
             session.Underworld.ActiveLoDeBets.Clear();

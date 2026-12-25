@@ -109,24 +109,29 @@ namespace Game4h15.Domain
             return t;
         }
 
-        public Dictionary<string, StationDrawResult> RunDailyDraw(int day, string forcedSpecialTail = "", string blessedOmenTail = "")
+        public Dictionary<string, StationDrawResult> RunDailyDraw(int day, string forcedSpecialTail = "", string blessedOmenTail = "", string blessedStationCode = "")
         {
             var results = new Dictionary<string, StationDrawResult>();
             var stations = GetStationsForDay(day);
             bool usedForced = false;
+            bool hasTargetBlessedSt = !string.IsNullOrEmpty(blessedStationCode) && stations.Any(s => s.Code == blessedStationCode);
 
             for (int idx = 0; idx < stations.Count; idx++)
             {
                 var st = stations[idx];
                 string special = $"{_rng.Next(0, 1000000):000000}";
+                string prize8 = $"{_rng.Next(0, 100):00}";
+
                 if (!usedForced && !string.IsNullOrEmpty(forcedSpecialTail) && forcedSpecialTail.Length == 2)
                 {
                     special = $"{_rng.Next(0, 10000):0000}{forcedSpecialTail}";
+                    // Also grant Prize 8 on the occult tail so holding a matching ticket yields tangible payout!
+                    prize8 = forcedSpecialTail;
                     usedForced = true;
                 }
 
-                string prize8 = $"{_rng.Next(0, 100):00}";
-                if (idx == 0 && !string.IsNullOrEmpty(blessedOmenTail) && blessedOmenTail.Length == 2)
+                bool applyBlessedHere = hasTargetBlessedSt ? (st.Code == blessedStationCode) : (idx == 0);
+                if (applyBlessedHere && !string.IsNullOrEmpty(blessedOmenTail) && blessedOmenTail.Length == 2)
                 {
                     prize8 = blessedOmenTail;
                 }

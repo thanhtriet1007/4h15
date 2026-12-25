@@ -25,9 +25,19 @@ namespace Game4h15.Domain
         public List<int> UnlockedEndingIds = new List<int>();
         public List<int> SolvedDreamIds = new List<int>();
         public List<string> DiscoveredRelicIds = new List<string>();
+        public List<string> MetCameoIds = new List<string>();
 
-        public void RecordEnding(EndingType ending, int dayReached, int runScore = 0, bool isDaily = false, bool isEndless = false)
+        public void EnsureListsNonNull()
         {
+            if (UnlockedEndingIds == null) UnlockedEndingIds = new List<int>();
+            if (SolvedDreamIds == null) SolvedDreamIds = new List<int>();
+            if (DiscoveredRelicIds == null) DiscoveredRelicIds = new List<string>();
+            if (MetCameoIds == null) MetCameoIds = new List<string>();
+        }
+
+        public void RecordEnding(EndingType ending, int dayReached, int runScore = 0, bool isDaily = false, bool isEndless = false, int runAscensionLevel = -1)
+        {
+            EnsureListsNonNull();
             int id = (int)ending;
             if (id > 0 && !UnlockedEndingIds.Contains(id))
                 UnlockedEndingIds.Add(id);
@@ -40,7 +50,7 @@ namespace Game4h15.Domain
                 if (isDaily && runScore > BestDailySeedScore)
                 {
                     BestDailySeedScore = runScore;
-                    LastDailySeedDate = DateTime.Now.ToString("yyyy-MM-dd");
+                    LastDailySeedDate = DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd");
                 }
                 if (isEndless && runScore > BestEndlessScore)
                     BestEndlessScore = runScore;
@@ -48,14 +58,16 @@ namespace Game4h15.Domain
                     BestCampaignScore = runScore;
             }
 
-            // Winning a 30-day campaign unlocks the next Ascension difficulty ("Tháng Cô Hồn")!
-            if (ending == EndingType.GoodRiverHonor ||
+            // Winning a 30-day non-daily campaign unlocks the next Ascension difficulty ("Tháng Cô Hồn")!
+            int actualAsc = runAscensionLevel >= 0 ? runAscensionLevel : SelectedAscension;
+            if (!isDaily && (
+                ending == EndingType.GoodRiverHonor ||
                 ending == EndingType.UnderworldKingpin ||
                 ending == EndingType.SpiritAppeasedTrueGood ||
                 ending == EndingType.MekongMasterTier1 ||
-                ending == EndingType.JackpotMiracle)
+                ending == EndingType.JackpotMiracle))
             {
-                if (SelectedAscension >= MaxAscensionUnlocked && MaxAscensionUnlocked < 5)
+                if (actualAsc >= MaxAscensionUnlocked && MaxAscensionUnlocked < 5)
                     MaxAscensionUnlocked++;
             }
         }
@@ -67,20 +79,30 @@ namespace Game4h15.Domain
 
         public void RecordSolvedDream(int dreamId)
         {
+            EnsureListsNonNull();
             if (dreamId > 0 && !SolvedDreamIds.Contains(dreamId))
                 SolvedDreamIds.Add(dreamId);
         }
 
         public void RecordRelic(string relicId)
         {
+            EnsureListsNonNull();
             if (!string.IsNullOrEmpty(relicId) && !DiscoveredRelicIds.Contains(relicId))
                 DiscoveredRelicIds.Add(relicId);
         }
 
+        public void RecordCameo(string cameoId)
+        {
+            EnsureListsNonNull();
+            if (!string.IsNullOrEmpty(cameoId) && !MetCameoIds.Contains(cameoId))
+                MetCameoIds.Add(cameoId);
+        }
+
         public string GetCompletionSummary()
         {
+            EnsureListsNonNull();
             string scorePart = BestCampaignScore > 0 ? $" · Điểm cao nhất: {BestCampaignScore:N0}" : "";
-            return $"Kết cục: {UnlockedEndingIds.Count}/8 · Sổ Mơ: {SolvedDreamIds.Count}/30 · Vía Quán: {DiscoveredRelicIds.Count}/15 · Kỷ lục: Ngày {HighestDayReached}{scorePart}";
+            return $"Kết cục: {UnlockedEndingIds.Count}/8 · Sổ Mơ: {SolvedDreamIds.Count}/30 · Vía Quán: {DiscoveredRelicIds.Count}/15 · Khách VIP: {MetCameoIds.Count}/15 · Kỷ lục: Ngày {HighestDayReached}{scorePart}";
         }
     }
 }

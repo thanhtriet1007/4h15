@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game4h15.Domain.Security;
 
 namespace Game4h15.Domain
 {
@@ -54,22 +55,84 @@ namespace Game4h15.Domain
         public string ClueStationCode = "";                  // Diegetic clue station for 15:45 speculation
         public string ClueDigitHint = "";                    // 2-digit clue tail for 15:45 speculation
 
+        public int FakeBillProtectionDays = 0;               // Days remaining of border-scam immunity
         public List<string> OwnedUpgrades = new List<string>();
         public List<string> EquippedRelics = new List<string>();
         public StoryBlackboard Blackboard = new StoryBlackboard();
 
+        // Hidden memory-obscured shadow mirrors (defeats Cheat Engine / GameGuardian RAM scans
+        // while keeping public fields JsonUtility-serializable).
+        [NonSerialized] private bool _mirrorsInitialized;
+        [NonSerialized] private ProtectedLong _secMoney;
+        [NonSerialized] private ProtectedLong _secDebt;
+        [NonSerialized] private ProtectedLong _secLoanShark;
+        [NonSerialized] private ProtectedInt _secHeat;
+        [NonSerialized] private ProtectedInt _secKarma;
+        [NonSerialized] private ProtectedInt _secMarketShare;
+
+        public SurvivalStats()
+        {
+            SyncProtectedMirrors();
+        }
+
+        public void SyncProtectedMirrors()
+        {
+            _secMoney.Set(Money);
+            _secDebt.Set(TotalDebtRemaining);
+            _secLoanShark.Set(LoanSharkDebt);
+            _secHeat.Set(PoliceHeat);
+            _secKarma.Set(Karma);
+            _secMarketShare.Set(MarketShare);
+            _mirrorsInitialized = true;
+        }
+
+        public bool VerifyMemoryIntegrity()
+        {
+            if (!_mirrorsInitialized)
+            {
+                SyncProtectedMirrors();
+                return true;
+            }
+            long m = _secMoney.Get();
+            long d = _secDebt.Get();
+            long l = _secLoanShark.Get();
+            int h = _secHeat.Get();
+            int k = _secKarma.Get();
+            int ms = _secMarketShare.Get();
+            bool ok = m == Money && d == TotalDebtRemaining && l == LoanSharkDebt
+                && h == PoliceHeat && k == Karma && ms == MarketShare;
+            if (!ok)
+            {
+                // Restore tampered plain fields from protected shadow mirrors so RAM edits cannot stick!
+                Money = m;
+                TotalDebtRemaining = d;
+                LoanSharkDebt = l;
+                PoliceHeat = h;
+                Karma = k;
+                MarketShare = ms;
+                SecurityTamperBus.Raise(TamperReason.MemoryValueMismatch);
+            }
+            return ok;
+        }
+
         public bool HasUpgrade(string id) => OwnedUpgrades.Contains(id);
 
-        public bool CanAfford(long cost) => cost <= 0 || Money >= cost;
+        public bool CanAfford(long cost)
+        {
+            VerifyMemoryIntegrity();
+            return cost <= 0 || Money >= cost;
+        }
 
         /// <summary>
         /// Safe voluntary spend: never drives Money negative.
         /// </summary>
         public bool TrySpend(long cost)
         {
+            VerifyMemoryIntegrity();
             if (cost <= 0) return true;
             if (Money < cost) return false;
             Money -= cost;
+            _secMoney.Set(Money);
             return true;
         }
 
@@ -78,9 +141,11 @@ namespace Game4h15.Domain
         /// </summary>
         public long DeductUpToAvailable(long amount)
         {
+            VerifyMemoryIntegrity();
             if (amount <= 0 || Money <= 0) return 0;
             long actual = Math.Min(Money, amount);
             Money -= actual;
+            _secMoney.Set(Money);
             return actual;
         }
 
@@ -92,25 +157,31 @@ namespace Game4h15.Domain
         /// </summary>
         public long ApplyMandatoryDeduction(long amount)
         {
+            VerifyMemoryIntegrity();
             if (amount <= 0) return 0;
             if (Money >= amount)
             {
                 Money -= amount;
+                _secMoney.Set(Money);
                 return 0;
             }
             long shortfall = amount - Math.Max(0L, Money);
             Money = 0;
+            _secMoney.Set(0);
             long emergencyTab = ((long)Math.Ceiling(shortfall * 1.25 / 50000.0)) * 50000L;
             LoanSharkDebt += Math.Max(50000L, emergencyTab);
+            _secLoanShark.Set(LoanSharkDebt);
             AddHeat(4);
             return emergencyTab;
         }
 
         public void AddMoney(long delta)
         {
+            VerifyMemoryIntegrity();
             if (delta >= 0)
             {
                 Money += delta;
+                _secMoney.Set(Money);
             }
             else
             {
@@ -118,14 +189,30 @@ namespace Game4h15.Domain
             }
         }
 
+        public void SetDebtRemaining(long newDebt)
+        {
+            TotalDebtRemaining = Math.Max(0L, newDebt);
+            _secDebt.Set(TotalDebtRemaining);
+        }
+
+        public void SetLoanSharkDebt(long newDebt)
+        {
+            LoanSharkDebt = Math.Max(0L, newDebt);
+            _secLoanShark.Set(LoanSharkDebt);
+        }
+
         public void AddHeat(int delta)
         {
+            VerifyMemoryIntegrity();
             PoliceHeat = Clamp(PoliceHeat + delta, 0, 100);
+            _secHeat.Set(PoliceHeat);
         }
 
         public void AddKarma(int delta)
         {
+            VerifyMemoryIntegrity();
             Karma = Clamp(Karma + delta, -100, 100);
+            _secKarma.Set(Karma);
         }
 
         public void AddReputation(int delta)
@@ -135,7 +222,9 @@ namespace Game4h15.Domain
 
         public void AddMarketShare(int delta)
         {
+            VerifyMemoryIntegrity();
             MarketShare = Clamp(MarketShare + delta, 0, 100);
+            _secMarketShare.Set(MarketShare);
         }
 
         public long GetWeeklyDebtInstallmentForDay(int day)

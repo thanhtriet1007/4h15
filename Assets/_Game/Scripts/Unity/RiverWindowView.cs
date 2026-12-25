@@ -112,9 +112,9 @@ namespace Game4h15.Unity
             _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.UpperLeft,
                 useTitleFont: true, anchorMin: new Vector2(0.02f, 0.77f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(10f, 3f));
             _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.25f), anchorMax: new Vector2(0.98f, 0.78f), padding: new Vector2(10f, 2f));
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.31f), anchorMax: new Vector2(0.98f, 0.78f), padding: new Vector2(10f, 2f));
             _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.LowerLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.06f), anchorMax: new Vector2(0.98f, 0.26f), padding: new Vector2(10f, 2f));
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.06f), anchorMax: new Vector2(0.98f, 0.30f), padding: new Vector2(10f, 2f));
 
             // Diegetic Customer Patience Bar along bottom rim of speech bubble (no raw numbers!)
             var patBgRt = UIBuilder.CreateRect("PatienceTrack", bubble.transform, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.065f), Vector2.zero, Vector2.zero);
@@ -138,28 +138,28 @@ namespace Game4h15.Unity
 
             // --- LAYER 3: DIEGETIC ROOF SIGNBOARD & WOODEN PLAQUES (Top 91%..100%) ---
             _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 20, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.295f, 0.910f), anchorMax: new Vector2(0.675f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f));
+                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.292f, 0.910f), anchorMax: new Vector2(0.668f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.290f, 0.994f), PixelBoxStyle.Wood);
+            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.288f, 0.994f), PixelBoxStyle.Wood);
             _plaqueTimeText = UIBuilder.CreateText("TimeTxt", leftPlaque.transform, "Ngày 1 · Thứ Hai · 07:00", 16, UIPalette.PaperLight,
                 TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.680f, 0.912f), new Vector2(0.822f, 0.994f), PixelBoxStyle.Wood);
+            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.672f, 0.912f), new Vector2(0.807f, 0.994f), PixelBoxStyle.Wood);
             _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.200.000 đ", 16, UIPalette.GoldBright,
                 TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, "SỔ", PixelButtonStyle.Gold, UIPalette.Ink,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.827f, 0.912f), new Vector2(0.878f, 0.994f));
+            var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, "SỔ TAY", PixelButtonStyle.Gold, UIPalette.Ink,
+                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.812f, 0.912f), new Vector2(0.876f, 0.994f));
             UIBuilder.EnsureMinTouchTarget(ledgerBtn.GetComponent<RectTransform>(), 44f);
 
-            var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, "ÂM", PixelButtonStyle.Wood, UIPalette.GoldBright,
-                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.883f, 0.912f), new Vector2(0.934f, 0.994f));
+            var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, "LOA", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.881f, 0.912f), new Vector2(0.928f, 0.994f));
             _muteBtnImg = audioBtn.GetComponent<Image>();
             _muteBtnLabel = audioBtn.GetComponentInChildren<Text>();
             UIBuilder.EnsureMinTouchTarget(audioBtn.GetComponent<RectTransform>(), 44f);
 
             var menuBtn = UIBuilder.CreatePixelButton("MenuBtn", root, "MENU", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 16, new Vector2(0.939f, 0.912f), new Vector2(0.993f, 0.994f), useBodyFont: true);
+                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 16, new Vector2(0.933f, 0.912f), new Vector2(0.994f, 0.994f));
             UIBuilder.EnsureMinTouchTarget(menuBtn.GetComponent<RectTransform>(), 44f);
 
             // --- LAYER 4: PHYSICAL INTERACTIVE PROPS ON WINDOW SILL & PILLARS ---
@@ -240,7 +240,7 @@ namespace Game4h15.Unity
             if (_audio != null && _muteBtnLabel != null)
             {
                 bool muted = _audio.IsMuted;
-                _muteBtnLabel.text = muted ? "TẮT" : "ÂM";
+                _muteBtnLabel.text = muted ? "IM" : "LOA";
                 _muteBtnLabel.color = muted ? UIPalette.Paper : UIPalette.GoldBright;
                 if (_muteBtnImg != null)
                     _muteBtnImg.color = muted ? new Color(0.65f, 0.58f, 0.55f, 1f) : Color.white;

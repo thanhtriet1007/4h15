@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Game4h15.Domain;
+using Game4h15.Domain.Security;
 
 namespace Game4h15.Tests
 {
@@ -47,6 +48,12 @@ namespace Game4h15.Tests
             RunTest("28. Full Codebase Zero-Stat-Spoiler & Zero-Raw-Markdown Audit", TestFullCodebaseZeroStatSpoilers);
             RunTest("29. Rival Kiosk MarketShare, Patience Timeout, WrongStation & Daily Seed", TestCompetitiveSystems);
             RunTest("30. 30-Day Skilled vs Sloppy Economy Calibration (5 Seeds)", TestEconomyCalibration);
+            RunTest("31. ProtectedLong/Int RAM Guard & Decoy Honeypot Tamper Detection", TestProtectedMemoryAndHoneypots);
+            RunTest("32. SaveCryptoCodec AES-256-CBC + HMAC-SHA256 & Tamper Rejection", TestSaveCryptoCodec);
+            RunTest("33. 2-Layer IL2CPP global-metadata.dat Cipher Round-Trip & Integrity", TestMetadataTwoLayerCipher);
+            RunTest("34. 15 Viral Parody VIP Cameos, Legal Safety & Anti-Save-Scum RNG", TestViralCameosAndAntiSaveScum);
+            RunTest("35. Static UI Guard: Zero Single-Word Wraps, Zero Dark-on-Dark, Valid Catalogs", TestStaticUiAndCatalogGuards);
+            RunTest("36. QA Regression: Day-7 Zero False-Tamper, Daytime Raid Non-Softlock & .dat Plaintext Rejection", TestQaRegressions);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -167,6 +174,7 @@ namespace Game4h15.Tests
 
             // Counterfeit crafting (refill cash after DauDuoi wipeout, high precision should pass, 2nd craft same day blocked!)
             stats.Money = 250000;
+            stats.SyncProtectedMirrors();
             var cf = uw.CraftAndDistributeFakeTicket(0.95f, 0.95f, 0, stats);
             Assert(cf.passed && cf.profit > 0, "High precision Tier 0 counterfeit should pass");
             var cf2 = uw.CraftAndDistributeFakeTicket(0.95f, 0.95f, 0, stats);
@@ -358,6 +366,7 @@ namespace Game4h15.Tests
             g.Stats.AddKarma(-50);
             g.Stats.TotalDebtRemaining = 0;
             g.Stats.Money = 40000000;
+            g.Stats.SyncProtectedMirrors();
             g.BeginDay(30);
             PlayOneCleanDay(g);
             g.PayDebtAndAdvanceToNextDay();
@@ -383,6 +392,7 @@ namespace Game4h15.Tests
             g.BeginDay(7);
             PlayOneCleanDay(g);
             g.Stats.Money = 100000; // Cannot pay Day 7 4M debt!
+            g.Stats.SyncProtectedMirrors();
             g.PayDebtAndAdvanceToNextDay();
             Assert(g.ActiveEnding == EndingType.BankruptFleeByBoat, $"Expected BankruptFleeByBoat, got {g.ActiveEnding}");
         }
@@ -611,6 +621,7 @@ namespace Game4h15.Tests
             g.StartNewGame(415);
             g.Stats.TotalDebtRemaining = 0;
             g.Stats.Money = 12000000;
+            g.Stats.SyncProtectedMirrors();
             g.Stats.AddKarma(60);
             g.Stats.Blackboard.SetFlag("spirit_appeased");
             g.BeginDay(30);
@@ -686,6 +697,7 @@ namespace Game4h15.Tests
         private static void TestZeroNegativeMoneyStress()
         {
             var st = new SurvivalStats { Money = 100000 };
+            st.SyncProtectedMirrors();
             Assert(!st.TrySpend(200000) && st.Money == 100000, "TrySpend must refuse unaffordable spend");
             long em = st.ApplyMandatoryDeduction(500000);
             Assert(st.Money == 0 && em > 0 && st.LoanSharkDebt == em, "Mandatory shortfall must convert cleanly into LoanSharkDebt with Money == 0");
@@ -695,11 +707,12 @@ namespace Game4h15.Tests
             var g = new GameSessionController(777);
             g.StartNewGame(777);
             g.Stats.Money = 10000;
+            g.Stats.SyncProtectedMirrors();
             g.BuyUpgrade("glass_cabinet");
             Assert(g.Stats.Money == 10000 && !g.Stats.HasUpgrade("glass_cabinet"), "Cannot buy unaffordable upgrade");
             g.PerformAltarOffering("banana");
             Assert(g.Stats.Money == 10000 && !g.Stats.HasOfferedFruitToday, "Cannot buy unaffordable altar banana");
-            g.Stats.LoanSharkDebt = 500000;
+            g.Stats.SetLoanSharkDebt(500000);
             g.PayLoanSharkDebt();
             Assert(g.Stats.Money == 10000 && g.Stats.LoanSharkDebt == 500000, "Cannot pay unaffordable loan shark debt");
         }
@@ -847,6 +860,223 @@ namespace Game4h15.Tests
             Console.WriteLine($"       (Skilled Honest avg cash before debt: W1={sumW1/seeds.Length/1e6:0.00}M/4.0M | W2={sumW2/seeds.Length/1e6:0.00}M/5.5M | W3={sumW3/seeds.Length/1e6:0.00}M/7.0M | W4={sumW4/seeds.Length/1e6:0.00}M/8.5M | Wins={skilledWins}/{seeds.Length} | Sloppy Bankrupts={sloppyBankrupts}/{seeds.Length})");
             Assert(skilledWins >= 4, $"Skilled honest players should win at least 4/5 seeds (got {skilledWins}/5)");
             Assert(sloppyBankrupts >= 3, $"Sloppy players should face real bankruptcy danger (got {sloppyBankrupts}/5 bankrupts)");
+        }
+
+        private static void TestProtectedMemoryAndHoneypots()
+        {
+            SecurityTamperBus.ResetForTests();
+            var pl = new ProtectedLong(1234567L);
+            Assert(pl.Get() == 1234567L && !SecurityTamperBus.IsSessionTainted, "ProtectedLong must return exact value cleanly");
+            pl.Set(987654321L);
+            Assert(pl.Get() == 987654321L, "ProtectedLong Set/Get failed");
+
+            var pi = new ProtectedInt(-42);
+            Assert(pi.Get() == -42 && !SecurityTamperBus.IsSessionTainted, "ProtectedInt must handle negative Karma cleanly");
+
+            // Simulate Cheat Engine directly overwriting SurvivalStats.Money without going through TrySpend/AddMoney!
+            var st = new SurvivalStats();
+            st.Money = 999999999L;
+            Assert(!st.VerifyMemoryIntegrity() && SecurityTamperBus.IsSessionTainted && SecurityTamperBus.LastReason == TamperReason.MemoryValueMismatch,
+                "Direct RAM modification of SurvivalStats.Money must trip SecurityTamperBus!");
+
+            // Test Honeypot Decoy Trap
+            SecurityTamperBus.ResetForTests();
+            var decoy = new CheatEconomyManager();
+            decoy.GrantUnlimitedCash(9999999L);
+            Assert(SecurityTamperBus.IsSessionTainted && SecurityTamperBus.LastReason == TamperReason.HoneypotTriggered,
+                "Calling decoy CheatEconomyManager must trip HoneypotTriggered!");
+            SecurityTamperBus.ResetForTests();
+        }
+
+        private static void TestSaveCryptoCodec()
+        {
+            SecurityTamperBus.ResetForTests();
+            string sampleJson = "{\"Version\":3,\"Money\":1500000,\"Day\":5}";
+            string salt = "DEVICE_SALT_ALPHA";
+
+            string enc = SaveCryptoCodec.EncryptAndSign(sampleJson, salt);
+            Assert(enc.StartsWith("4H15SEC1:") && !enc.Contains("1500000"), "Encrypted save must use 4H15SEC1 envelope and hide plaintext");
+
+            bool ok = SaveCryptoCodec.TryDecryptAndVerify(enc, salt, out string dec, out bool tampered);
+            Assert(ok && !tampered && dec == sampleJson, "Encrypted save must decrypt identically with matching salt");
+
+            // Wrong device salt must fail MAC check!
+            bool wrongSaltOk = SaveCryptoCodec.TryDecryptAndVerify(enc, "OTHER_DEVICE", out _, out bool wrongTampered);
+            Assert(!wrongSaltOk && wrongTampered, "Wrong device salt must fail HMAC verification");
+
+            // Single character flip in ciphertext must fail MAC check!
+            char flipped = enc[enc.Length - 2] == 'A' ? 'B' : 'A';
+            string corrupted = enc.Substring(0, enc.Length - 2) + flipped + enc[enc.Length - 1];
+            bool flipOk = SaveCryptoCodec.TryDecryptAndVerify(corrupted, salt, out _, out bool flipTampered);
+            Assert(!flipOk && flipTampered, "Modified ciphertext must fail HMAC verification");
+
+            // Legacy plaintext JSON migration must ONLY work when allowLegacyPlaintext == true!
+            SecurityTamperBus.ResetForTests();
+            bool blockedPlain = SaveCryptoCodec.TryDecryptAndVerify(sampleJson, salt, out _, out bool plainTampered, allowLegacyPlaintext: false);
+            Assert(!blockedPlain && plainTampered, "Encrypted .dat path MUST reject forged plaintext JSON!");
+
+            SecurityTamperBus.ResetForTests();
+            bool legOk = SaveCryptoCodec.TryDecryptAndVerify(sampleJson, salt, out string legDec, out bool legTampered, allowLegacyPlaintext: true);
+            Assert(legOk && !legTampered && legDec == sampleJson, "Legacy plaintext JSON save must migrate smoothly when explicitly allowed");
+        }
+
+        private static void TestMetadataTwoLayerCipher()
+        {
+            byte[] key32 = new byte[32];
+            for (int i = 0; i < 32; i++) key32[i] = (byte)((i * 37 + 19) & 0xFF);
+
+            byte[] fakeMeta = new byte[20000];
+            fakeMeta[0] = 0xAF; fakeMeta[1] = 0x1B; fakeMeta[2] = 0xB1; fakeMeta[3] = 0xFA; // IL2CPP global-metadata magic
+            for (int i = 4; i < fakeMeta.Length; i++) fakeMeta[i] = (byte)((i * 73 + 11) & 0xFF);
+
+            byte[] enc = MetadataTwoLayerCipher.EncryptTwoLayer(fakeMeta, key32);
+            Assert(enc.Length == fakeMeta.Length + 12, "Protected metadata container must add 12-byte header");
+            Assert(!(enc[12] == 0xAF && enc[13] == 0x1B && enc[14] == 0xB1 && enc[15] == 0xFA),
+                "Layer 1+2 must completely hide raw IL2CPP magic bytes!");
+
+            byte[] dec = MetadataTwoLayerCipher.DecryptTwoLayer(enc, key32);
+            Assert(dec.SequenceEqual(fakeMeta), "2-Layer metadata decrypt must match original byte-for-byte!");
+
+            // Flip 1 byte in encrypted body -> FNV-1a integrity check must throw!
+            enc[100] ^= 0xFF;
+            bool threw = false;
+            try { MetadataTwoLayerCipher.DecryptTwoLayer(enc, key32); }
+            catch { threw = true; }
+            Assert(threw, "Tampered metadata payload must be rejected by FNV-1a integrity check");
+        }
+
+        private static void TestViralCameosAndAntiSaveScum()
+        {
+            Assert(ViralCameoEngine.Catalog.Count == 15, $"Expected exactly 15 Viral Cameos, got {ViralCameoEngine.Catalog.Count}");
+            Assert(ViralCameoEngine.Catalog.Select(c => c.Id).Distinct().Count() == 15, "All 15 Cameo IDs must be unique");
+            Assert(ViralCameoEngine.Catalog.Select(c => c.LuckyTwoDigits).Distinct().Count() == 15, "All 15 Cameo LuckyTwoDigits must be unique");
+
+            // Legal safety audit: ZERO real celebrity/brand names in player-facing cameo strings!
+            string[] forbiddenRealNames = { "DoMixi", "Độ Mixi", "TranHaLinh", "Trần Hà Linh", "Soopi", "Trường Con", "Đàm Vĩnh Hưng", "Ngọc Sơn", "Khá Bảnh", "Huấn Hoa Hồng", "Hải Sapa", "Messi", "Ronaldo", "Eimi", "Fukada", "PewPew", "Miu Lê", "MiuLe", "Campuchia" };
+            foreach (var c in ViralCameoEngine.Catalog)
+            {
+                string blob = $"{c.DisplayName} {c.TitleBadge} {c.OpeningDialogue} {c.SubHint} {c.GoodReactionLine} {c.BadReactionLine} {c.GoodNewsHeadline} {c.BadNewsHeadline}";
+                foreach (var bad in forbiddenRealNames)
+                    Assert(blob.IndexOf(bad, StringComparison.OrdinalIgnoreCase) < 0, $"Cameo {c.Id} leaked real name/trademark '{bad}'!");
+            }
+
+            // Test Day 2 VIP Cameo spawn + Served Well viral bonus & Meta recording!
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.BeginDay(2);
+            g.OpenKioskForDay();
+            while (g.Phase == DayPhase.SellingAndEvents && string.IsNullOrEmpty(g.ActiveEncounter?.CameoId))
+                g.AdvanceToNextDayEncounter();
+            Assert(g.ActiveEncounter != null && !string.IsNullOrEmpty(g.ActiveEncounter.CameoId), "Day 2 must spawn a VIP Cameo guest!");
+
+            var cameo = ViralCameoEngine.GetById(g.ActiveEncounter.CameoId);
+            var matchingTickets = g.RackTickets.Where(t => t.LastTwoDigits == cameo.LuckyTwoDigits).Take(cameo.TicketsRequested).ToList();
+            Assert(matchingTickets.Count >= 1, $"Rack must seed VIP Cameo lucky tail [{cameo.LuckyTwoDigits}]!");
+            while (matchingTickets.Count < cameo.TicketsRequested)
+                matchingTickets.Add(g.RackTickets.First(t => !matchingTickets.Contains(t)));
+
+            int msBefore = g.Stats.MarketShare;
+            g.SellTicketsWithChange(matchingTickets.Select(t => t.TicketId).ToList(), g.ActiveEncounter.ExpectedChange, elapsedSeconds: 4f);
+            Assert(g.Meta.MetCameoIds.Contains(cameo.Id), "Serving VIP Cameo must record them in Meta.MetCameoIds!");
+            Assert(g.Stats.MarketShare > msBefore, "Serving VIP Cameo well must boost MarketShare!");
+
+            // Test deterministic per-day RNG (morning save-scum prevention!)
+            var sA = new GameSessionController(2026);
+            sA.StartNewGame(2026);
+            sA.BeginDay(5);
+            var sB = new GameSessionController(2026);
+            sB.StartNewGame(2026);
+            sB.BeginDay(5);
+            Assert(sA.Weather == sB.Weather && sA.Stats.ClueDigitHint == sB.Stats.ClueDigitHint && sA.RackTickets[0].Digits == sB.RackTickets[0].Digits,
+                "Morning BeginDay must be deterministic per (RunSeed, Day, Ascension) to prevent save-scumming!");
+        }
+
+        private static void TestStaticUiAndCatalogGuards()
+        {
+            // Verify SaveSerializer strips forged upgrades & relics!
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            var payload = SaveSerializer.Capture(g);
+            payload.Stats.OwnedUpgrades.Add("hacked_god_mode");
+            payload.Stats.EquippedRelics.Add("fake_infinite_relic");
+            payload.Stats.Money = 999999999999L;
+
+            var g2 = new GameSessionController(415);
+            SaveSerializer.RestoreStats(g2, payload);
+            Assert(!g2.Stats.HasUpgrade("hacked_god_mode") && !g2.Relics.Has("fake_infinite_relic"),
+                "SaveSerializer must strip forged upgrade/relic IDs!");
+            Assert(g2.Stats.Money <= 5000000000L, "SaveSerializer must cap absurd tampered cash!");
+
+            // Verify zero unreadable InkSoft on dark-wood UV buttons in DeskWorkspaceView.cs
+            string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
+            string deskSrc = File.ReadAllText(Path.Combine(repoRoot, "Assets", "_Game", "Scripts", "Unity", "DeskWorkspaceView.cs"));
+            Assert(!deskSrc.Contains("hasUvUpgrade ? UIPalette.PaperLight : UIPalette.InkSoft"),
+                "Found dark-on-dark UIPalette.InkSoft on UV button in DeskWorkspaceView.cs!");
+            Assert(!deskSrc.Contains("hasUv ? UIPalette.GoldBright : UIPalette.InkSoft"),
+                "Found dark-on-dark UIPalette.InkSoft on Bill500 UV button in DeskWorkspaceView.cs!");
+
+            // Verify single-word overflow guard exists in UIBuilder.cs
+            string uiBuilderSrc = File.ReadAllText(Path.Combine(repoRoot, "Assets", "_Game", "Scripts", "Unity", "UIBuilder.cs"));
+            Assert(uiBuilderSrc.Contains("HorizontalWrapMode.Overflow"),
+                "UIBuilder.CreatePixelButton must guard single-word labels with HorizontalWrapMode.Overflow!");
+        }
+
+        private static void TestQaRegressions()
+        {
+            // 1. Day 7 debt payment + Ascension 5 + Loan Shark borrowing MUST NEVER false-trigger SecurityTamperBus!
+            SecurityTamperBus.ResetForTests();
+            var g = new GameSessionController(415);
+            g.StartNewGame(415, ascensionLevel: 5);
+            Assert(!SecurityTamperBus.IsSessionTainted, "Ascension 5 StartNewGame must NOT false-trigger tamper!");
+            g.Stats.AddMoney(8000000);
+            g.BeginDay(7);
+            g.OpenKioskForDay();
+            while (g.Phase == DayPhase.SellingAndEvents) g.AdvanceToNextDayEncounter();
+            g.ConfirmCutoffAndRun1615Draw(new List<string>());
+            g.ProceedFrom1615ToEveningPayout();
+            while (g.Phase == DayPhase.EveningPayout) g.AdvanceToNextEveningEncounter();
+            Assert(g.Phase == DayPhase.NightLedger, "Day 7 should reach NightLedger");
+            g.BorrowFromLoanShark(3000000);
+            Assert(!SecurityTamperBus.IsSessionTainted, "BorrowFromLoanShark must keep protected mirrors synced!");
+            long sharkAfterBorrow = g.Stats.LoanSharkDebt;
+            g.PayDebtAndAdvanceToNextDay();
+            Assert(!SecurityTamperBus.IsSessionTainted, "Day 7 debt payment + next day MUST NOT false-trigger tamper!");
+            Assert(g.Stats.LoanSharkDebt == sharkAfterBorrow, "Borrowing on Night 7 must NOT immediately double-compound on the same night!");
+
+            // 2. Daytime Police Raid between encounters MUST NOT softlock when surviving!
+            var r = new GameSessionController(415);
+            r.StartNewGame(415);
+            r.Stats.UnlockedLoDe = true;
+            r.Underworld.RecordLoDeBet("Khách", "TD", "89", LoDeBetType.BaoLo, 200000, false, r.Stats);
+            r.Stats.AddHeat(85);
+            r.Stats.OwnedUpgrades.Add("secret_lock");
+            r.BeginDay(5);
+            r.OpenKioskForDay();
+            if (r.ActiveEncounter != null)
+            {
+                r.ActiveEncounter.IsResolved = true;
+                r.AdvanceToNextDayEncounter();
+                if (r.PoliceRaid.CurrentRaid != null && r.PoliceRaid.CurrentRaid.IsActive)
+                {
+                    Assert(r.ActiveEncounter == null, "Daytime raid must clear resolved ActiveEncounter!");
+                    r.PoliceRaid.HideAllContraband(HidingSpot.HiddenDrawer);
+                    var res = r.FinishRaidHidingAndInspect();
+                    Assert(res.clean && (r.ActiveEncounter != null || r.Phase == DayPhase.CutoffReturn1545),
+                        "Surviving daytime between-encounter Police Raid must advance cleanly without softlock!");
+                }
+            }
+
+            // 3. Border-scam rescuee FakeBillProtectionDays = 2 genuinely protects 2 full upcoming days!
+            var p = new GameSessionController(415);
+            p.StartNewGame(415);
+            p.Stats.FakeBillProtectionDays = 2;
+            p.BeginDay(6);
+            Assert(p.Stats.FakeBillProtectionDays == 2, "BeginDay must not prematurely decrement FakeBillProtectionDays before Day N+1 street event!");
+
+            // 4. Daily Challenge must NOT unlock next Ascension rank!
+            var meta = new MetaProfile { MaxAscensionUnlocked = 0, SelectedAscension = 0 };
+            meta.RecordEnding(EndingType.GoodRiverHonor, 30, 5000, isDaily: true, isEndless: false, runAscensionLevel: 0);
+            Assert(meta.MaxAscensionUnlocked == 0, "Winning Daily Challenge (Asc 0) must NOT unlock Ascension 1!");
         }
     }
 }

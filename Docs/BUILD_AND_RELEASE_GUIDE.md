@@ -44,12 +44,12 @@
 ---
 
 ## 4. Chạy Kiểm Thử Tự Động Không Cần Mở Unity (`.NET CLI`)
-Toàn bộ lõi logic game (kinh tế, vé số, soi vé giả, lô đề, tráo vé, công an ập vô, tâm linh & cả 6 kết cục) được tách sạch và kiểm chứng tự động bằng `.NET`:
+Toàn bộ lõi logic game (kinh tế, vé số, soi vé giả, 15 khách VIP parody, lô đề, tráo vé, công an ập vô, tâm linh, mật mã bảo mật & cả 8 kết cục) được tách sạch và kiểm chứng tự động bằng `.NET`:
 
 ```powershell
-# Kiểm tra biên dịch cả Core Domain lẫn Unity Presentation Scripts
+# Kiểm tra biên dịch cả Core Domain, Unity Presentation lẫn Editor Scripts
 dotnet build Tools/Verification/UnityCompileCheck/UnityCompileCheck.csproj
 
-# Chạy toàn bộ Unit Test & Mô phỏng 30 ngày cho cả 6 Kết Cục
+# Chạy toàn bộ 36 Unit Test & Mô phỏng 30–60 ngày cho cả 8 Kết Cục
 dotnet run --project Tools/Verification/Game4h15.Tests/Game4h15.Tests.csproj
 ```

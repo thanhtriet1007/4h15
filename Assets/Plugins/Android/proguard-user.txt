@@ -1,0 +1,17 @@
+# 4h15 Release R8/ProGuard Hardening & Keep Rules
+-keep class com.unity3d.player.** { *; }
+-keep class com.studio4h15.security.AntiFridaGuard { public static int runAllChecks(); }
+
+# Preserve Google Play Integrity / PairIP runtime hooks when Play App Protection is enabled
+-keep class com.google.android.play.core.integrity.** { *; }
+-keep class com.pairip.** { *; }
+
+# Aggressive obfuscation & log stripping for release AAB builds
+-repackageclasses 'o'
+-allowaccessmodification
+-optimizationpasses 3
+-assumenosideeffects class android.util.Log {
+    public static int d(...);
+    public static int v(...);
+    public static int i(...);
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Game4h15.Editor",
+  "rootNamespace": "Game4h15.Editor",
+  "references": [
+    "Game4h15.Domain",
+    "Game4h15.Unity"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

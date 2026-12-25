@@ -1,0 +1,40 @@
+{
+  "enabled": true,
+  "obfuscatePublicClasses": true,
+  "obfuscatePublicMethods": true,
+  "obfuscatePublicFields": false,
+  "obfuscatePrivateMembers": true,
+  "obfuscateStrings": true,
+  "injectFakeCode": true,
+  "fakeCodePercentage": 35,
+  "randomizeNameSeed": true,
+  "useUnicodeNames": false,
+  "stripDebuggingAttributes": true,
+  "skipAssemblies": [
+    "UnityEngine",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "preserveNamespaces": [],
+  "preserveTypes": [
+    "Game4h15.Domain.SavePayload",
+    "Game4h15.Domain.SellerSaveState",
+    "Game4h15.Domain.SurvivalStats",
+    "Game4h15.Domain.StoryBlackboard",
+    "Game4h15.Domain.MetaProfile",
+    "Game4h15.Domain.TicketData",
+    "Game4h15.Domain.StationDrawResult",
+    "Game4h15.Domain.DaySummaryReport",
+    "Game4h15.Unity.GameBootstrap",
+    "Game4h15.Unity.Security.RuntimeIntegrityGuard",
+    "Game4h15.Domain.Security.CheatEconomyManager",
+    "Game4h15.Domain.Security.DebugUnlockAllEndings",
+    "Game4h15.Domain.Security.PlaintextPrizeOverride"
+  ],
+  "preserveAttributes": [
+    "System.Serializable",
+    "UnityEngine.SerializeField",
+    "UnityEngine.RuntimeInitializeOnLoadMethodAttribute"
+  ],
+  "notes": "Import Beebyte Obfuscator from Unity Asset Store and load these rules. All JsonUtility DTOs and DecoyAntiReverseTraps honeypot symbols stay visible while core Domain engines & Security guards get renamed + padded with fake code."
+}

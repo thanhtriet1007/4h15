@@ -190,7 +190,15 @@ namespace UnityEngine
         public static int targetFrameRate;
         public static bool isMobilePlatform => false;
         public static string persistentDataPath => ".";
+#pragma warning disable CS0067
+        public static event Action quitting;
+#pragma warning restore CS0067
         public static void Quit() { }
+    }
+
+    public static class GUIUtility
+    {
+        public static string systemCopyBuffer = "";
     }
 
     public static class Screen
@@ -207,7 +215,7 @@ namespace UnityEngine
         public static bool multiTouchEnabled = true;
         public static bool GetKeyDown(KeyCode k) => false;
     }
-    public static class Time { public static float unscaledTime => 0f; public static float unscaledDeltaTime => 0.016f; }
+    public static class Time { public static float time => 0f; public static float unscaledTime => 0f; public static float unscaledDeltaTime => 0.016f; }
     public static class PlayerPrefs
     {
         public static bool HasKey(string k) => false;
@@ -220,9 +228,15 @@ namespace UnityEngine
         public static string ToJson(object o, bool pretty = false) => "{}";
         public static T FromJson<T>(string json) => default;
     }
+    public static class SystemInfo
+    {
+        public static string deviceUniqueIdentifier => "UNIT_TEST_DEVICE_SALT_4H15";
+    }
+
     public static class Debug
     {
         public static void Log(object m) { }
+        public static void LogWarning(object m) { }
         public static void LogError(object m) { }
     }
     public static class Mathf
@@ -358,6 +372,7 @@ namespace UnityEngine.UI
         public Vector2 referenceResolution;
         public ScreenMatchMode screenMatchMode;
         public float matchWidthOrHeight;
+        public float referencePixelsPerUnit = 100f;
     }
 }
 
@@ -388,7 +403,22 @@ namespace UnityEditor
     public enum TextureImporterType { Default, Sprite }
     public enum TextureImporterCompression { Uncompressed, Compressed }
     public enum FontRenderingMode { Smooth = 0, HintedSmooth = 1, HintedRaster = 2, OSDefault = 3 }
+    public enum ScriptingImplementation { Mono2x = 0, IL2CPP = 1 }
+    public enum ManagedStrippingLevel { Disabled = 0, Low = 1, Medium = 2, High = 3 }
+    public enum Il2CppCompilerConfiguration { Debug = 0, Release = 1, Master = 2 }
+    public enum Il2CppCodeGeneration { OptimizeSpeed = 0, OptimizeSize = 1 }
+    public enum AndroidArchitecture { None = 0, ARMv7 = 1, ARM64 = 2 }
+    public enum BuildTarget { StandaloneWindows64 = 19, iOS = 9, Android = 13, WebGL = 20 }
 
+    public static class EditorPrefs
+    {
+        public static bool GetBool(string k, bool def = false) => def;
+        public static void SetBool(string k, bool v) { }
+    }
+    public static class EditorUserBuildSettings
+    {
+        public static bool buildAppBundle;
+    }
     public static class SessionState
     {
         public static bool GetBool(string k, bool def) => def;
@@ -399,10 +429,50 @@ namespace UnityEditor
     {
         public static string companyName, productName;
         public static UIOrientation defaultInterfaceOrientation;
-        public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight, runInBackground, statusBarHidden;
+        public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight, runInBackground, statusBarHidden, stripEngineCode;
+        public static void SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget t, string id) { }
+        public static void SetScriptingBackend(UnityEditor.Build.NamedBuildTarget t, ScriptingImplementation s) { }
+        public static void SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget t, ManagedStrippingLevel l) { }
+        public static void SetIl2CppCompilerConfiguration(UnityEditor.Build.NamedBuildTarget t, Il2CppCompilerConfiguration c) { }
+        public static void SetIl2CppCodeGeneration(UnityEditor.Build.NamedBuildTarget t, Il2CppCodeGeneration g) { }
         public static class iOS { public static UnityEngine.iOS.SystemGestureDeferMode deferSystemGesturesMode; }
-        public static class Android { public static bool renderOutsideSafeArea; }
+        public static class Android { public static bool renderOutsideSafeArea; public static AndroidArchitecture targetArchitectures; public static bool minifyRelease; }
     }
+}
+
+namespace UnityEditor.Build
+{
+    public readonly struct NamedBuildTarget
+    {
+        public static readonly NamedBuildTarget Android = new NamedBuildTarget();
+        public static readonly NamedBuildTarget iOS = new NamedBuildTarget();
+        public static readonly NamedBuildTarget Standalone = new NamedBuildTarget();
+        public static readonly NamedBuildTarget WebGL = new NamedBuildTarget();
+    }
+
+    public interface IPostprocessBuildWithReport
+    {
+        int callbackOrder { get; }
+        void OnPostprocessBuild(UnityEditor.Build.Reporting.BuildReport report);
+    }
+}
+
+namespace UnityEditor.Build.Reporting
+{
+    public class BuildSummary
+    {
+        public string outputPath = "";
+        public UnityEditor.BuildTarget platform = UnityEditor.BuildTarget.StandaloneWindows64;
+    }
+    public class BuildReport
+    {
+        public BuildSummary summary = new BuildSummary();
+    }
+}
+
+namespace UnityEditor
+{
+    using UnityEngine;
     public class AssetImporter
     {
         public static AssetImporter GetAtPath(string path) => null;

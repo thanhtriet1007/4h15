@@ -259,6 +259,7 @@ namespace Game4h15.Domain
     public class CustomerEncounter
     {
         public string EncounterId;
+        public string CameoId;                  // Non-empty for 15 Viral Parody VIP Cameo guests!
         public string SpeakerName;
         public string PortraitPath;
         public CustomerIntent Intent;

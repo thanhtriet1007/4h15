@@ -123,7 +123,7 @@ namespace Game4h15.Domain
             }
             else if (bb.RivalShopArcStage == 2)
             {
-                consequence = "Tin nóng: Sạp Cô Sáu Mập bên kia sông vừa bị Công An xã lập biên bản vì nghi dính vé cạo sửa!";
+                consequence = "Tin nóng: Sạp Bà Sáu Mập bên kia sông vừa bị Công An xã lập biên bản vì nghi dính vé cạo sửa!";
             }
             else if (stats.PoliceHeat >= 50)
             {

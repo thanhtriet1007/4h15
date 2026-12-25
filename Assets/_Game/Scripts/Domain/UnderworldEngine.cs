@@ -215,7 +215,7 @@ namespace Game4h15.Domain
         {
             long repayment = (long)(amount * 1.25); // Lãi cắt cổ 25%!
             stats.AddMoney(amount);
-            stats.LoanSharkDebt += repayment;
+            stats.SetLoanSharkDebt(stats.LoanSharkDebt + repayment);
             stats.AddHeat(8);
             return $"Anh Hai Bến Phà quăng cọc {SurvivalStats.FormatVnd(amount)} lên bàn: 'Tuần sau trả đủ {SurvivalStats.FormatVnd(repayment)}, quá hạn tao cộng thêm 25% tiền lời cắt cổ!'";
         }

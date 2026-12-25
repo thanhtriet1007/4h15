@@ -36,6 +36,7 @@ namespace Game4h15.Unity
         public static readonly Color PaperLight = new Color(0.980f, 0.941f, 0.839f, 1f);
         public static readonly Color Ink = new Color(0.165f, 0.118f, 0.102f, 1f);
         public static readonly Color InkSoft = new Color(0.340f, 0.250f, 0.200f, 1f);
+        public static readonly Color MutedGold = new Color(0.780f, 0.720f, 0.620f, 0.94f);
         public static readonly Color OccultGlow = new Color(0.267f, 0.925f, 0.722f, 1f);
         public static readonly Color OccultDark = new Color(0.047f, 0.110f, 0.118f, 0.96f);
         public static readonly Color DangerRed = new Color(0.918f, 0.267f, 0.243f, 1f);
@@ -93,7 +94,7 @@ namespace Game4h15.Unity
             var img = rt.gameObject.AddComponent<Image>();
             img.sprite = AssetRegistry.LoadSprite(path);
             img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = 8f; // 16 PPU / 8 = 2 canvas units per art pixel on 960x540!
+            img.pixelsPerUnitMultiplier = 1f; // CanvasScaler.referencePixelsPerUnit=32 / 16 PPU = exact 2x integer 9-slice borders!
             img.color = tint ?? Color.white;
             return img;
         }
@@ -256,7 +257,7 @@ namespace Game4h15.Unity
 
         public static Button CreatePixelButton(
             string name, Transform parent, string label, PixelButtonStyle style, Color textColor,
-            Action onClick, int fontSize = 16, Vector2? anchorMin = null, Vector2? anchorMax = null, bool useBodyFont = false)
+            Action onClick, int fontSize = 16, Vector2? anchorMin = null, Vector2? anchorMax = null, bool useBodyFont = false, bool useDigitStamp = false)
         {
             string path;
             switch (style)
@@ -272,7 +273,7 @@ namespace Game4h15.Unity
             var img = rt.gameObject.AddComponent<Image>();
             img.sprite = AssetRegistry.LoadSprite(path);
             img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = 8f;
+            img.pixelsPerUnitMultiplier = 1f;
 
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -287,10 +288,16 @@ namespace Game4h15.Unity
                 btn.onClick.AddListener(() => onClick());
 
             bool darkText = (textColor.r + textColor.g + textColor.b) < 1.1f;
-            // Keep button labels at crisp 20px FusionPixel-10px (or Silkscreen for pure ASCII like "+10k", "?")
-            int btnFont = fontSize >= 24 ? fontSize : 16;
+            // Default to crisp Vietnamese pixel body font (12px FusionPixel-12px) so pure-ASCII labels
+            // like "MENU" or "XÓA" never jump to oversized Silkscreen or wrap unexpectedly!
+            // Pass useDigitStamp: true explicitly only for icon/digit stamps like "?".
+            bool routeTitleFont = useDigitStamp || (!useBodyFont && fontSize >= 24 && IsDigitStamp(label));
+            int btnFont = useDigitStamp ? fontSize : (fontSize >= 24 ? fontSize : 16);
             var txt = CreateText("Label", rt, label, btnFont, textColor, TextAnchor.MiddleCenter,
-                useTitleFont: !useBodyFont, pixelShadow: !darkText, padding: new Vector2(3f, 2f));
+                useTitleFont: routeTitleFont, pixelShadow: !darkText, padding: new Vector2(6f, 2f));
+            // GUARANTEE: Single-word buttons NEVER wrap onto 2 lines!
+            if (!string.IsNullOrEmpty(label) && !label.Contains(" ") && !label.Contains("\n"))
+                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             txt.raycastTarget = false;
             return btn;
         }

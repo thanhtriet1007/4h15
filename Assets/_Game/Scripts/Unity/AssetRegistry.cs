@@ -12,6 +12,8 @@ namespace Game4h15.Unity
         private static Font _headingFont;
         private static Font _titleFont;
         private static Sprite _fallbackSprite;
+        private static Texture2D _fallbackTex;
+        private static readonly List<Sprite> OwnedRuntimeSprites = new List<Sprite>();
         private static bool _hookedFontRebuild;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -22,12 +24,21 @@ namespace Game4h15.Unity
                 Font.textureRebuilt -= OnFontTextureRebuilt;
                 _hookedFontRebuild = false;
             }
+            for (int i = 0; i < OwnedRuntimeSprites.Count; i++)
+            {
+                if (OwnedRuntimeSprites[i] != null)
+                    UnityEngine.Object.Destroy(OwnedRuntimeSprites[i]);
+            }
+            OwnedRuntimeSprites.Clear();
+            if (_fallbackSprite != null) UnityEngine.Object.Destroy(_fallbackSprite);
+            if (_fallbackTex != null) UnityEngine.Object.Destroy(_fallbackTex);
             SpriteCache.Clear();
             AudioCache.Clear();
             _bodyFont = null;
             _headingFont = null;
             _titleFont = null;
             _fallbackSprite = null;
+            _fallbackTex = null;
         }
 
         /// <summary>
@@ -94,6 +105,17 @@ namespace Game4h15.Unity
             if (_hookedFontRebuild) return;
             _hookedFontRebuild = true;
             Font.textureRebuilt += OnFontTextureRebuilt;
+            Application.quitting += UnhookOnQuit;
+        }
+
+        private static void UnhookOnQuit()
+        {
+            if (_hookedFontRebuild)
+            {
+                Font.textureRebuilt -= OnFontTextureRebuilt;
+                _hookedFontRebuild = false;
+            }
+            Application.quitting -= UnhookOnQuit;
         }
 
         private static void OnFontTextureRebuilt(Font rebuiltFont)
@@ -115,22 +137,28 @@ namespace Game4h15.Unity
             if (SpriteCache.TryGetValue(resourcePath, out var cached) && cached != null)
                 return cached;
 
-            bool is9Slice = resourcePath.IndexOf("Sprites/UI/ui_", StringComparison.OrdinalIgnoreCase) >= 0;
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            Sprite sprite = null;
-
-            if (tex != null)
+            // Prefer pre-imported Sprite assets (preserves 9-slice borders with zero duplicate runtime allocation!)
+            Sprite sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite != null)
             {
-                tex.filterMode = FilterMode.Point;
-                tex.wrapMode = TextureWrapMode.Clamp;
-                Vector4 border = is9Slice ? new Vector4(8f, 8f, 8f, 8f) : Vector4.zero;
-                sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f, 0, SpriteMeshType.FullRect, border);
+                if (sprite.texture != null)
+                {
+                    sprite.texture.filterMode = FilterMode.Point;
+                    sprite.texture.wrapMode = TextureWrapMode.Clamp;
+                }
             }
             else
             {
-                sprite = Resources.Load<Sprite>(resourcePath);
-                if (sprite != null && sprite.texture != null)
-                    sprite.texture.filterMode = FilterMode.Point;
+                bool is9Slice = resourcePath.IndexOf("Sprites/UI/ui_", StringComparison.OrdinalIgnoreCase) >= 0;
+                var tex = Resources.Load<Texture2D>(resourcePath);
+                if (tex != null)
+                {
+                    tex.filterMode = FilterMode.Point;
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    Vector4 border = is9Slice ? new Vector4(8f, 8f, 8f, 8f) : Vector4.zero;
+                    sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f, 0, SpriteMeshType.FullRect, border);
+                    OwnedRuntimeSprites.Add(sprite);
+                }
             }
 
             if (sprite == null) sprite = GetFallbackSprite();
@@ -153,12 +181,12 @@ namespace Game4h15.Unity
         {
             if (_fallbackSprite == null)
             {
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                tex.filterMode = FilterMode.Point;
+                _fallbackTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                _fallbackTex.filterMode = FilterMode.Point;
                 var px = new Color32(236, 218, 176, 255);
-                tex.SetPixels32(new[] { px, px, px, px });
-                tex.Apply();
-                _fallbackSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 16f);
+                _fallbackTex.SetPixels32(new[] { px, px, px, px });
+                _fallbackTex.Apply();
+                _fallbackSprite = Sprite.Create(_fallbackTex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 16f);
             }
             return _fallbackSprite;
         }

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>2D Pixel Art Mekong Delta Lottery Kiosk Simulator · East Asian Folklore × Gritty Life-Sim</b><br/>
-  Built with <b>Unity 6 (URP 2D)</b> · Targeting <b>Mobile (Android / iOS)</b> & <b>itch.io (WebGL / PC)</b>
+  Built with <b>Unity 6.7 LTS (URP 2D + IL2CPP)</b> · Targeting <b>Mobile (Android / iOS)</b> & <b>itch.io (WebGL / PC)</b>
 </p>
 
 <p align="center">
@@ -19,32 +19,35 @@
 
 **4h15** là tựa game giả lập trông quầy vé số ven bến đò **miền Tây sông nước** mang hơi hướng **tâm linh Á Đông** kết hợp **hiện thực "đời" trần trụi** (*Papers, Please* × *Strange Horticulture* × *văn hóa sông nước Nam Bộ*).
 
-Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** phải trả trong **30 ngày** (chia mốc trả góp mỗi tuần). Mỗi ngày từ **07:00** đến cao trào **16:15**, bạn phải tự chọn cách sống giữa **Tam Giác Sinh Tồn: Tiền & Nợ · Độ Nóng Pháp Luật (Heat) · Nghiệp & Vía Quán (Karma)**.
+Bạn tiếp quản sạp vé số gỗ đầu bến đò cùng món nợ **25.000.000 đ** phải trả trong **30 ngày** (chia mốc trả góp mỗi tuần). Mỗi ngày từ **07:00** đến cao trào **16:15**, bạn phải xoay xở giữ **Tiền & Nợ**, giành **Thị phần bến đò** trước **Sạp Bà Sáu Mập**, né **Vỏ lãi Công An** và giữ **Vía sạp Ông Địa**.
 
-> **Lưu ý:** Toàn bộ đài xổ số hư cấu (*Tây Đô, Sen Hồng, Xứ Dừa, Mũi Đước, Cửu Long, Thất Sơn*), nhân vật và tình huống trong game đều là mô phỏng hư cấu lấy cảm hứng văn hóa miền Tây Nam Bộ. Game không có giao dịch đánh bạc bằng tiền thật.
+> **English Pitch (itch.io):** *Run a rustic Mekong Delta wooden lottery stall before the iconic 4:15 PM daily radio draw. Decode 30 Southern Vietnamese folklore dreams, count polymer change fast before customers walk to your rival across the bridge, inspect forged tickets and counterfeit 500k bills under a 2× brass loupe & UV beam, meet 15 satirical Vietnamese pop-culture VIP guests, or hide contraband lô đề slips during a 7-second police boat raid.*
+
+> **Lưu ý:** Toàn bộ đài xổ số hư cấu (*Tây Đô, Sen Hồng, Xứ Dừa, Mũi Đước, Cửu Long, Thất Sơn*), nhân vật và tình huống trong game đều là mô phỏng hư cấu lấy cảm hứng văn hóa miền Tây Nam Bộ. Game **không** có giao dịch đánh bạc bằng tiền thật.
 
 ---
 
 ## Tính Năng Nổi Bật (Core Features)
 
-### Nhịp Đời & Nghiệp Vụ Quầy Vé Miền Tây
-- **Sổ Mơ Dân Gian (30 Mục):** Khách kể giấc mơ Nam Bộ (*Ông Địa cười, rắn hổ mang bò lên ghe, cá lóc nhảy xuồng...*) → tra Sổ Mơ theo Ngũ Hành & từ khóa để chọn đúng cặp số đuôi + đài tỉnh hợp vía.
-- **Chốt Vé Ế 15:45 vs. Ôm Vé Cầu May:** Quyết định trả hết vé ế về Tổng đại lý an toàn hay liều bỏ tiền túi ôm lại những tờ có điềm báo trước giờ quay số.
-- **Cao Trào Radio 16:15:** 3 đài tỉnh mở thưởng mỗi ngày theo cơ cấu đầy đủ từ **Giải Tám → Giải Đặc Biệt (2 tỷ)** kèm thuế TNCN 10%.
-- **Soi Vé Giả kiểu *Papers, Please*:** Kéo **Kính Lúp** (có *+70px Mobile Finger Offset* để ngón tay không che số) và chiếu **Đèn UV** phát hiện 5 loại gian lận: *cạo số bằng dao lam, dán keo ghép số, sai ngày mở thưởng, quá hạn 30 ngày, giấy giả mất hoa văn bảo an*.
+### 1. Nhịp Đời & Nghiệp Vụ Quầy Vé Miền Tây
+- **Sổ Mơ Dân Gian (30 Mục):** Khách kể giấc mơ Nam Bộ → lật Sổ Mơ ngay nửa bàn phải theo Ngũ Hành để chọn đúng cặp số đuôi + đài tỉnh hợp vía.
+- **Đếm Tiền Thối Thực Tế & Thanh Kiên Nhẫn:** Thối chuẩn tiền lẻ bằng từng mệnh giá (`+10k..+100k`) trước khi khách mất kiên nhẫn bỏ sang **Sạp Bà Sáu Mập** bên kia cầu.
+- **Chốt Vé Ế 15:45 & Cao Trào Radio 16:15 Trực Tiếp:** Chọn giữ tối đa 3 tờ vé ế theo manh mối từ *Tin Xóm Sông* rồi hồi hộp nghe Radio đọc đủ **9 hạng giải từ Giải Tám → Giải Đặc Biệt (2 tỷ)**.
+- **Soi Vé Giả & Tiền 500k Giả chuẩn *Papers, Please*:** Rê **Kính Lúp 2×** (hiển thị ô phóng đại chữ số ngay trong mặt kính, có thumb-offset tự động trên Mobile) và **Đèn Pin UV** (ánh sáng tím phát quang hoa văn Bông Sen & dây bảo hiểm polymer) để vạch mặt 6 dạng gian lận: *cạo dao lam, dán keo ghép số, sai đài, sai ngày, quá hạn 30 ngày, giấy giả mất UV*.
 
-### Cái "Đời" Trần Trụi — Tích Cực ↔ Tiêu Cực & 5 Tuyến Truyện Dài Kỳ
-- **Bản Tin Sáng ("Tin Xóm Sông"):** Phản ánh trực tiếp hậu quả hành động hôm qua (tráo vé Ông Tư, cứu hay ép Cô Ba, chơi bẩn sạp đối thủ...) & báo trước luật khắc nghiệt trong ngày.
-- **5 Tuyến Truyện Dài Kỳ Xuyên 30 Ngày:** *Cô Ba & cháu sốt xuất huyết* · *Anh Hai Bến Phà đòi bảo kê / làm Thư Ký Đề* · *Gã nghiện số cầm nhẫn cưới 18K & người vợ bế con ra khóc* · *Cạnh tranh bẩn với Sạp Cô Sáu Mập bên kia sông* · *Bí mật tờ vé Độc Đắc 10 năm trước sau bàn thờ Ông Địa*.
-- **Mini-Game Mặc Cả & Đọc Vị (*Dealer's Life*):** Ép giá nhẹ / chặt chém gắt / mời trà đá hồi kiên nhẫn khi cầm nhẫn cưới, chia phần Lão Bảy hoặc rửa vé với Út Mập.
-- **Biến Cố Đột Xuất Theo 4 Tuần:** Soi **Tiền Giả 500k** dưới đèn UV trước khi thối 400k · **Dàn Cảnh Móc Vé** (chụp tay kẻ trộm trong 2.4 giây!) · **Cúp Điện Chiều Mưa** (soi vé dưới ánh đèn dầu lập lòe!) · **Khách Say Quậy Quầy** · **Thầy Bói Dạo** · **Công An Chìm nói giọng miền Tây rặt** trong tuần cao điểm truy quét!
-- **Mạng Lưới Người Bán Dạo (Cô Ba, Thằng Tí, Chú Sáu):** Trả sòng phẳng (Thằng Tí báo sớm 8 giây khi thấy vỏ lãi Công An) hay cắt xén, ép ôm vé ế, quỵt trắng tiền, đẩy vé giả thế thân.
-- **Sổ Lô Đề Gầm Bàn · Tráo Vé Ông Tư · Đường Dây Dao Lam · Công An Ập Vô (7-Second Panic Hide).**
+### 2. 15 Khách VIP Parody Bến Đò & Cái "Đời" Trần Trụi
+- **15 Khách VIP Parody Hài Hước & An Toàn Pháp Lý:** Gặp gỡ 15 vị khách ghé sạp mỗi 2 ngày với chân dung pixel 72×84 riêng biệt, đuôi số may mắn độc nhất, tương tác viral lên báo *Tin Xóm Sông* và **Sổ Lưu Bút Khách VIP (15/15)** trong Tủ Kỷ Vật (*Tộc Trưởng Bến Đò, Hoa Khôi Đèn Tròn, Nữ Game Thủ Tai Mèo, Anh Út Đũa Vàng, Ông Hoàng Kim Sa, Anh Ba Đại Gia Đình, Cậu Ba Múa Quạt, Thầy Đạo Lý Hoa Hồng, Anh Hai Vùng Cao, Tư Bơi Về Quê — chặn tiền giả 500k 2 ngày, Anh Mười Sọc Xanh, Anh Bảy Nước Lọc, Cô Bé Kính Tròn, Anh Chủ Tiệm Bánh Mì, Cô Nàng Tạ Hồng*).
+- **5 Tuyến Truyện Dài Kỳ & Biến Cố Đường Phố:** *Cô Ba & cháu nhập viện* · *Anh Hai Bến Phà đòi bảo kê* · *Nhẫn cưới 18K & người vợ bế con* · *Cạnh tranh Sạp Bà Sáu Mập* · *Bí mật Ghe Ma 10 năm trước* · *Dàn cảnh móc vé (2.4s)* · *Cúp điện chiều mưa soi đèn dầu* · *Công An chìm gài bẫy* · *Kiểm tra đột xuất 7 giây giấu sổ*.
+- **Mini-Game Mặc Cả (*Dealer's Life*), Lô Đề Gầm Bàn, Bàn Dao Lam Cạo Số & Tráo Vé Ông Tư.**
 
-### Chống Chán & Chơi Lại Vô Tận (Roguelite Build × Endless × 8 Kết Cục)
-- **15 Thẻ "Vía Quán / Bùa Nghề" (Pick 1 of 3 mỗi vài ngày, cầm tối đa 5 thẻ):** Tạo 5 Build chơi khác hẳn nhau (*Thầy Giải Mộng*, *Thư Ký Đề đẩy 50% rủi ro*, *Bậc Thầy Dao Lam chế vé Giải Ba*, *Quỷ Lộc Âm*, *Cò Bến Phà*).
-- **Chế Độ Leo Cấp Đại Lý (Endless Mode):** Qua Ngày 30 tiếp tục leo từ **Cấp 4 Sạp Gỗ → Cấp 3 Chợ Nổi → Cấp 2 Thị Trấn → Cấp 1 Tổng Đại Lý Miền Tây** (Ngày 60) với **4 Luật Tuần Khắc Nghiệt** xoay vòng (*Mùa Nước Nổi, Cao Điểm Truy Quét, Bão Cúp Điện, Tháng Cô Hồn*).
-- **Tủ Kỷ Vật (Meta-Progression Xuyên Lượt) & Độ Khó Tháng Cô Hồn (0 → 5):** Lưu vĩnh viễn bộ sưu tập **8 Kết Cục** (gồm **Kết Cục 7 Bí Mật: Giải Oan Khúc Sông** & **Kết Cục 8: Tổng Đại Lý Cấp 1**), **30/30 Sổ Mơ**, **15/15 Vía Quán**.
+### 3. Chơi Lại Vô Tận & Đua Điểm Cộng Đồng
+- **15 Thẻ "Vía Quán / Bùa Nghề"** (5 trường phái: *Giải Mộng, Thư Ký Đề, Dao Lam, Lộc Âm, Cò Bến Phà*).
+- **Thử Thách Ngày (`Daily Challenge`, múi giờ VN UTC+7):** Chung 1 bộ đề & khách VIP cố định mỗi ngày toàn thế giới + nút **Sao Chép Kết Quả** khoe bảng điểm một chạm.
+- **8 Kết Cục + Chế Độ Leo Cấp Đại Lý (Endless → Ngày 60) + 5 Cấp Độ Khó Tháng Cô Hồn.**
+
+### 4. Kiến Trúc & Bảo Mật Chống Dịch Ngược (IL2CPP + Anti-RE)
+- Tách sạch 3 Assembly Definition (`.asmdef`): `Game4h15.Domain` (`noEngineReferences: true`), `Game4h15.Unity`, `Game4h15.Editor` + `link.xml` tối ưu cho `ManagedStrippingLevel.High`.
+- Biên dịch **IL2CPP Master + Android ARM64 AAB + R8 Minify + ARMv9 PAC/BTI**; sẵn sàng **Mã hóa 2 lớp `global-metadata.dat`** (C# + C++ FIPS 180-4 SHA-256 CTR + Fisher-Yates 4KB block permutation), **Beebyte Obfuscator + Decoy Honeypots**, **RAM Shadow Mirrors (`ProtectedLong`/`ProtectedInt`)**, **Save AES-256-CBC + HMAC-SHA256**, **Android Anti-Frida + PairIP**, và **iOS FairPlay (`LC_ENCRYPTION_INFO_64`) + `dyld` guard**. Chi tiết tại [Docs/SECURITY_AND_ANTI_CLONE.md](Docs/SECURITY_AND_ANTI_CLONE.md).
 
 ---
 
@@ -54,49 +57,55 @@ Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** p
 4h15/
 ├── Assets/
 │   ├── _Game/
+│   │   ├── link.xml                        # Preserves JsonUtility DTOs & Input System under IL2CPP High
 │   │   ├── Scenes/Main.unity               # Scene khởi động sạch, an toàn
-│   │   ├── Shaders/                        # MekongWaterRipple & TicketUVInspect 2D shaders
 │   │   └── Scripts/
-│   │       ├── Domain/                     # Lõi simulation thuần C# (0 dependency Unity)
-│   │       ├── Unity/                      # UI 16:9 Mobile/WebGL, Mini-Games, Audio, SaveBridge
-│   │       └── Editor/                     # ProjectSetupTool (auto-config Pixel Art & Mobile)
+│   │       ├── Domain/                     # Game4h15.Domain.asmdef (thuần C#, 0 dependency Unity) + Security/
+│   │       ├── Unity/                      # Game4h15.Unity.asmdef (Pixel UI, Safe Area iPhone, RASP, Audio, SaveBridge)
+│   │       └── Editor/                     # Game4h15.Editor.asmdef (ProjectSetupTool & ReleaseSecurityBuildPipeline)
+│   ├── Beebyte/Obfuscator/                 # BeebyteOptions.json cấu hình sẵn fake-code & preserve DTO/Honeypots
+│   ├── Plugins/
+│   │   ├── Android/                        # AndroidManifest.xml (AGP 8+), proguard-user.txt (PairIP), AntiFridaGuard.java
+│   │   └── iOS/                            # FairPlayAntiFrida.mm (LC_ENCRYPTION_INFO_64 + dyld + P_TRACED)
 │   └── Resources/
-│       ├── Sprites/                        # 73 Pixel Art & 9-Slice UI sprites + Point-filter .meta
+│       ├── Sprites/                        # 94 Pixel Art & 9-Slice UI sprites (gồm 15 VIP Cameo + Pixel Title Emblem)
 │       ├── Audio/                          # 18 WAV files (Sông nước, Mưa mái tôn, Ngũ cung, Radio 16:15, SFX)
-│       └── Fonts/                          # Tiny5 & VT323 (True Pixel Fonts + HintedRaster — full tiếng Việt)
+│       └── Fonts/                          # FusionPixel-12px, FusionPixel-10px (MIT) & Silkscreen-Regular (SIL OFL)
 ├── Docs/
 │   ├── Art/                                # Banner 16:9 & App Icon 1:1 cho itch.io / Mobile Store
 │   ├── GDD_4h15.md                         # Game Design Document đầy đủ
-│   ├── CONTENT_BIBLE.md                    # 6 Đài tỉnh, 30 mục Sổ Mơ, 10 NPC, Cân bằng kinh tế 7→30 ngày
+│   ├── CONTENT_BIBLE.md                    # 6 Đài tỉnh, 30 mục Sổ Mơ, 10 NPC cốt truyện, cân bằng kinh tế
 │   ├── ART_AND_AUDIO_SPEC.md               # Bảng màu Mekong 32 & thông số Audio/Sprite
-│   └── BUILD_AND_RELEASE_GUIDE.md          # Hướng dẫn mở Unity, build Android APK & itch.io WebGL
+│   ├── SECURITY_AND_ANTI_CLONE.md          # Kiến trúc IL2CPP, mã hóa 2 lớp metadata, PairIP, FairPlay & chống clone
+│   ├── BUILD_AND_RELEASE_GUIDE.md          # Hướng dẫn mở Unity 6.7 LTS, build Android AAB, iOS & itch.io WebGL
+│   └── FINAL_8_AGENT_QA_REPORT.md          # Báo cáo nghiệm thu 8 chuyên gia (UI/UX, Gameplay, Art, Tech, Bug, Pentest, Security, Marketing)
 ├── Tools/
-│   ├── generate_pixel_art.py               # Tool sinh lại toàn bộ Pixel Art (Python + Pillow)
-│   ├── generate_audio.py                   # Tool tổng hợp Audio & nhạc ngũ cung (Python + NumPy)
+│   ├── generate_pixel_art.py               # Tool sinh lại toàn bộ 94 Pixel Art sprites (Python + Pillow)
+│   ├── generate_audio.py                   # Tool tổng hợp 18 file Audio & nhạc ngũ cung (Python + NumPy)
 │   ├── generate_unity_metas.py             # Tool đồng bộ .meta Point-filter cho Unity
+│   ├── Security/NativeMetadataDecryptor/   # il2cpp_metadata_layer2.h (C++ giải mã 2 lớp khớp từng byte)
 │   └── Verification/
-│       ├── UnityCompileCheck/              # Kiểm tra biên dịch Roslyn toàn bộ C# Unity + Editor
-│       └── Game4h15.Tests/                 # 24 Automated Tests & mô phỏng 60 ngày cho cả 8 Kết Cục
-├── Packages/manifest.json                  # Unity 6 LTS (URP 2D, Pixel Perfect, Input System, uGUI)
-└── ProjectSettings/                        # Cấu hình Unity 6 & Build Settings
+│       ├── UnityCompileCheck/              # Kiểm tra biên dịch Roslyn toàn bộ C# Domain + Unity + Editor
+│       └── Game4h15.Tests/                 # 36 Automated Tests (8 kết cục, 15 VIP Cameo, Bảo mật, Cân bằng kinh tế)
+├── Packages/manifest.json                  # Unity 6.7 LTS (URP 2D, Pixel Perfect, Input System, uGUI)
+└── ProjectSettings/                        # Cấu hình IL2CPP, Safe Area iPhone, WebGL Fallback
 ```
 
 ---
 
-## Cách Chạy & Build Nhanh (Quickstart)
+## Cách Chạy & Kiểm Thử Nhanh (Quickstart)
 
-### 1. Mở & Chơi Trong Unity 6
-1. Cài **Unity 6 LTS (`6000.0.32f1`+)** kèm module **Android** & **WebGL**.
-2. Mở thư mục repo `4h15` qua Unity Hub.
-3. Mở `Assets/_Game/Scenes/Main.unity` và bấm **Play** — game tự khởi tạo toàn bộ UI, Pixel Art, Audio và Save/Load ngay lập tức!
-4. Chi tiết xuất bản Android APK và WebGL lên **itch.io** xem tại [Docs/BUILD_AND_RELEASE_GUIDE.md](Docs/BUILD_AND_RELEASE_GUIDE.md).
+### 1. Mở & Chơi Trong Unity 6.7 LTS (`6000.7.1f1`)
+1. Mở Unity Hub → **Add → Add project from disk** → chọn thư mục `4h15`.
+2. Mở `Assets/_Game/Scenes/Main.unity` và bấm **Play** — game tự dựng toàn bộ giao diện, Pixel Art, Audio và Save mã hóa.
+3. Hướng dẫn build **Android AAB (PairIP)**, **iOS (FairPlay)** và **itch.io WebGL**: xem [Docs/BUILD_AND_RELEASE_GUIDE.md](Docs/BUILD_AND_RELEASE_GUIDE.md).
 
-### 2. Chạy Tự Động Kiểm Thử Logic & Biên Dịch C# (`.NET CLI`)
+### 2. Chạy Tự Động Kiểm Thử Logic, Bảo Mật & Biên Dịch C# (`.NET CLI`)
 ```powershell
 # Kiểm tra biên dịch toàn bộ script Domain + Unity + Editor (0 Warning, 0 Error)
 dotnet build Tools/Verification/UnityCompileCheck/UnityCompileCheck.csproj
 
-# Chạy 24 Unit Test, mô phỏng cả 8 kết cục & kiểm tra toàn vẹn toàn bộ Asset References
+# Chạy 36 Automated Tests (8 Kết cục, 15 VIP Cameo, AES+HMAC, 2-Layer Metadata, Kinh tế 30 ngày)
 dotnet run --project Tools/Verification/Game4h15.Tests/Game4h15.Tests.csproj
 ```
 
@@ -104,4 +113,4 @@ dotnet run --project Tools/Verification/Game4h15.Tests/Game4h15.Tests.csproj
 
 ## Giấy Phép (License)
 - Mã nguồn & Asset dự án phát hành theo giấy phép **MIT** ([LICENSE](LICENSE)).
-- Font chữ Pixel tiếng Việt **Tiny5** & **VT323** theo giấy phép mở **SIL Open Font License 1.1** ([OFL_LICENSE.txt](Assets/Resources/Fonts/OFL_LICENSE.txt)).
+- Font chữ Pixel tiếng Việt **Fusion Pixel** (MIT) & **Silkscreen** (SIL OFL 1.1).

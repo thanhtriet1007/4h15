@@ -1,0 +1,17 @@
+{
+  "name": "Game4h15.Unity",
+  "rootNamespace": "Game4h15.Unity",
+  "references": [
+    "Game4h15.Domain",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

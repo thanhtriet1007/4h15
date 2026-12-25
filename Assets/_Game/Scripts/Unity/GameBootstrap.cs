@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using Game4h15.Domain;
+using Game4h15.Unity.Security;
 
 namespace Game4h15.Unity
 {
@@ -12,14 +14,25 @@ namespace Game4h15.Unity
 
         private GameSessionController _session;
         private AudioController _audio;
+        private RuntimeIntegrityGuard _integrityGuard;
         private RiverWindowView _riverView;
         private DeskWorkspaceView _deskView;
         private DrawersAndMiniGamesUI _drawersView;
+
+        private Action<string> _onToastHandler;
+        private Action _onAutoSaveHandler;
+        private Action<PoliceRaidState> _onPoliceRaidHandler;
+        private Action<HaggleSession> _onHaggleHandler;
+        private Action<List<RelicDefinition>> _onRelicDraftHandler;
+        private Action<EndingType> _onEndingHandler;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
             _bootstrapped = false;
+#if UNITY_EDITOR
+            Game4h15.Domain.Security.SecurityTamperBus.ResetForTests();
+#endif
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -56,7 +69,15 @@ namespace Game4h15.Unity
         private void OnDestroy()
         {
             if (_session != null)
+            {
                 _session.OnStateChanged -= HandleStateChanged;
+                if (_onToastHandler != null) _session.OnToastMessage -= _onToastHandler;
+                if (_onAutoSaveHandler != null) _session.OnAutoSaveRequested -= _onAutoSaveHandler;
+                if (_onPoliceRaidHandler != null) _session.OnPoliceRaidTriggered -= _onPoliceRaidHandler;
+                if (_onHaggleHandler != null) _session.OnHaggleStarted -= _onHaggleHandler;
+                if (_onRelicDraftHandler != null) _session.OnRelicDraftOffered -= _onRelicDraftHandler;
+                if (_onEndingHandler != null) _session.OnEndingTriggered -= _onEndingHandler;
+            }
         }
 
         private void EnsureCameraAndEventSystem()
@@ -112,6 +133,12 @@ namespace Game4h15.Unity
             _audio = audioGo.AddComponent<AudioController>();
             _audio.Initialize();
 
+            // Attach Runtime Application Self-Protection (Anti-Frida, Speedhack, FairPlay/Signing)
+            var guardGo = new GameObject("RuntimeIntegrityGuard");
+            guardGo.transform.SetParent(transform, false);
+            _integrityGuard = guardGo.AddComponent<RuntimeIntegrityGuard>();
+            _integrityGuard.Initialize();
+
             // Exact 2x integer base of 480x270 Pixel Art -> 960x540 with ScreenMatchMode.Expand!
             // On iPhone 15 Pro (2556x1179) Expand keeps full 540 height so zero cards clip vertically;
             // on iPad (4:3) Expand keeps full 960 width so zero columns clip horizontally!
@@ -125,6 +152,7 @@ namespace Game4h15.Unity
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(960f, 540f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            scaler.referencePixelsPerUnit = 32f; // 32 / 16 PPU = exact 2.0x integer 9-slice borders!
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
@@ -155,9 +183,39 @@ namespace Game4h15.Unity
                 onAltarClicked: () => _drawersView.OpenAltarModal(),
                 onCalendarClicked: () =>
                 {
-                    if (_session.Phase == DayPhase.MorningPrep) _session.TearCalendar();
+                    if (_session.Phase == DayPhase.MorningPrep)
+                    {
+                        _session.TearCalendar();
+                    }
+                    else
+                    {
+                        int dueDay = _session.Stats.GetNextDebtDueDay();
+                        if (dueDay > 0)
+                        {
+                            long dueAmt = _session.Stats.GetWeeklyDebtInstallmentForDay(dueDay);
+                            int left = Math.Max(0, dueDay - _session.Stats.CurrentDay);
+                            _riverView.ShowToast($"Lịch bến đò: Còn {left} ngày tới hạn góp nợ Ngày {dueDay} ({SurvivalStats.FormatVnd(dueAmt)})!");
+                        }
+                        else
+                        {
+                            _riverView.ShowToast($"Ngày {_session.Stats.CurrentDay} — Đã trả dứt nợ gia đình, giữ vững phong độ!");
+                        }
+                    }
                 },
-                onRadioClicked: () => _deskView.ToggleSideBook(SideBookMode.ResultsSheet),
+                onRadioClicked: () =>
+                {
+                    bool hasDraws = _session.TodayDraws.Count > 0 || (_session.YesterdayDraws != null && _session.YesterdayDraws.Count > 0 && _session.Stats.CurrentDay > 1);
+                    if (!hasDraws)
+                    {
+                        var stList = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
+                        string names = string.Join(", ", System.Linq.Enumerable.Select(stList, s => s.DisplayName));
+                        _riverView.ShowToast($"Đài phát thanh 16:15 hôm nay: {names} (chưa tới giờ xổ).");
+                    }
+                    else
+                    {
+                        _deskView.ToggleSideBook(SideBookMode.ResultsSheet);
+                    }
+                },
                 onLedgerNotebookClicked: () => _drawersView.OpenPocketLedgerModal(),
                 onMuteClicked: () =>
                 {
@@ -169,7 +227,6 @@ namespace Game4h15.Unity
             _deskView.Build(
                 safeRoot, _session, _audio,
                 onOpenUnderworldDrawer: () => _drawersView.OpenUnderworldModal(),
-                onOpenAltarModal: () => _drawersView.OpenAltarModal(),
                 onOpenRelicsModal: () => _drawersView.OpenRelicsEquippedModal(),
                 onStartTicketSwap: (ticket, prize) => _drawersView.OpenTicketSwapMiniGame(ticket, prize),
                 onOpenReferenceModal: mode => _drawersView.OpenReferenceBookModal(mode));
@@ -188,17 +245,24 @@ namespace Game4h15.Unity
                 onToast: msg => _riverView.ShowToast(msg),
                 onAudioToggled: () => _riverView.Refresh());
 
-            _session.OnStateChanged += HandleStateChanged;
-            _session.OnToastMessage += msg => _riverView.ShowToast(msg);
-            _session.OnAutoSaveRequested += () => UnitySaveBridge.Save(_session);
-            _session.OnPoliceRaidTriggered += _ => _drawersView.OpenPoliceRaidModal();
-            _session.OnHaggleStarted += _ => _drawersView.OpenHaggleModal();
-            _session.OnRelicDraftOffered += _ => _drawersView.OpenRelicDraftModal();
-            _session.OnEndingTriggered += _ =>
+            _onToastHandler = msg => _riverView.ShowToast(msg);
+            _onAutoSaveHandler = () => UnitySaveBridge.Save(_session);
+            _onPoliceRaidHandler = _ => _drawersView.OpenPoliceRaidModal();
+            _onHaggleHandler = _ => _drawersView.OpenHaggleModal();
+            _onRelicDraftHandler = _ => _drawersView.OpenRelicDraftModal();
+            _onEndingHandler = _ =>
             {
                 UnitySaveBridge.SaveMeta(_session.Meta);
                 _drawersView.OpenEndingModal();
             };
+
+            _session.OnStateChanged += HandleStateChanged;
+            _session.OnToastMessage += _onToastHandler;
+            _session.OnAutoSaveRequested += _onAutoSaveHandler;
+            _session.OnPoliceRaidTriggered += _onPoliceRaidHandler;
+            _session.OnHaggleStarted += _onHaggleHandler;
+            _session.OnRelicDraftOffered += _onRelicDraftHandler;
+            _session.OnEndingTriggered += _onEndingHandler;
 
             HandleStateChanged();
         }
