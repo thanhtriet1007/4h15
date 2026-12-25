@@ -47,9 +47,9 @@ namespace Game4h15.Unity
     /// <summary>
     /// Pixel-aligned 9-slice UI factory designed for a 960x540 (2x integer of 480x270) Canvas.
     /// Strictly snaps pixel fonts to exact integer multiples:
-    /// - Silkscreen (8px grid): 16 / 24 / 32 / 48 for lottery numbers & pure ASCII stamps
-    /// - FusionPixel-10px (10px grid): 20 / 30 for all Vietnamese body text & buttons
-    /// - FusionPixel-12px (12px grid): 24 / 36 for all Vietnamese headers & titles
+    /// - Silkscreen (8px grid): 8 / 16 / 24 / 32 / 48 for lottery numbers & uppercase stamps
+    /// - FusionPixel-12px (12px grid): 12 for all Vietnamese body text & buttons, 48 for the logo
+    /// - FusionPixel-10px (10px grid): 20 for modal titles
     /// Automatically enhances inline &lt;b&gt;...&lt;/b&gt; spans with high-contrast crimson/gold ink so bold text pops!
     /// </summary>
     public static class UIBuilder
@@ -116,12 +116,12 @@ namespace Game4h15.Unity
             var txt = rt.gameObject.AddComponent<Text>();
             txt.text = EnhanceBoldVisibility(content, color);
 
-            // 3-tier exact integer pixel font routing:
-            // 1. Pure ASCII/Numeric stamps (lottery 6-digits, "4h15", calendar day, "+10k"): Silkscreen @ 16/24/32/48
-            // 2. Vietnamese titles/headers (useTitleFont && fontSize >= 20): FusionPixel-12px @ 24/36
-            // 3. Vietnamese body, dialogue & compact buttons: FusionPixel-10px @ 20/30 (crystal-clear hỏi vs huyền!)
-            bool useDigitFont = useTitleFont && IsPureAsciiOrNumeric(content);
-            bool useHeadingFont = !useDigitFont && useTitleFont && fontSize >= 20;
+            // Exact integer pixel font routing (960x540 canvas):
+            // 1. Uppercase/digit stamps (ticket 6-digits, calendar day, station codes, "?"): Silkscreen @ 8/16/24/32/48
+            // 2. Big logo (useTitleFont && >= 40): FusionPixel-12px @ 48 (4x)
+            // 3. Modal titles (useTitleFont && >= 20): FusionPixel-10px @ 20 (2x)
+            // 4. Everything else (body, dialogue, buttons): FusionPixel-12px @ 12 (1x native, same footprint as old VT323 16-18)
+            bool useDigitFont = useTitleFont && IsDigitStamp(content);
 
             if (useDigitFont)
             {
@@ -129,17 +129,23 @@ namespace Game4h15.Unity
                 txt.fontSize = SnapDigitFontSize(fontSize);
                 txt.lineSpacing = 1.05f;
             }
-            else if (useHeadingFont)
+            else if (useTitleFont && fontSize >= 40)
+            {
+                txt.font = AssetRegistry.BodyFont;
+                txt.fontSize = 48;
+                txt.lineSpacing = 1f;
+            }
+            else if (useTitleFont && fontSize >= 20)
             {
                 txt.font = AssetRegistry.HeadingFont;
-                txt.fontSize = fontSize >= 32 ? 36 : 24;
-                txt.lineSpacing = 0.96f;
+                txt.fontSize = 20;
+                txt.lineSpacing = 1f;
             }
             else
             {
                 txt.font = AssetRegistry.BodyFont;
-                txt.fontSize = fontSize >= 28 ? 30 : 20;
-                txt.lineSpacing = 0.94f;
+                txt.fontSize = 12;
+                txt.lineSpacing = 1.05f;
             }
 
             txt.color = color;
@@ -230,12 +236,22 @@ namespace Game4h15.Unity
             return 16;
         }
 
-        private static bool IsPureAsciiOrNumeric(string s)
+        /// <summary>
+        /// Silkscreen has no true lowercase, so only route digits / UPPERCASE ASCII / punctuation to it
+        /// (keeps "4h15" and "+10k" rendering with their real lowercase letters).
+        /// </summary>
+        private static bool IsDigitStamp(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
+            bool hasGlyph = false;
             for (int i = 0; i < s.Length; i++)
-                if (s[i] > 127) return false;
-            return true;
+            {
+                char c = s[i];
+                if (c > 127) return false;
+                if (c >= 'a' && c <= 'z') return false;
+                if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')) hasGlyph = true;
+            }
+            return hasGlyph;
         }
 
         public static Button CreatePixelButton(

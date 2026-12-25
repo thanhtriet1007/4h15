@@ -3,7 +3,7 @@ guid: 41500000000000000000000000000302
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
-  fontSize: 24
+  fontSize: 12
   forceTextureCase: -2
   characterSpacing: 0
   characterPadding: 1

@@ -34,7 +34,7 @@ namespace Game4h15.Unity
         }
 
         /// <summary>
-        /// Crisp Vietnamese Heading Pixel Font (FusionPixel-12px, exact 12px multiples: 24/36).
+        /// Crisp Vietnamese Heading Pixel Font (FusionPixel-10px @ 20px, exact 2x).
         /// Distinct Vietnamese tone marks (hỏi vs huyền) and strong visual hierarchy over body text.
         /// </summary>
         public static Font HeadingFont
@@ -44,7 +44,7 @@ namespace Game4h15.Unity
                 EnsureFontRebuildHook();
                 if (_headingFont == null)
                 {
-                    _headingFont = Resources.Load<Font>("Fonts/FusionPixel-12px");
+                    _headingFont = Resources.Load<Font>("Fonts/FusionPixel-10px");
                     if (_headingFont == null)
                         _headingFont = BodyFont;
                     EnforcePointFilter(_headingFont);
@@ -54,7 +54,7 @@ namespace Game4h15.Unity
         }
 
         /// <summary>
-        /// Crisp Vietnamese Body Pixel Font (FusionPixel-10px, exact 10px multiples: 20/30).
+        /// Crisp Vietnamese Body Pixel Font (FusionPixel-12px @ 12px native, 48px for logo).
         /// Every stacked Vietnamese diacritic (Ổ/Ồ, Ở/Ờ, Ử/Ừ, Ể/Ề, Ả/À) is 100% distinct!
         /// </summary>
         public static Font BodyFont
@@ -64,7 +64,7 @@ namespace Game4h15.Unity
                 EnsureFontRebuildHook();
                 if (_bodyFont == null)
                 {
-                    _bodyFont = Resources.Load<Font>("Fonts/FusionPixel-10px");
+                    _bodyFont = Resources.Load<Font>("Fonts/FusionPixel-12px");
                     if (_bodyFont == null)
                         _bodyFont = TitleFont;
                     EnforcePointFilter(_bodyFont);
