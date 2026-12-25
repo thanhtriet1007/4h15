@@ -107,14 +107,17 @@ namespace Game4h15.Unity
             TextAnchor align = TextAnchor.MiddleLeft, bool useTitleFont = false,
             Vector2? anchorMin = null, Vector2? anchorMax = null, bool pixelShadow = false, Vector2? padding = null)
         {
-            Vector2 pad = padding ?? new Vector2(8f, 6f);
+            Vector2 pad = padding ?? new Vector2(8f, 4f);
             var rt = CreateRect(name, parent, anchorMin ?? Vector2.zero, anchorMax ?? Vector2.one, pad, -pad);
             var txt = rt.gameObject.AddComponent<Text>();
             txt.text = content;
-            txt.font = useTitleFont ? AssetRegistry.TitleFont : AssetRegistry.BodyFont;
-            // Snap font size to crisp pixel multiples
-            txt.fontSize = SnapFontSize(fontSize, useTitleFont);
-            txt.lineSpacing = useTitleFont ? 1.05f : 0.98f;
+            // Use VT323 for Vietnamese diacritics so stacked accents (Ổ, Ồ, Ứ, Ệ) NEVER crush or clip!
+            // Tiny5 is reserved strictly for pure numeric/ASCII stamps (logo "4h15", ticket digits, calendar numbers).
+            bool useTiny5 = useTitleFont && IsPureAsciiOrNumeric(content);
+            txt.font = useTiny5 ? AssetRegistry.TitleFont : AssetRegistry.BodyFont;
+            int resolvedSize = useTiny5 ? SnapFontSize(fontSize, true) : SnapFontSize(Mathf.Max(fontSize + 4, 20), false);
+            txt.fontSize = resolvedSize;
+            txt.lineSpacing = useTiny5 ? 1.05f : 0.94f;
             txt.color = color;
             txt.alignment = align;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -124,10 +127,19 @@ namespace Game4h15.Unity
             if (pixelShadow)
             {
                 var sh = rt.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0.06f, 0.04f, 0.04f, 0.92f);
-                sh.effectDistance = new Vector2(2f, -2f);
+                sh.effectColor = new Color(0.06f, 0.04f, 0.04f, 0.88f);
+                float d = resolvedSize >= 32 ? 2f : 1f;
+                sh.effectDistance = new Vector2(d, -d);
             }
             return txt;
+        }
+
+        private static bool IsPureAsciiOrNumeric(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++)
+                if (s[i] > 127) return false;
+            return true;
         }
 
         public static Button CreatePixelButton(
@@ -164,7 +176,7 @@ namespace Game4h15.Unity
 
             bool darkText = (textColor.r + textColor.g + textColor.b) < 1.1f;
             var txt = CreateText("Label", rt, label, fontSize, textColor, TextAnchor.MiddleCenter,
-                useTitleFont: !useBodyFont, pixelShadow: !darkText, padding: new Vector2(6f, 4f));
+                useTitleFont: !useBodyFont, pixelShadow: !darkText, padding: new Vector2(4f, 2f));
             txt.raycastTarget = false;
             return btn;
         }

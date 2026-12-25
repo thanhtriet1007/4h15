@@ -949,20 +949,37 @@ def generate_ui_and_cover():
     make_9slice_box("ui_button_paper.png", P["paper"], P["outline"], P["paper_hi"], P["paper_shadow"], P["cream"], P["wood_light"], None)
 
     # Distinct Vietnamese Polymer Denomination Bills for Tactile Change Tray (64x30)
+    bill_glyphs = {
+        "0": ["111", "101", "101", "101", "111"],
+        "1": ["010", "110", "010", "010", "111"],
+        "2": ["111", "001", "111", "100", "111"],
+        "5": ["111", "100", "111", "001", "111"],
+        "K": ["101", "101", "110", "101", "101"],
+    }
     bill_specs = [
-        ("bill_10k.png", (196, 168, 86, 255), (122, 88, 28, 255)),   # 10k yellow-brown
-        ("bill_20k.png", (68, 134, 196, 255), (28, 68, 124, 255)),   # 20k deep blue
-        ("bill_50k.png", (198, 104, 134, 255), (128, 42, 72, 255)),  # 50k pink-magenta
-        ("bill_100k.png", (92, 158, 88, 255), (38, 92, 42, 255)),    # 100k green
-        ("bill_200k.png", (208, 112, 76, 255), (134, 52, 28, 255)),  # 200k orange-red
+        ("bill_10k.png", "10K", (196, 168, 86, 255), (122, 88, 28, 255)),
+        ("bill_20k.png", "20K", (68, 134, 196, 255), (28, 68, 124, 255)),
+        ("bill_50k.png", "50K", (198, 104, 134, 255), (128, 42, 72, 255)),
+        ("bill_100k.png", "100K", (92, 158, 88, 255), (38, 92, 42, 255)),
+        ("bill_200k.png", "200K", (208, 112, 76, 255), (134, 52, 28, 255)),
     ]
-    for bname, bg_c, bd_c in bill_specs:
+    for bname, blabel, bg_c, bd_c in bill_specs:
         img = Image.new("RGBA", (64, 30), P["trans"])
         d = ImageDraw.Draw(img)
         d.rectangle([1, 1, 62, 28], fill=bg_c, outline=P["outline"])
         d.rectangle([3, 3, 60, 26], outline=bd_c)
-        d.ellipse([8, 6, 24, 23], fill=lerp_col(bg_c, P["paper_hi"], 0.45), outline=bd_c)
-        d.rectangle([48, 6, 57, 23], fill=(220, 242, 248, 190), outline=P["paper_hi"])
+        d.ellipse([6, 6, 21, 23], fill=lerp_col(bg_c, P["paper_hi"], 0.45), outline=bd_c)
+        d.rectangle([50, 6, 58, 23], fill=(220, 242, 248, 190), outline=P["paper_hi"])
+        # Crisp pixel denomination stamp in center
+        sx = 25 if len(blabel) == 3 else 22
+        for ch in blabel:
+            g = bill_glyphs[ch]
+            for r, row in enumerate(g):
+                for c, bit in enumerate(row):
+                    if bit == "1":
+                        d.point((sx + c * 2 + 1, 10 + r * 2 + 1), fill=P["outline"])
+                        d.rectangle([sx + c * 2, 10 + r * 2, sx + c * 2 + 1, 10 + r * 2 + 1], fill=P["paper_hi"])
+            sx += 7
         save_img(img, os.path.join("Props", bname))
 
     # Convert generated AI square icon to PNG in Docs/Art and Resources/Sprites/UI

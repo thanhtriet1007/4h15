@@ -87,20 +87,20 @@ namespace Game4h15.Unity
 
             // --- LAYER 1: NPC AT COUNTER WINDOW & COMPACT PARCHMENT SPEECH BUBBLE ---
             _npcGroup = UIBuilder.CreateRect("NpcWindowGroup", win, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
-            _npcPortraitImg = UIBuilder.CreateSprite("NpcPortrait", _npcGroup.transform, new Vector2(0.18f, 0.0f), new Vector2(0.35f, 0.84f), "Sprites/NPC/npc_coba");
+            _npcPortraitImg = UIBuilder.CreateSprite("NpcPortrait", _npcGroup.transform, new Vector2(0.18f, 0.02f), new Vector2(0.35f, 0.88f), "Sprites/NPC/npc_coba");
             _npcPortraitRt = _npcPortraitImg.rectTransform;
 
-            var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.12f), new Vector2(0.82f, 0.88f), PixelBoxStyle.SpeechBubble);
+            var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.24f), new Vector2(0.815f, 0.88f), PixelBoxStyle.SpeechBubble);
             var skipBtn = bubble.gameObject.AddComponent<Button>();
             skipBtn.transition = Selectable.Transition.None;
             skipBtn.onClick.AddListener(CompleteTypewriter);
 
-            _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 16, UIPalette.LacquerRed, TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.02f, 0.74f), anchorMax: new Vector2(0.98f, 0.98f));
-            _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 20, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.24f), anchorMax: new Vector2(0.98f, 0.76f));
-            _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 18, UIPalette.InkSoft, TextAnchor.LowerLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.02f), anchorMax: new Vector2(0.98f, 0.26f));
+            _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.UpperLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.02f, 0.74f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(10f, 4f));
+            _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.24f), anchorMax: new Vector2(0.98f, 0.76f), padding: new Vector2(10f, 2f));
+            _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.LowerLeft,
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.02f), anchorMax: new Vector2(0.98f, 0.26f), padding: new Vector2(10f, 4f));
 
             // Storm Power Outage atmospheric darkness over window
             _powerOutageOverlay = UIBuilder.CreateDimmer("PowerOutageDim", win, new Color(0.03f, 0.02f, 0.03f, 0.62f));
@@ -112,22 +112,22 @@ namespace Game4h15.Unity
             frameImg.raycastTarget = false;
 
             // --- LAYER 3: DIEGETIC ROOF SIGNBOARD & WOODEN PLAQUES (Top 91%..100%) ---
-            _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 16, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.30f, 0.912f), anchorMax: new Vector2(0.70f, 0.992f), pixelShadow: true);
+            _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 20, UIPalette.GoldBright,
+                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.30f, 0.910f), anchorMax: new Vector2(0.70f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.01f, 0.915f), new Vector2(0.275f, 0.992f), PixelBoxStyle.Wood);
+            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.01f, 0.912f), new Vector2(0.275f, 0.994f), PixelBoxStyle.Wood);
             _plaqueTimeText = UIBuilder.CreateText("TimeTxt", leftPlaque.transform, "Ngày 1 · Thứ Hai · 07:00", 16, UIPalette.PaperLight,
-                TextAnchor.MiddleCenter, useTitleFont: true, pixelShadow: true, padding: new Vector2(4f, 2f));
+                TextAnchor.MiddleCenter, useTitleFont: true, pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.725f, 0.915f), new Vector2(0.895f, 0.992f), PixelBoxStyle.Wood);
+            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.715f, 0.912f), new Vector2(0.870f, 0.994f), PixelBoxStyle.Wood);
             _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.500.000 đ", 16, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: true, pixelShadow: true, padding: new Vector2(4f, 2f));
+                TextAnchor.MiddleCenter, useTitleFont: true, pixelShadow: true, padding: new Vector2(4f, 0f));
 
             UIBuilder.CreatePixelButton("LedgerBtn", root, "SỔ", PixelButtonStyle.Gold, UIPalette.Ink,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.90f, 0.915f), new Vector2(0.945f, 0.992f));
+                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 18, new Vector2(0.876f, 0.912f), new Vector2(0.932f, 0.994f));
 
             UIBuilder.CreatePixelButton("AudioBtn", root, "ÂM", PixelButtonStyle.Wood, UIPalette.GoldBright,
-                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.95f, 0.915f), new Vector2(0.992f, 0.992f));
+                () => _onMuteClicked?.Invoke(), 18, new Vector2(0.938f, 0.912f), new Vector2(0.992f, 0.994f));
 
             // --- LAYER 4: PHYSICAL INTERACTIVE PROPS ON WINDOW SILL & PILLARS ---
             // 1. Ông Địa – Thần Tài Shrine (Left counter sill — visual indicator of Karma/Vía!)
@@ -151,7 +151,7 @@ namespace Game4h15.Unity
             var calBtn = calRt.gameObject.AddComponent<Button>();
             calBtn.onClick.AddListener(() => { _audio?.PlaySfx("sfx_calendar_tear"); _onCalendarClicked?.Invoke(); });
             _calendarDayText = UIBuilder.CreateText("CalNum", calRt, "1", 24, UIPalette.LacquerRed, TextAnchor.MiddleCenter,
-                useTitleFont: true, anchorMin: new Vector2(0.12f, 0.08f), anchorMax: new Vector2(0.88f, 0.60f), padding: Vector2.zero);
+                useTitleFont: true, anchorMin: new Vector2(0.16f, 0.08f), anchorMax: new Vector2(0.84f, 0.56f), padding: Vector2.zero);
             _calendarDayText.raycastTarget = false;
 
             // 3. Vintage 16:15 AM Radio resting on Right Window Sill

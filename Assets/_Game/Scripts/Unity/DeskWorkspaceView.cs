@@ -364,7 +364,7 @@ namespace Game4h15.Unity
                 new Vector2(0.0f, 0.02f), new Vector2(bookOpen ? 1.0f : 0.56f, 0.98f), PixelBoxStyle.DeskMat);
 
             // 3 Station Clip Tabs at top of rack
-            var tabRow = UIBuilder.CreateRect("StationTabs", rackZone.transform, new Vector2(0.02f, 0.80f), new Vector2(0.98f, 0.97f), Vector2.zero, Vector2.zero);
+            var tabRow = UIBuilder.CreateRect("StationTabs", rackZone.transform, new Vector2(0.025f, 0.80f), new Vector2(0.975f, 0.965f), Vector2.zero, Vector2.zero);
             var thlg = tabRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             thlg.spacing = 4f;
             thlg.childControlWidth = true;
@@ -382,11 +382,12 @@ namespace Game4h15.Unity
                     () => { _audio?.PlaySfx("sfx_paper_slide"); _selectedStationTab = code; Refresh(); }, 16);
             }
 
-            // Clipped tickets for selected station
-            var gridRt = UIBuilder.CreateRect("StationTickets", rackZone.transform, new Vector2(0.02f, 0.20f), new Vector2(0.98f, 0.78f), Vector2.zero, Vector2.zero);
+            // Clipped tickets for selected station (strictly sized so 3 rows = 128px fits 100% INSIDE without touching footer!)
+            var gridRt = UIBuilder.CreateRect("StationTickets", rackZone.transform, new Vector2(0.025f, 0.18f), new Vector2(0.975f, 0.78f), Vector2.zero, Vector2.zero);
+            gridRt.gameObject.AddComponent<RectMask2D>();
             var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(bookOpen ? 168f : 156f, 56f);
-            glg.spacing = new Vector2(6f, 6f);
+            glg.cellSize = new Vector2(bookOpen ? 174f : 204f, 40f);
+            glg.spacing = new Vector2(8f, 4f);
             glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             glg.constraintCount = 2;
 
@@ -408,15 +409,16 @@ namespace Game4h15.Unity
                 });
             }
 
-            // Bottom strip inside rackZone when Half-Desk Sổ Mơ is open: quick switch to Cash Tray!
-            UIBuilder.CreateText("PickCount", rackZone.transform,
-                $"Đã rút: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount} tờ</b> (Giá {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})",
-                18, UIPalette.GoldBright, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.03f, 0.02f), anchorMax: new Vector2(0.62f, 0.19f));
+            // Clean dedicated footer bar below tickets (ZERO overlap!)
+            var footStrip = UIBuilder.CreateRect("RackFooter", rackZone.transform, new Vector2(0.025f, 0.02f), new Vector2(0.975f, 0.17f), Vector2.zero, Vector2.zero);
+            UIBuilder.CreateText("PickCount", footStrip,
+                $"Đã rút: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount} tờ</b> (Tiền vé: {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})",
+                16, UIPalette.GoldBright, TextAnchor.MiddleLeft, anchorMin: new Vector2(0f, 0f), anchorMax: new Vector2(bookOpen ? 0.58f : 1f, 1f), padding: new Vector2(4f, 0f));
 
             if (bookOpen)
             {
-                UIBuilder.CreatePixelButton("SwitchToCashBtn", rackZone.transform, "THỐI TIỀN & GIAO ▶", PixelButtonStyle.LeafGreen, Color.white,
-                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.63f, 0.03f), new Vector2(0.97f, 0.19f));
+                UIBuilder.CreatePixelButton("SwitchToCashBtn", footStrip, "THỐI TIỀN >>", PixelButtonStyle.LeafGreen, Color.white,
+                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.60f, 0.05f), new Vector2(1f, 0.95f));
                 return;
             }
 
@@ -452,7 +454,7 @@ namespace Game4h15.Unity
                 () => { _audio?.PlaySfx("sfx_paper_slide"); _changeOnCounter = 0; Refresh(); }, 16);
 
             var handBtn = UIBuilder.CreatePixelButton("HandoverBtn", cashZone.transform,
-                _pickedTicketIds.Count > 0 ? "ĐƯA VÉ & TIỀN QUA QUẦY ▶" : "CHỌN VÉ TRÊN KỆ TRƯỚC",
+                _pickedTicketIds.Count > 0 ? "ĐƯA VÉ & TIỀN THỐI >>" : "CHỌN VÉ TRÊN KỆ TRƯỚC",
                 _pickedTicketIds.Count > 0 ? PixelButtonStyle.LeafGreen : PixelButtonStyle.Wood,
                 Color.white,
                 () =>
@@ -679,9 +681,10 @@ namespace Game4h15.Unity
                 }, 16, new Vector2(0.72f, 0.80f), new Vector2(0.98f, 0.97f));
 
             var gridRt = UIBuilder.CreateRect("CutoffTickets", mat.transform, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.77f), Vector2.zero, Vector2.zero);
+            gridRt.gameObject.AddComponent<RectMask2D>();
             var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(188f, 54f);
-            glg.spacing = new Vector2(8f, 6f);
+            glg.cellSize = new Vector2(184f, 46f);
+            glg.spacing = new Vector2(6f, 6f);
             glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             glg.constraintCount = 4;
 
@@ -836,11 +839,11 @@ namespace Game4h15.Unity
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => onClick?.Invoke());
 
-            string badge = selected ? " [✓]" : "";
-            UIBuilder.CreateText("St", go.transform, $"{ticket.StationCode}{badge}", 16, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.06f, 0.56f), anchorMax: new Vector2(0.94f, 0.94f), padding: Vector2.zero);
-            UIBuilder.CreateText("Num", go.transform, ticket.Digits, 16, UIPalette.LacquerDark, TextAnchor.MiddleRight,
-                useTitleFont: true, anchorMin: new Vector2(0.24f, 0.08f), anchorMax: new Vector2(0.94f, 0.60f), padding: Vector2.zero);
+            string badge = selected ? " [OK]" : "";
+            UIBuilder.CreateText("St", go.transform, $"{ticket.StationCode}{badge}", 16, UIPalette.PaperLight, TextAnchor.MiddleLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.07f, 0.64f), anchorMax: new Vector2(0.92f, 0.92f), pixelShadow: true, padding: Vector2.zero);
+            UIBuilder.CreateText("Num", go.transform, ticket.Digits, 16, UIPalette.LacquerDark, TextAnchor.MiddleCenter,
+                useTitleFont: true, anchorMin: new Vector2(0.30f, 0.14f), anchorMax: new Vector2(0.91f, 0.60f), padding: Vector2.zero);
         }
 
         private void Update()

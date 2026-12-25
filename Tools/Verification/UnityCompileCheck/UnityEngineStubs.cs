@@ -280,6 +280,7 @@ namespace UnityEngine.UI
     public class Outline : Shadow { }
     public class GraphicRaycaster : Behaviour { }
     public class Mask : Behaviour { public bool showMaskGraphic; }
+    public class RectMask2D : Behaviour { }
     public class ScrollRect : Behaviour { public bool horizontal, vertical; public float scrollSensitivity; public RectTransform viewport, content; }
     public class LayoutElement : Behaviour { public float minHeight, preferredHeight; }
     public class HorizontalOrVerticalLayoutGroup : Behaviour
