@@ -142,7 +142,7 @@ namespace Game4h15.Unity
                 "Trông sạp vé số gỗ đầu bến đò miền Tây.\n" +
                 "Lật Sổ Mơ đoán số, đếm từng tờ tiền lẻ thối khách, rọi đèn UV bắt vé cạo sửa & tờ 500 ngàn giả, hay lén mở hộc gầm bàn ghi phơi đề và cạo vé cùng Lão Bảy...\n" +
                 $"<color=#44ECB8>{_session.Meta.GetCompletionSummary()}</color>",
-                20, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.38f, 0.36f), anchorMax: new Vector2(0.96f, 0.63f));
+                18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.38f, 0.35f), anchorMax: new Vector2(0.96f, 0.62f));
 
             string ascText = _session.Meta.SelectedAscension == 0
                 ? "ĐỘ KHÓ: BẾN ĐÒ THƯỜNG"
@@ -202,7 +202,9 @@ namespace Game4h15.Unity
                 "• <b>15:45 & Đài 16:15:</b> Giữ lại vé ế muốn tự cầu may trước 16:00, rồi nghe Radio đọc từng giải từ Giải Tám tới Độc Đắc!\n" +
                 "• <b>Đổi thưởng & Bắt giả (16:45):</b> Mở <b>TỜ DÒ SỐ</b> cạnh tờ vé khách đưa, cầm <b>KÍNH LÚP</b> kéo rà qua từng con số tìm vết cạo/dán keo, và rọi <b>ĐÈN UV</b> kiểm tra hoa văn bảo an (cả trên tờ 500 ngàn!).\n" +
                 "• <b>Hộc Gầm Bàn:</b> Nơi cất Sổ Lô Đề và Bàn Cạo Dao Lam. Hễ thấy vỏ lãi Công An tuần tra ngoài sông hay nghe tiếng còi hụ, phải giấu sạch tang vật trong vài giây!";
-            UIBuilder.CreateText("Body", card.transform, body, 20, UIPalette.Ink, TextAnchor.UpperLeft, anchorMin: new Vector2(0.03f, 0.04f), anchorMax: new Vector2(0.97f, 0.84f));
+            UIBuilder.CreateScrollContainer("GuideScroll", card.transform, new Vector2(0.03f, 0.04f), new Vector2(0.97f, 0.84f), out var gc, transparentBg: true);
+            var gt = UIBuilder.CreateText("Body", gc, body, 18, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
+            gt.gameObject.AddComponent<LayoutElement>().minHeight = 320f;
         }
 
         // --- DIEGETIC PERSONAL POCKET NOTEBOOK ([SỔ] BUTTON ON ROOF PLAQUE) ---
@@ -235,7 +237,9 @@ namespace Game4h15.Unity
                 $"• <b>Tình hình tuần tra:</b> {heatDesc}\n" +
                 $"• <b>Vía sạp & Khám thờ:</b> {karmaDesc}\n" +
                 $"• <b>Mối bán dạo:</b> {sellersInfo}";
-            UIBuilder.CreateText("Txt", note.transform, txt, 20, UIPalette.Ink, TextAnchor.UpperLeft, anchorMin: new Vector2(0.04f, 0.06f), anchorMax: new Vector2(0.96f, 0.83f));
+            UIBuilder.CreateScrollContainer("PocketScroll", note.transform, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.83f), out var pc, transparentBg: true);
+            var pTxt = UIBuilder.CreateText("Txt", pc, txt, 18, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
+            pTxt.gameObject.AddComponent<LayoutElement>().minHeight = 250f;
         }
 
         // --- HANDS-ON UNDERWORLD DRAWER: SỔ LÔ ĐỀ + DIRECT RAZOR SCRUB & ALIGN FORGERY! ---
@@ -261,7 +265,7 @@ namespace Game4h15.Unity
             }
             else
             {
-                UIBuilder.CreateScrollContainer("LDScroll", left.transform, new Vector2(0.03f, 0.04f), new Vector2(0.97f, 0.86f), out var lc);
+                UIBuilder.CreateScrollContainer("LDScroll", left.transform, new Vector2(0.03f, 0.04f), new Vector2(0.97f, 0.86f), out var lc, transparentBg: true);
                 if (_session.Underworld.ActiveLoDeBets.Count == 0)
                 {
                     var emp = UIBuilder.CreateText("Emp", lc, "Chưa ghi tờ phơi nào.", 18, UIPalette.InkSoft);
@@ -271,12 +275,12 @@ namespace Game4h15.Unity
                 {
                     var row = new GameObject($"B_{b.BetId}", typeof(RectTransform));
                     row.transform.SetParent(lc, false);
-                    row.AddComponent<LayoutElement>().minHeight = 40f;
-                    row.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.05f);
+                    row.AddComponent<LayoutElement>().minHeight = 52f;
+                    row.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.06f);
                     string res = b.Settled
                         ? (b.PlayerNetDelta >= 0 ? $"<color=#236B2A>+{b.PlayerNetDelta:N0}đ</color>" : $"<color=#9E1B22>{b.PlayerNetDelta:N0}đ</color>")
                         : "Chờ 16:15";
-                    UIBuilder.CreateText("T", row.transform, $"N{b.DayPlaced} · {b.StationCode} [<b>{b.TwoDigits}</b>] ({b.BetType}) · {b.Stake:N0}đ → {res}", 18, UIPalette.Ink);
+                    UIBuilder.CreateText("T", row.transform, $"N{b.DayPlaced} · {b.StationCode} [<b>{b.TwoDigits}</b>] ({b.BetType}) · {b.Stake:N0}đ -> {res}", 16, UIPalette.Ink);
                 }
             }
 
@@ -318,17 +322,32 @@ namespace Game4h15.Unity
                     () => { _counterfeitTier = 3; OpenUnderworldModal(); }, 16);
             }
 
-            // Zoomed Ticket Digit Box where player physically scrubs with the razor & aligns new digit!
-            var zoomTicket = UIBuilder.CreatePixelBox("ZoomDigitPaper", right.transform, new Vector2(0.06f, 0.36f), new Vector2(0.94f, 0.71f), PixelBoxStyle.Paper);
-            UIBuilder.CreateText("FixedDigits", zoomTicket.transform, "7 9 3   6 8", 32, UIPalette.LacquerDark, TextAnchor.MiddleCenter, useTitleFont: true);
+            // Zoomed Ticket Digit Box — 6-column aligned layout so forged digit sits cleanly in exact slot #4!
+            var zoomTicket = UIBuilder.CreatePixelBox("ZoomDigitPaper", right.transform, new Vector2(0.05f, 0.36f), new Vector2(0.95f, 0.71f), PixelBoxStyle.Paper);
+            var digitRow = UIBuilder.CreateRect("SixDigitsRow", zoomTicket.transform, new Vector2(0.06f, 0.14f), new Vector2(0.94f, 0.86f), Vector2.zero, Vector2.zero);
+            var dhlg = digitRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            dhlg.spacing = 6f;
+            dhlg.childControlWidth = true; dhlg.childControlHeight = true;
+            dhlg.childForceExpandWidth = true; dhlg.childForceExpandHeight = true;
 
-            // Target Scrape Slot around the 4th digit!
-            var slotBox = UIBuilder.CreatePixelBox("ScrapeSlot", zoomTicket.transform, new Vector2(0.49f, 0.16f), new Vector2(0.63f, 0.84f), PixelBoxStyle.SpeechBubble);
-            _forgedDigitOldText = UIBuilder.CreateText("OldDigit", slotBox.transform, "1", 32, UIPalette.LacquerDark, TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero);
-
-            _forgedDigitNewRt = UIBuilder.CreateRect("NewDigitCutout", slotBox.transform, Vector2.zero, Vector2.one, new Vector2(_digitOffsetPx * 2f, 0f), new Vector2(_digitOffsetPx * 2f, 0f));
-            var newTxt = UIBuilder.CreateText("NewDigitTxt", _forgedDigitNewRt, "8", 32, new Color(0.55f, 0.08f, 0.10f, 0.85f), TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero);
-            newTxt.raycastTarget = false;
+            string[] sampleDigits = { "7", "9", "3", "SLOT", "6", "8" };
+            for (int i = 0; i < 6; i++)
+            {
+                if (sampleDigits[i] == "SLOT")
+                {
+                    var slotBox = UIBuilder.CreatePixelBox("ScrapeSlot", digitRow, Vector2.zero, Vector2.one, PixelBoxStyle.SpeechBubble);
+                    _forgedDigitOldText = UIBuilder.CreateText("OldDigit", slotBox.transform, "1", 32, UIPalette.LacquerDark, TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero);
+                    _forgedDigitNewRt = UIBuilder.CreateRect("NewDigitCutout", slotBox.transform, Vector2.zero, Vector2.one, new Vector2(_digitOffsetPx * 2f, 0f), new Vector2(_digitOffsetPx * 2f, 0f));
+                    var newTxt = UIBuilder.CreateText("NewDigitTxt", _forgedDigitNewRt, "8", 32, new Color(0.55f, 0.08f, 0.10f, 0.85f), TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero);
+                    newTxt.raycastTarget = false;
+                }
+                else
+                {
+                    var cell = new GameObject($"Dig_{i}", typeof(RectTransform));
+                    cell.transform.SetParent(digitRow, false);
+                    UIBuilder.CreateText("D", cell.transform, sampleDigits[i], 32, UIPalette.LacquerDark, TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero);
+                }
+            }
 
             var scrubPad = zoomTicket.gameObject.AddComponent<RazorScrubPad>();
             scrubPad.OnScrubDelta = delta =>
@@ -348,10 +367,10 @@ namespace Game4h15.Unity
                 anchorMin: new Vector2(0.03f, 0.21f), anchorMax: new Vector2(0.97f, 0.35f));
 
             // Alignment Nudge & Seal Controls
-            UIBuilder.CreatePixelButton("NudgeL", right.transform, "◄ LỆCH TRÁI", PixelButtonStyle.Wood, UIPalette.PaperLight,
+            UIBuilder.CreatePixelButton("NudgeL", right.transform, "<< TRÁI", PixelButtonStyle.Wood, UIPalette.PaperLight,
                 () => { _digitOffsetPx = Mathf.Max(-10, _digitOffsetPx - 1); RefreshForgeVisuals(); }, 16, new Vector2(0.04f, 0.04f), new Vector2(0.28f, 0.19f));
 
-            UIBuilder.CreatePixelButton("NudgeR", right.transform, "LỆCH PHẢI ►", PixelButtonStyle.Wood, UIPalette.PaperLight,
+            UIBuilder.CreatePixelButton("NudgeR", right.transform, "PHẢI >>", PixelButtonStyle.Wood, UIPalette.PaperLight,
                 () => { _digitOffsetPx = Mathf.Min(10, _digitOffsetPx + 1); RefreshForgeVisuals(); }, 16, new Vector2(0.30f, 0.04f), new Vector2(0.54f, 0.19f));
 
             UIBuilder.CreatePixelButton("SealSendBtn", right.transform, "ÉP KEO & TUỒN VÉ", PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () =>
@@ -415,12 +434,16 @@ namespace Game4h15.Unity
             }, 16, new Vector2(0.78f, 0.83f), new Vector2(0.97f, 0.95f));
 
             var paperBoard = UIBuilder.CreatePixelBox("LiveMicaBoard", card.transform, new Vector2(0.03f, 0.34f), new Vector2(0.97f, 0.79f), PixelBoxStyle.Paper);
-            _radioBoardText = UIBuilder.CreateText("BoardTxt", paperBoard.transform, "", 20, UIPalette.Ink, TextAnchor.UpperLeft);
+            UIBuilder.CreateScrollContainer("BoardScroll", paperBoard.transform, new Vector2(0.01f, 0.02f), new Vector2(0.99f, 0.98f), out var boardContent, transparentBg: true);
+            _radioBoardText = UIBuilder.CreateText("BoardTxt", boardContent, "", 18, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(8f, 4f));
+            _radioBoardText.gameObject.AddComponent<LayoutElement>().minHeight = 195f;
 
             var deskCheck = UIBuilder.CreatePixelBox("HeldTicketsCheck", card.transform, new Vector2(0.03f, 0.16f), new Vector2(0.97f, 0.32f), PixelBoxStyle.DeskMat);
-            _radioTicketCheckText = UIBuilder.CreateText("CheckTxt", deskCheck.transform, "", 18, UIPalette.PaperLight, TextAnchor.MiddleLeft);
+            UIBuilder.CreateScrollContainer("CheckScroll", deskCheck.transform, new Vector2(0.01f, 0.04f), new Vector2(0.99f, 0.96f), out var checkContent, transparentBg: true);
+            _radioTicketCheckText = UIBuilder.CreateText("CheckTxt", checkContent, "", 16, UIPalette.PaperLight, TextAnchor.UpperLeft, padding: new Vector2(8f, 2f));
+            _radioTicketCheckText.gameObject.AddComponent<LayoutElement>().minHeight = 64f;
 
-            var finBtn = UIBuilder.CreatePixelButton("OpenEveningBtn", card.transform, "MỞ SẠP CHIỀU ĐỔI SỐ TRÚNG (16:45) ▶", PixelButtonStyle.LeafGreen, Color.white, () =>
+            var finBtn = UIBuilder.CreatePixelButton("OpenEveningBtn", card.transform, "MỞ SẠP CHIỀU ĐỔI SỐ TRÚNG (16:45) >>", PixelButtonStyle.LeafGreen, Color.white, () =>
             {
                 _audio?.PlaySfx("sfx_ui_click");
                 CloseModal();
@@ -448,7 +471,7 @@ namespace Game4h15.Unity
                 string g4 = _radioRevealStep >= 5 ? d.Prize4[0] : ".....";
                 string g1 = _radioRevealStep >= 8 ? d.Prize1 : ".....";
                 string db = _radioRevealStep >= 9 ? $"<color=#9E1B22><b>{d.SpecialPrize}</b></color>" : "......";
-                board += $"• <b>{d.StationName}:</b>  G8 [<b>{g8}</b>]  ·  G7 [{g7}]  ·  G6 [{g6}]  ·  G5 [{g5}]  ·  G4 [{g4}]  ·  G1 [<b>{g1}</b>]  ·  ĐB [{db}]\n";
+                board += $"• <b>{d.StationName}:</b>  G8 [<b>{g8}</b>]  ·  G7 [{g7}]  ·  G6 [{g6}]  ·  G5 [{g5}]\n   G4 [{g4}]  ·  G1 [<b>{g1}</b>]  ·  ĐB [{db}]\n";
             }
             _radioBoardText.text = board;
 
@@ -471,7 +494,7 @@ namespace Game4h15.Unity
                     }
                     else if (p.IsWinner)
                     {
-                        check += $"<color=#88EE99><b>★ [{ht.Digits} TRÚNG {p.PrizeName}!]</b></color>   ";
+                        check += $"<color=#88EE99><b>[*] [{ht.Digits} TRÚNG {p.PrizeName}!]</b></color>   ";
                     }
                     else
                     {
@@ -602,7 +625,7 @@ namespace Game4h15.Unity
                     bool exposed = kv.Value == HidingSpot.Exposed;
                     string label = exposed
                         ? $"PHI TANG NGAY: {PoliceRaidEngine.FormatContraband(item)}!"
-                        : $"✓ Đã giấu kín {PoliceRaidEngine.FormatContraband(item)}";
+                        : $"[OK] Đã giấu kín {PoliceRaidEngine.FormatContraband(item)}";
                     UIBuilder.CreatePixelButton($"H_{item}", _raidContentRoot, label,
                         exposed ? PixelButtonStyle.RedLacquer : PixelButtonStyle.LeafGreen, Color.white, () =>
                         {
@@ -612,7 +635,7 @@ namespace Game4h15.Unity
                         }, 16);
                 }
 
-                UIBuilder.CreatePixelButton("FaceBtn", _raidContentRoot, "NGỒI NGAY NGẮN MỞ CỬA ĐÓN KIỂM TRA ▶", PixelButtonStyle.Gold, UIPalette.Ink, () =>
+                UIBuilder.CreatePixelButton("FaceBtn", _raidContentRoot, "NGỒI NGAY NGẮN MỞ CỬA ĐÓN KIỂM TRA >>", PixelButtonStyle.Gold, UIPalette.Ink, () =>
                 {
                     _session.FinishRaidHidingAndInspect();
                     if (!_session.PoliceRaid.CurrentRaid.IsActive) CloseModal();
@@ -658,18 +681,20 @@ namespace Game4h15.Unity
             var left = UIBuilder.CreatePixelBox("PaperLedger", card.transform, new Vector2(0.02f, 0.16f), new Vector2(0.49f, 0.87f), PixelBoxStyle.Paper);
             long dueTonight = st.GetWeeklyDebtInstallmentForDay(st.CurrentDay);
             string dueLine = dueTonight > 0
-                ? $"\n<color=#9E1B22><b>⚠ ĐẾN HẠN ĐÓNG GÓP NỢ TUẦN TỐI NAY: {dueTonight:N0} đ!</b></color>"
+                ? $"\n<color=#9E1B22><b>[!] ĐẾN HẠN ĐÓNG GÓP NỢ TUẦN TỐI NAY: {dueTonight:N0} đ!</b></color>"
                 : $"\nKỳ góp nợ kế tiếp: Ngày {st.GetNextDebtDueDay()}";
-            string notes = sum.Highlights.Count > 0 ? "\n\n<b>Ghi chép trong ngày:</b>\n• " + string.Join("\n• ", sum.Highlights.Take(3)) : "";
+            string notes = sum.Highlights.Count > 0 ? "\n\n<b>Ghi chép trong ngày:</b>\n- " + string.Join("\n- ", sum.Highlights.Take(3)) : "";
 
             string report =
                 $"<i>\"{sum.Headline}\"</i>\n\n" +
-                $"• Bán vé & đổi thưởng: <b>+{sum.TicketSalesProfit:N0} đ</b>\n" +
-                $"• Ôm vé ế (Trúng / Vốn): +{sum.HeldTicketWinnings:N0} / -{sum.HeldTicketLoss:N0} đ\n" +
-                $"• Phơi đề & làm ăn ngầm: <b>{(sum.LoDeNetProfit + sum.UnderworldNetProfit):N0} đ</b>\n" +
-                $"• Hao hụt & sinh hoạt gia đình: -{(sum.FraudLoss + sum.ExpensesAndFines):N0} đ\n" +
+                $"- Bán vé & đổi thưởng: <b>+{sum.TicketSalesProfit:N0} đ</b>\n" +
+                $"- Ôm vé ế (Trúng / Vốn): +{sum.HeldTicketWinnings:N0} / -{sum.HeldTicketLoss:N0} đ\n" +
+                $"- Phơi đề & làm ăn ngầm: <b>{(sum.LoDeNetProfit + sum.UnderworldNetProfit):N0} đ</b>\n" +
+                $"- Hao hụt & sinh hoạt gia đình: -{(sum.FraudLoss + sum.ExpensesAndFines):N0} đ\n" +
                 $"<b>TIỀN MẶT TRONG KÉT: <color=#9E1B22>{st.Money:N0} đ</color></b>" + dueLine + notes;
-            UIBuilder.CreateText("RepTxt", left.transform, report, 18, UIPalette.Ink, TextAnchor.UpperLeft);
+            UIBuilder.CreateScrollContainer("RepScroll", left.transform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.97f), out var repContent, transparentBg: true);
+            var repTxt = UIBuilder.CreateText("RepTxt", repContent, report, 17, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
+            repTxt.gameObject.AddComponent<LayoutElement>().minHeight = 310f;
 
             var right = UIBuilder.CreatePixelBox("ShopSide", card.transform, new Vector2(0.51f, 0.16f), new Vector2(0.98f, 0.87f), PixelBoxStyle.DeskMat);
             UIBuilder.CreateText("SH", right.transform, "SẮM ĐỒ NGHỀ SẠP & VAY NÓNG BẾN PHÀ", 16, UIPalette.GoldBright, TextAnchor.UpperCenter,
@@ -681,17 +706,17 @@ namespace Game4h15.Unity
                 bool owned = st.HasUpgrade(upg.Id);
                 var row = new GameObject($"U_{upg.Id}", typeof(RectTransform));
                 row.transform.SetParent(sc, false);
-                row.AddComponent<LayoutElement>().minHeight = 54f;
+                row.AddComponent<LayoutElement>().minHeight = 76f;
                 row.AddComponent<Image>().color = owned ? new Color(0.16f, 0.28f, 0.16f, 0.8f) : new Color(0f, 0f, 0f, 0.25f);
 
-                UIBuilder.CreateText("UT", row.transform, $"<b>{upg.Name}</b> ({SurvivalStats.FormatVnd(upg.Cost)})\n{upg.Description}", 18, UIPalette.PaperLight,
-                    TextAnchor.MiddleLeft, anchorMin: new Vector2(0.02f, 0f), anchorMax: new Vector2(0.75f, 1f));
+                UIBuilder.CreateText("UT", row.transform, $"<b>{upg.Name}</b> ({SurvivalStats.FormatVnd(upg.Cost)})\n{upg.Description}", 16, UIPalette.PaperLight,
+                    TextAnchor.MiddleLeft, anchorMin: new Vector2(0.02f, 0f), anchorMax: new Vector2(0.75f, 1f), padding: new Vector2(6f, 2f));
                 string uid = upg.Id;
                 var b = UIBuilder.CreatePixelButton("Buy", row.transform, owned ? "ĐÃ SẮM" : "SẮM",
                     owned ? PixelButtonStyle.Wood : PixelButtonStyle.Gold,
                     owned ? UIPalette.Paper : UIPalette.Ink,
                     () => { _audio?.PlaySfx("sfx_money_clink"); _session.BuyUpgrade(uid); OpenNightLedgerModal(); },
-                    16, new Vector2(0.77f, 0.14f), new Vector2(0.98f, 0.86f));
+                    16, new Vector2(0.77f, 0.16f), new Vector2(0.98f, 0.84f));
                 b.interactable = !owned && st.Money >= upg.Cost;
             }
 
@@ -707,8 +732,8 @@ namespace Game4h15.Unity
             }
 
             string nextLabel = dueTonight > 0
-                ? $"ĐÓNG GÓP NỢ ({SurvivalStats.FormatVnd(dueTonight)}) & QUA NGÀY MỚI ▶"
-                : (!st.IsEndlessMode && st.CurrentDay >= SurvivalStats.MaxDays ? "KHÉP LẠI 30 NGÀY BẾN SÔNG ▶" : $"TẮT ĐÈN NGỦ · SANG NGÀY {st.CurrentDay + 1} ▶");
+                ? $"ĐÓNG GÓP NỢ ({SurvivalStats.FormatVnd(dueTonight)}) & QUA NGÀY MỚI >>"
+                : (!st.IsEndlessMode && st.CurrentDay >= SurvivalStats.MaxDays ? "KHÉP LẠI 30 NGÀY BẾN SÔNG >>" : $"TẮT ĐÈN NGỦ · SANG NGÀY {st.CurrentDay + 1} >>");
 
             UIBuilder.CreatePixelButton("SleepBtn", card.transform, nextLabel, PixelButtonStyle.LeafGreen, Color.white, () =>
             {
@@ -740,13 +765,14 @@ namespace Game4h15.Unity
             foreach (var r in offer)
             {
                 var col = UIBuilder.CreatePixelBox($"R_{r.Id}", row, Vector2.zero, Vector2.one, PixelBoxStyle.Paper);
-                UIBuilder.CreateSprite("Charm", col.transform, new Vector2(0.35f, 0.70f), new Vector2(0.65f, 0.94f), "Sprites/Props/relic_charm");
+                col.gameObject.AddComponent<RectMask2D>();
+                UIBuilder.CreateSprite("Charm", col.transform, new Vector2(0.36f, 0.72f), new Vector2(0.64f, 0.95f), "Sprites/Props/relic_charm");
 
                 UIBuilder.CreateText("RN", col.transform, $"{r.Name.ToUpperInvariant()}\n[{r.TagVietnamese}]", 16, UIPalette.LacquerRed, TextAnchor.UpperCenter,
-                    useTitleFont: true, anchorMin: new Vector2(0.04f, 0.50f), anchorMax: new Vector2(0.96f, 0.69f));
+                    useTitleFont: true, anchorMin: new Vector2(0.04f, 0.55f), anchorMax: new Vector2(0.96f, 0.72f), padding: new Vector2(4f, 2f));
 
-                UIBuilder.CreateText("RE", col.transform, $"{r.MechanicalEffect}\n\n<i>\"{r.FlavorLine}\"</i>", 18, UIPalette.Ink, TextAnchor.UpperCenter,
-                    anchorMin: new Vector2(0.05f, 0.19f), anchorMax: new Vector2(0.95f, 0.51f));
+                UIBuilder.CreateText("RE", col.transform, $"{r.MechanicalEffect}\n\n<i>\"{r.FlavorLine}\"</i>", 16, UIPalette.Ink, TextAnchor.UpperCenter,
+                    anchorMin: new Vector2(0.05f, 0.17f), anchorMax: new Vector2(0.95f, 0.55f), padding: new Vector2(6f, 2f));
 
                 string rid = r.Id;
                 UIBuilder.CreatePixelButton("Pick", col.transform, "THỈNH VỀ SẠP", PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () =>
@@ -754,7 +780,7 @@ namespace Game4h15.Unity
                     _audio?.PlaySfx("sfx_win_chime");
                     CloseModal();
                     _session.PickDraftRelic(rid);
-                }, 16, new Vector2(0.10f, 0.04f), new Vector2(0.90f, 0.16f));
+                }, 16, new Vector2(0.08f, 0.03f), new Vector2(0.92f, 0.15f));
             }
 
             UIBuilder.CreatePixelButton("Skip", card.transform, "Không thỉnh thêm", PixelButtonStyle.Wood, UIPalette.Paper, () =>
@@ -786,8 +812,8 @@ namespace Game4h15.Unity
                 var r = RelicSynergyEngine.GetById(id);
                 if (r == null) continue;
                 var row = UIBuilder.CreatePixelBox($"Row_{r.Id}", c, Vector2.zero, Vector2.one, PixelBoxStyle.Paper);
-                row.gameObject.AddComponent<LayoutElement>().minHeight = 62f;
-                UIBuilder.CreateText("T", row.transform, $"<color=#9E1B22><b>{r.Name}</b> [{r.TagVietnamese}]</color>\n{r.MechanicalEffect}", 18, UIPalette.Ink);
+                row.gameObject.AddComponent<LayoutElement>().minHeight = 74f;
+                UIBuilder.CreateText("T", row.transform, $"<color=#9E1B22><b>{r.Name}</b> [{r.TagVietnamese}]</color>\n{r.MechanicalEffect}", 16, UIPalette.Ink);
             }
         }
 
@@ -811,8 +837,8 @@ namespace Game4h15.Unity
                 : $"Phần chia về tay: <color=#88EE99><b>+{h.ComputedPlayerCashDelta:N0} đ</b></color> ({h.CurrentDealRatio * 100f:0}%)";
 
             UIBuilder.CreateText("Body", card.transform,
-                $"<i>\"{h.LastNpcLine}\"</i>\n\nĐộ kiên nhẫn sắc mặt: <b>{h.Patience}/{h.MaxPatience}</b>   ·   {dealStr}",
-                20, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.26f, 0.36f), anchorMax: new Vector2(0.96f, 0.77f));
+                $"<i>\"{h.LastNpcLine}\"</i>\n\nĐộ kiên nhẫn sắc mặt: <b>{h.Patience}/{h.MaxPatience}</b>\n{dealStr}",
+                18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.26f, 0.36f), anchorMax: new Vector2(0.77f, 0.77f));
 
             UIBuilder.CreatePixelButton("Soft", card.transform, "KỲ KÈO NHẸ", PixelButtonStyle.Gold, UIPalette.Ink, () =>
             {
@@ -872,14 +898,16 @@ namespace Game4h15.Unity
             for (int i = 0; i < endingNames.Length; i++)
             {
                 bool got = m.UnlockedEndingIds.Contains(i + 1);
-                ends += got ? $"<color=#236B2A>✓ {endingNames[i]}</color>\n" : $"<color=#786E62>? {endingNames[i]}</color>\n";
+                ends += got ? $"<color=#236B2A>[OK] {endingNames[i]}</color>\n" : $"<color=#786E62>[?] {endingNames[i]}</color>\n";
             }
 
-            UIBuilder.CreateText("Body", card.transform,
+            UIBuilder.CreateScrollContainer("AlbScroll", card.transform, new Vector2(0.03f, 0.04f), new Vector2(0.97f, 0.85f), out var albC, transparentBg: true);
+            var albTxt = UIBuilder.CreateText("Body", albC,
                 $"Số lần mở sạp: <b>{m.TotalRunsPlayed}</b> · Kỷ lục trụ vững: <b>Ngày {m.HighestDayReached}</b> · Tháng Cô Hồn: <b>Cấp {m.MaxAscensionUnlocked}/5</b>\n" +
                 $"Sổ Mơ giải ứng: <b>{m.SolvedDreamIds.Count}/30</b> · Vía Quán từng thỉnh: <b>{m.DiscoveredRelicIds.Count}/15</b>\n\n" +
                 $"<b>TÁM ĐOẠN KẾT ĐỜI SẠP VÉ:</b>\n{ends}",
-                20, UIPalette.Ink, TextAnchor.UpperLeft, anchorMin: new Vector2(0.04f, 0.04f), anchorMax: new Vector2(0.96f, 0.85f));
+                18, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
+            albTxt.gameObject.AddComponent<LayoutElement>().minHeight = 320f;
         }
 
         public void OpenEndingModal()
@@ -896,12 +924,13 @@ namespace Game4h15.Unity
                 isOccult ? UIPalette.OccultGlow : UIPalette.GoldBright, TextAnchor.MiddleCenter,
                 useTitleFont: true, anchorMin: new Vector2(0.04f, 0.75f), anchorMax: new Vector2(0.96f, 0.94f), pixelShadow: true);
 
-            UIBuilder.CreateText("Story", card.transform, _session.EndingNarrative, 22, UIPalette.PaperLight, TextAnchor.MiddleCenter,
-                anchorMin: new Vector2(0.06f, 0.25f), anchorMax: new Vector2(0.94f, 0.73f));
+            UIBuilder.CreateScrollContainer("StoryScroll", card.transform, new Vector2(0.05f, 0.24f), new Vector2(0.95f, 0.74f), out var endC, transparentBg: true);
+            var endTxt = UIBuilder.CreateText("Story", endC, _session.EndingNarrative, 19, UIPalette.PaperLight, TextAnchor.UpperCenter, padding: new Vector2(8f, 6f));
+            endTxt.gameObject.AddComponent<LayoutElement>().minHeight = 180f;
 
             if (_session.CanContinueIntoEndless)
             {
-                UIBuilder.CreatePixelButton("EndlessBtn", card.transform, "LEO CẤP ĐẠI LÝ (ENDLESS) ▶", PixelButtonStyle.LeafGreen, Color.white, () =>
+                UIBuilder.CreatePixelButton("EndlessBtn", card.transform, "LEO CẤP ĐẠI LÝ (ENDLESS) >>", PixelButtonStyle.LeafGreen, Color.white, () =>
                 {
                     _audio?.PlaySfx("sfx_win_chime");
                     CloseModal();

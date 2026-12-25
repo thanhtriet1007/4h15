@@ -111,13 +111,16 @@ namespace Game4h15.Unity
             var rt = CreateRect(name, parent, anchorMin ?? Vector2.zero, anchorMax ?? Vector2.one, pad, -pad);
             var txt = rt.gameObject.AddComponent<Text>();
             txt.text = content;
-            // Use VT323 for Vietnamese diacritics so stacked accents (Ổ, Ồ, Ứ, Ệ) NEVER crush or clip!
+            // Use VT323 for ALL Vietnamese text so stacked accents (Ổ, Ồ, Ứ, Ệ) NEVER crush or clip!
             // Tiny5 is reserved strictly for pure numeric/ASCII stamps (logo "4h15", ticket digits, calendar numbers).
             bool useTiny5 = useTitleFont && IsPureAsciiOrNumeric(content);
             txt.font = useTiny5 ? AssetRegistry.TitleFont : AssetRegistry.BodyFont;
-            int resolvedSize = useTiny5 ? SnapFontSize(fontSize, true) : SnapFontSize(Mathf.Max(fontSize + 4, 20), false);
+            // Only boost VT323 slightly when acting as a title/button replacement for Tiny5; keep body sizes accurate so cards never overflow!
+            int resolvedSize = useTiny5
+                ? SnapFontSize(fontSize, true)
+                : SnapFontSize(useTitleFont ? fontSize + 2 : fontSize, false);
             txt.fontSize = resolvedSize;
-            txt.lineSpacing = useTiny5 ? 1.05f : 0.94f;
+            txt.lineSpacing = useTiny5 ? 1.04f : 0.92f;
             txt.color = color;
             txt.alignment = align;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -127,8 +130,8 @@ namespace Game4h15.Unity
             if (pixelShadow)
             {
                 var sh = rt.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0.06f, 0.04f, 0.04f, 0.88f);
-                float d = resolvedSize >= 32 ? 2f : 1f;
+                sh.effectColor = new Color(0.06f, 0.04f, 0.04f, 0.85f);
+                float d = resolvedSize >= 36 ? 2f : 1f;
                 sh.effectDistance = new Vector2(d, -d);
             }
             return txt;
@@ -181,11 +184,11 @@ namespace Game4h15.Unity
             return btn;
         }
 
-        public static RectTransform CreateScrollContainer(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, out Transform contentRoot)
+        public static RectTransform CreateScrollContainer(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, out Transform contentRoot, bool transparentBg = false)
         {
             var root = CreateRect(name, parent, anchorMin, anchorMax, Vector2.zero, Vector2.zero);
             var bg = root.gameObject.AddComponent<Image>();
-            bg.color = new Color(0.08f, 0.05f, 0.04f, 0.25f);
+            bg.color = transparentBg ? new Color(0f, 0f, 0f, 0f) : new Color(0.08f, 0.05f, 0.04f, 0.22f);
 
             var scroll = root.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
@@ -193,8 +196,7 @@ namespace Game4h15.Unity
             scroll.scrollSensitivity = 24f;
 
             var viewport = CreateRect("Viewport", root, Vector2.zero, Vector2.one, new Vector2(4, 4), new Vector2(-4, -4));
-            viewport.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.01f);
-            viewport.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            viewport.gameObject.AddComponent<RectMask2D>();
 
             var content = CreateRect("Content", viewport, new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero);
             content.pivot = new Vector2(0.5f, 1f);
@@ -224,12 +226,14 @@ namespace Game4h15.Unity
                 if (requested >= 20) return 24;
                 return 16;
             }
-            // VT323 crisp pixel tiers
-            if (requested >= 32) return 36;
+            // VT323 crisp pixel tiers (16, 18, 20, 22, 24, 28, 32)
+            if (requested >= 30) return 32;
             if (requested >= 26) return 28;
-            if (requested >= 22) return 24;
+            if (requested >= 23) return 24;
+            if (requested >= 21) return 22;
             if (requested >= 19) return 20;
-            return 18;
+            if (requested >= 17) return 18;
+            return 16;
         }
     }
 

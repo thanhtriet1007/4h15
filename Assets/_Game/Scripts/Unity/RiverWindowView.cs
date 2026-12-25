@@ -91,16 +91,17 @@ namespace Game4h15.Unity
             _npcPortraitRt = _npcPortraitImg.rectTransform;
 
             var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.24f), new Vector2(0.815f, 0.88f), PixelBoxStyle.SpeechBubble);
+            bubble.gameObject.AddComponent<RectMask2D>();
             var skipBtn = bubble.gameObject.AddComponent<Button>();
             skipBtn.transition = Selectable.Transition.None;
             skipBtn.onClick.AddListener(CompleteTypewriter);
 
             _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.02f, 0.74f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(10f, 4f));
+                useTitleFont: true, anchorMin: new Vector2(0.02f, 0.76f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(10f, 4f));
             _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.24f), anchorMax: new Vector2(0.98f, 0.76f), padding: new Vector2(10f, 2f));
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.22f), anchorMax: new Vector2(0.98f, 0.78f), padding: new Vector2(10f, 2f));
             _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.LowerLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.02f), anchorMax: new Vector2(0.98f, 0.26f), padding: new Vector2(10f, 4f));
+                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.02f), anchorMax: new Vector2(0.98f, 0.24f), padding: new Vector2(10f, 4f));
 
             // Storm Power Outage atmospheric darkness over window
             _powerOutageOverlay = UIBuilder.CreateDimmer("PowerOutageDim", win, new Color(0.03f, 0.02f, 0.03f, 0.62f));
