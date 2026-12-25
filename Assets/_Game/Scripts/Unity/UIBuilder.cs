@@ -46,7 +46,11 @@ namespace Game4h15.Unity
 
     /// <summary>
     /// Pixel-aligned 9-slice UI factory designed for a 960x540 (2x integer of 480x270) Canvas.
-    /// Strictly uses integer pixel font multiples (Tiny5: 16/24/32, VT323: 18/20/24/28) and crisp 1px pixel shadows.
+    /// Strictly snaps pixel fonts to exact integer multiples:
+    /// - Silkscreen (8px grid): 16 / 24 / 32 / 48 for lottery numbers & pure ASCII stamps
+    /// - FusionPixel-10px (10px grid): 20 / 30 for all Vietnamese body text & buttons
+    /// - FusionPixel-12px (12px grid): 24 / 36 for all Vietnamese headers & titles
+    /// Automatically enhances inline &lt;b&gt;...&lt;/b&gt; spans with high-contrast crimson/gold ink so bold text pops!
     /// </summary>
     public static class UIBuilder
     {
@@ -110,17 +114,34 @@ namespace Game4h15.Unity
             Vector2 pad = padding ?? new Vector2(8f, 4f);
             var rt = CreateRect(name, parent, anchorMin ?? Vector2.zero, anchorMax ?? Vector2.one, pad, -pad);
             var txt = rt.gameObject.AddComponent<Text>();
-            txt.text = content;
-            // Use VT323 for ALL Vietnamese text so stacked accents (Ổ, Ồ, Ứ, Ệ) NEVER crush or clip!
-            // Tiny5 is reserved strictly for pure numeric/ASCII stamps (logo "4h15", ticket digits, calendar numbers).
-            bool useTiny5 = useTitleFont && IsPureAsciiOrNumeric(content);
-            txt.font = useTiny5 ? AssetRegistry.TitleFont : AssetRegistry.BodyFont;
-            // Only boost VT323 slightly when acting as a title/button replacement for Tiny5; keep body sizes accurate so cards never overflow!
-            int resolvedSize = useTiny5
-                ? SnapFontSize(fontSize, true)
-                : SnapFontSize(useTitleFont ? fontSize + 2 : fontSize, false);
-            txt.fontSize = resolvedSize;
-            txt.lineSpacing = useTiny5 ? 1.04f : 0.92f;
+            txt.text = EnhanceBoldVisibility(content, color);
+
+            // 3-tier exact integer pixel font routing:
+            // 1. Pure ASCII/Numeric stamps (lottery 6-digits, "4h15", calendar day, "+10k"): Silkscreen @ 16/24/32/48
+            // 2. Vietnamese titles/headers (useTitleFont && fontSize >= 20): FusionPixel-12px @ 24/36
+            // 3. Vietnamese body, dialogue & compact buttons: FusionPixel-10px @ 20/30 (crystal-clear hỏi vs huyền!)
+            bool useDigitFont = useTitleFont && IsPureAsciiOrNumeric(content);
+            bool useHeadingFont = !useDigitFont && useTitleFont && fontSize >= 20;
+
+            if (useDigitFont)
+            {
+                txt.font = AssetRegistry.TitleFont;
+                txt.fontSize = SnapDigitFontSize(fontSize);
+                txt.lineSpacing = 1.05f;
+            }
+            else if (useHeadingFont)
+            {
+                txt.font = AssetRegistry.HeadingFont;
+                txt.fontSize = fontSize >= 32 ? 36 : 24;
+                txt.lineSpacing = 0.96f;
+            }
+            else
+            {
+                txt.font = AssetRegistry.BodyFont;
+                txt.fontSize = fontSize >= 28 ? 30 : 20;
+                txt.lineSpacing = 0.94f;
+            }
+
             txt.color = color;
             txt.alignment = align;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -130,11 +151,83 @@ namespace Game4h15.Unity
             if (pixelShadow)
             {
                 var sh = rt.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0.06f, 0.04f, 0.04f, 0.85f);
-                float d = resolvedSize >= 36 ? 2f : 1f;
+                sh.effectColor = new Color(0.06f, 0.04f, 0.04f, 0.88f);
+                float d = txt.fontSize >= 36 ? 2f : 1f;
                 sh.effectDistance = new Vector2(d, -d);
             }
             return txt;
+        }
+
+        /// <summary>
+        /// Dynamically updates a Text component while applying automatic high-contrast bold highlighting.
+        /// </summary>
+        public static void SetStyledText(Text txt, string content)
+        {
+            if (txt == null) return;
+            txt.text = EnhanceBoldVisibility(content, txt.color);
+        }
+
+        /// <summary>
+        /// Pixel bitmap fonts have no separate heavy Bold face, so raw Unity faux-bold barely shifts 1px.
+        /// This wraps uncolored &lt;b&gt;...&lt;/b&gt; spans in high-contrast ink (crimson on parchment, bright gold on dark wood)
+        /// so emphasized numbers, names, and warnings pop off the screen instantly!
+        /// </summary>
+        public static string EnhanceBoldVisibility(string content, Color baseColor)
+        {
+            if (string.IsNullOrEmpty(content) || content.IndexOf("<b>", StringComparison.Ordinal) < 0)
+                return content;
+
+            bool darkInkOnLightBg = (baseColor.r * 0.299f + baseColor.g * 0.587f + baseColor.b * 0.114f) < 0.45f;
+            string accentHex = darkInkOnLightBg ? "#96141A" : "#FFE67A";
+
+            var sb = new System.Text.StringBuilder(content.Length + 48);
+            int idx = 0;
+            while (idx < content.Length)
+            {
+                int bStart = content.IndexOf("<b>", idx, StringComparison.Ordinal);
+                if (bStart < 0)
+                {
+                    sb.Append(content, idx, content.Length - idx);
+                    break;
+                }
+                int bEnd = content.IndexOf("</b>", bStart + 3, StringComparison.Ordinal);
+                if (bEnd < 0)
+                {
+                    sb.Append(content, idx, content.Length - idx);
+                    break;
+                }
+
+                sb.Append(content, idx, bStart - idx);
+                string inner = content.Substring(bStart + 3, bEnd - (bStart + 3));
+
+                // Check if already inside an active <color=...> tag or containing its own <color=...>
+                string before = content.Substring(0, bStart);
+                int lastColorOpen = before.LastIndexOf("<color=", StringComparison.Ordinal);
+                int lastColorClose = before.LastIndexOf("</color>", StringComparison.Ordinal);
+                bool insideColor = lastColorOpen > lastColorClose;
+                bool hasInnerColor = inner.IndexOf("<color=", StringComparison.Ordinal) >= 0;
+
+                if (insideColor || hasInnerColor)
+                {
+                    sb.Append("<b>").Append(inner).Append("</b>");
+                }
+                else
+                {
+                    sb.Append("<color=").Append(accentHex).Append("><b>").Append(inner).Append("</b></color>");
+                }
+
+                idx = bEnd + 4;
+            }
+            return sb.ToString();
+        }
+
+        private static int SnapDigitFontSize(int requested)
+        {
+            if (requested >= 40) return 48;
+            if (requested >= 28) return 32;
+            if (requested >= 20) return 24;
+            if (requested <= 10) return 8;
+            return 16;
         }
 
         private static bool IsPureAsciiOrNumeric(string s)
@@ -178,8 +271,10 @@ namespace Game4h15.Unity
                 btn.onClick.AddListener(() => onClick());
 
             bool darkText = (textColor.r + textColor.g + textColor.b) < 1.1f;
-            var txt = CreateText("Label", rt, label, fontSize, textColor, TextAnchor.MiddleCenter,
-                useTitleFont: !useBodyFont, pixelShadow: !darkText, padding: new Vector2(4f, 2f));
+            // Keep button labels at crisp 20px FusionPixel-10px (or Silkscreen for pure ASCII like "+10k", "?")
+            int btnFont = fontSize >= 24 ? fontSize : 16;
+            var txt = CreateText("Label", rt, label, btnFont, textColor, TextAnchor.MiddleCenter,
+                useTitleFont: !useBodyFont, pixelShadow: !darkText, padding: new Vector2(3f, 2f));
             txt.raycastTarget = false;
             return btn;
         }
@@ -215,25 +310,6 @@ namespace Game4h15.Unity
             scroll.content = content;
             contentRoot = content;
             return root;
-        }
-
-        private static int SnapFontSize(int requested, bool isTiny5)
-        {
-            if (isTiny5)
-            {
-                if (requested >= 40) return 48;
-                if (requested >= 28) return 32;
-                if (requested >= 20) return 24;
-                return 16;
-            }
-            // VT323 crisp pixel tiers (16, 18, 20, 22, 24, 28, 32)
-            if (requested >= 30) return 32;
-            if (requested >= 26) return 28;
-            if (requested >= 23) return 24;
-            if (requested >= 21) return 22;
-            if (requested >= 19) return 20;
-            if (requested >= 17) return 18;
-            return 16;
         }
     }
 

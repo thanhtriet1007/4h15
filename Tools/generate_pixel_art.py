@@ -560,12 +560,9 @@ def generate_kiosk_and_props():
         d.ellipse([21, 50, 33, 55], fill=P["leaf_mid"])
         d.line([(16, 57), (38, 57)], fill=primary)
         d.line([(19, 61), (35, 61)], fill=accent)
-        # Subtle guilloche wave background behind 6 digits area
-        for gx in range(48, 146, 3):
-            gy = int(50 + math.sin(gx * 0.25) * 4)
-            d.point((gx, gy), fill=lerp_col(bg_col, primary, 0.45))
-        # Number box frame
-        d.rectangle([46, 36, 147, 62], outline=accent)
+        # Clean, high-contrast bright paper number box (no noisy dots behind digits!)
+        d.rectangle([45, 30, 148, 66], fill=(255, 253, 246, 255), outline=accent)
+        d.rectangle([46, 31, 147, 65], outline=lerp_col(bg_col, primary, 0.28))
         # Corner ornaments
         for cx, cy in [(9, 9), (146, 9), (9, 66), (146, 66)]:
             d.rectangle([cx, cy, cx + 4, cy + 4], fill=accent)

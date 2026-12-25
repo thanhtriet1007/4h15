@@ -91,14 +91,14 @@ namespace Game4h15.Unity
 
             BuildPermanentLeftToolDock();
 
-            _mainMatRoot = UIBuilder.CreateRect("MainDeskMat", _tableRoot, new Vector2(0.145f, 0.0f), new Vector2(1.0f, 1.0f), Vector2.zero, Vector2.zero);
-            _sideBookRoot = UIBuilder.CreateRect("HalfDeskBook", _tableRoot, new Vector2(0.565f, 0.0f), new Vector2(1.0f, 1.0f), Vector2.zero, Vector2.zero);
+            _mainMatRoot = UIBuilder.CreateRect("MainDeskMat", _tableRoot, new Vector2(0.150f, 0.0f), new Vector2(1.0f, 1.0f), Vector2.zero, Vector2.zero);
+            _sideBookRoot = UIBuilder.CreateRect("HalfDeskBook", _tableRoot, new Vector2(0.568f, 0.0f), new Vector2(1.0f, 1.0f), Vector2.zero, Vector2.zero);
             _sideBookRoot.gameObject.SetActive(false);
         }
 
         private void BuildPermanentLeftToolDock()
         {
-            var dock = UIBuilder.CreatePixelBox("LeftDeskDock", _tableRoot, new Vector2(0.0f, 0.0f), new Vector2(0.135f, 1.0f), PixelBoxStyle.Wood);
+            var dock = UIBuilder.CreatePixelBox("LeftDeskDock", _tableRoot, new Vector2(0.0f, 0.0f), new Vector2(0.142f, 1.0f), PixelBoxStyle.Wood);
             var vlg = dock.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(6, 6, 6, 6);
             vlg.spacing = 5f;
@@ -235,7 +235,7 @@ namespace Game4h15.Unity
                 {
                     var row = new GameObject($"D_{e.Id}", typeof(RectTransform));
                     row.transform.SetParent(content, false);
-                    row.AddComponent<LayoutElement>().minHeight = 44f;
+                    row.AddComponent<LayoutElement>().minHeight = 56f;
                     row.AddComponent<Image>().color = e.Id % 2 == 0 ? new Color(1f, 1f, 1f, 0.35f) : new Color(0f, 0f, 0f, 0.05f);
                     string nums = string.Join(", ", e.LuckyNumbers);
                     UIBuilder.CreateText("T", row.transform,
@@ -264,7 +264,7 @@ namespace Game4h15.Unity
                     var d = kv.Value;
                     var block = new GameObject($"St_{d.StationCode}", typeof(RectTransform));
                     block.transform.SetParent(dContent, false);
-                    block.AddComponent<LayoutElement>().minHeight = 152f;
+                    block.AddComponent<LayoutElement>().minHeight = 192f;
                     block.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.42f);
 
                     string g4Line1 = string.Join(" · ", d.Prize4.Take(4));
@@ -493,11 +493,11 @@ namespace Game4h15.Unity
                 new Vector2(0.03f, ticketMinY), new Vector2(ticketMaxX, 0.95f), st.TicketSpritePath, preserveAspect: false);
 
             UIBuilder.CreateText("THeader", ticketRect.transform,
-                $"<b>{ticket.StationName.ToUpperInvariant()} · {ticket.SerialCode} · NGÀY {ticket.DrawDay}</b>",
-                16, UIPalette.Ink, TextAnchor.MiddleCenter, anchorMin: new Vector2(0.05f, 0.70f), anchorMax: new Vector2(0.95f, 0.92f), padding: Vector2.zero);
+                $"{ticket.StationName.ToUpperInvariant()} · {ticket.SerialCode} · NGÀY {ticket.DrawDay}",
+                16, UIPalette.PaperLight, TextAnchor.MiddleCenter, anchorMin: new Vector2(0.06f, 0.68f), anchorMax: new Vector2(0.94f, 0.91f), pixelShadow: true, padding: Vector2.zero);
 
-            UIBuilder.CreateText("TDigits", ticketRect.transform, ticket.Digits, 24, UIPalette.LacquerDark, TextAnchor.MiddleCenter,
-                useTitleFont: true, anchorMin: new Vector2(0.30f, 0.16f), anchorMax: new Vector2(0.92f, 0.66f), padding: Vector2.zero);
+            UIBuilder.CreateText("TDigits", ticketRect.transform, ticket.Digits, 24, new Color(0.50f, 0.05f, 0.08f, 1f), TextAnchor.MiddleCenter,
+                useTitleFont: true, anchorMin: new Vector2(0.28f, 0.16f), anchorMax: new Vector2(0.93f, 0.63f), padding: Vector2.zero);
 
             // UV Security Lotus Watermark (ONLY glows when UV flashlight is dragged over the ticket!)
             _uvOverlayImg = UIBuilder.CreateSprite("UVWatermark", ticketRect.transform, Vector2.zero, Vector2.one,
@@ -882,10 +882,10 @@ namespace Game4h15.Unity
             btn.onClick.AddListener(() => onClick?.Invoke());
 
             string badge = selected ? " [OK]" : "";
-            UIBuilder.CreateText("St", go.transform, $"{ticket.StationCode}{badge}", 16, UIPalette.PaperLight, TextAnchor.MiddleLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.07f, 0.64f), anchorMax: new Vector2(0.92f, 0.92f), pixelShadow: true, padding: Vector2.zero);
-            UIBuilder.CreateText("Num", go.transform, ticket.Digits, 16, UIPalette.LacquerDark, TextAnchor.MiddleCenter,
-                useTitleFont: true, anchorMin: new Vector2(0.30f, 0.14f), anchorMax: new Vector2(0.91f, 0.60f), padding: Vector2.zero);
+            UIBuilder.CreateText("St", go.transform, $"{ticket.StationCode}{badge}", 8, UIPalette.PaperLight, TextAnchor.MiddleLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.06f, 0.68f), anchorMax: new Vector2(0.94f, 0.90f), pixelShadow: true, padding: Vector2.zero);
+            UIBuilder.CreateText("Num", go.transform, ticket.Digits, 16, new Color(0.50f, 0.05f, 0.08f, 1f), TextAnchor.MiddleCenter,
+                useTitleFont: true, anchorMin: new Vector2(0.28f, 0.16f), anchorMax: new Vector2(0.93f, 0.63f), padding: Vector2.zero);
         }
 
         private void Update()

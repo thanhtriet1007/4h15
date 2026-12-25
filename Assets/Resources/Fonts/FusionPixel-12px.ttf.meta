@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 41500000000000000000000000000202
+guid: 41500000000000000000000000000302
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - VT323
+  - Fusion Pixel 12px Proportional latin
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 2

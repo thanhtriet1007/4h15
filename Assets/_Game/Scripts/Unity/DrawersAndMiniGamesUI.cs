@@ -145,7 +145,7 @@ namespace Game4h15.Unity
                 18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.38f, 0.35f), anchorMax: new Vector2(0.96f, 0.62f));
 
             string ascText = _session.Meta.SelectedAscension == 0
-                ? "ĐỘ KHÓ: BẾN ĐÒ THƯỜNG"
+                ? "CHẾ ĐỘ: BẾN ĐÒ THƯỜNG"
                 : $"THÁNG CÔ HỒN · CẤP {_session.Meta.SelectedAscension}";
             UIBuilder.CreatePixelButton("AscToggle", card.transform, ascText, PixelButtonStyle.Wood, UIPalette.GoldBright, () =>
             {
@@ -153,13 +153,13 @@ namespace Game4h15.Unity
                 int maxA = Math.Max(0, _session.Meta.MaxAscensionUnlocked);
                 _session.Meta.SelectedAscension = maxA == 0 ? 0 : (_session.Meta.SelectedAscension + 1) % (maxA + 1);
                 OpenTitleScreen();
-            }, 16, new Vector2(0.38f, 0.25f), new Vector2(0.70f, 0.34f));
+            }, 16, new Vector2(0.38f, 0.25f), new Vector2(0.73f, 0.34f));
 
             UIBuilder.CreatePixelButton("AlbumBtn", card.transform, "TỦ KỶ VẬT", PixelButtonStyle.Gold, UIPalette.Ink, () =>
             {
                 _audio?.PlaySfx("sfx_paper_slide");
                 OpenMetaAlbumModal();
-            }, 16, new Vector2(0.72f, 0.25f), new Vector2(0.95f, 0.34f));
+            }, 16, new Vector2(0.75f, 0.25f), new Vector2(0.95f, 0.34f));
 
             UIBuilder.CreatePixelButton("StartBtn", card.transform, "MỞ SẠP MỚI", PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () =>
             {
@@ -368,12 +368,12 @@ namespace Game4h15.Unity
 
             // Alignment Nudge & Seal Controls
             UIBuilder.CreatePixelButton("NudgeL", right.transform, "<< TRÁI", PixelButtonStyle.Wood, UIPalette.PaperLight,
-                () => { _digitOffsetPx = Mathf.Max(-10, _digitOffsetPx - 1); RefreshForgeVisuals(); }, 16, new Vector2(0.04f, 0.04f), new Vector2(0.28f, 0.19f));
+                () => { _digitOffsetPx = Mathf.Max(-10, _digitOffsetPx - 1); RefreshForgeVisuals(); }, 16, new Vector2(0.03f, 0.04f), new Vector2(0.25f, 0.19f));
 
             UIBuilder.CreatePixelButton("NudgeR", right.transform, "PHẢI >>", PixelButtonStyle.Wood, UIPalette.PaperLight,
-                () => { _digitOffsetPx = Mathf.Min(10, _digitOffsetPx + 1); RefreshForgeVisuals(); }, 16, new Vector2(0.30f, 0.04f), new Vector2(0.54f, 0.19f));
+                () => { _digitOffsetPx = Mathf.Min(10, _digitOffsetPx + 1); RefreshForgeVisuals(); }, 16, new Vector2(0.27f, 0.04f), new Vector2(0.49f, 0.19f));
 
-            UIBuilder.CreatePixelButton("SealSendBtn", right.transform, "ÉP KEO & TUỒN VÉ", PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () =>
+            UIBuilder.CreatePixelButton("SealSendBtn", right.transform, "ÉP & TUỒN VÉ", PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () =>
             {
                 _audio?.PlaySfx("sfx_paper_slide");
                 float scrapeScore = _paperTorn ? 0.05f : Mathf.Clamp01(1f - _inkRemaining01 * 1.2f) * (1f - _paperTearStress01 * 0.35f);
@@ -385,8 +385,8 @@ namespace Game4h15.Unity
                 _paperTorn = false;
                 _digitOffsetPx = 6;
                 RefreshForgeVisuals();
-                if (_forgeReadoutText != null) _forgeReadoutText.text = res;
-            }, 16, new Vector2(0.56f, 0.04f), new Vector2(0.96f, 0.19f));
+                UIBuilder.SetStyledText(_forgeReadoutText, res);
+            }, 16, new Vector2(0.51f, 0.04f), new Vector2(0.97f, 0.19f));
 
             RefreshForgeVisuals();
         }
@@ -404,9 +404,9 @@ namespace Game4h15.Unity
             if (_forgeReadoutText != null)
             {
                 if (_paperTorn)
-                    _forgeReadoutText.text = "<color=#FF5555>RÁCH THỦNG GIẤY RỒI! Tuồn tờ này đi chắc chắn bị lộ!</color>";
+                    UIBuilder.SetStyledText(_forgeReadoutText, "<color=#FF5555><b>RÁCH THỦNG GIẤY RỒI!</b> Tuồn tờ này đi chắc chắn bị lộ!</color>");
                 else
-                    _forgeReadoutText.text = $"Chà/chạm lên ô số để cạo mực ({(1f - _inkRemaining01) * 100f:0}%) · Mòn giấy: {_paperTearStress01 * 100f:0}% · Căn lề: {(_digitOffsetPx == 0 ? "<color=#88EE99>CHUẨN</color>" : _digitOffsetPx + "px")}";
+                    UIBuilder.SetStyledText(_forgeReadoutText, $"Chà/chạm ô số để cạo mực ({(1f - _inkRemaining01) * 100f:0}%) · Mòn giấy: {_paperTearStress01 * 100f:0}% · Căn lề: {(_digitOffsetPx == 0 ? "<color=#88EE99><b>CHUẨN</b></color>" : _digitOffsetPx + "px")}");
             }
         }
 
@@ -473,7 +473,7 @@ namespace Game4h15.Unity
                 string db = _radioRevealStep >= 9 ? $"<color=#9E1B22><b>{d.SpecialPrize}</b></color>" : "......";
                 board += $"• <b>{d.StationName}:</b>  G8 [<b>{g8}</b>]  ·  G7 [{g7}]  ·  G6 [{g6}]  ·  G5 [{g5}]\n   G4 [{g4}]  ·  G1 [<b>{g1}</b>]  ·  ĐB [{db}]\n";
             }
-            _radioBoardText.text = board;
+            UIBuilder.SetStyledText(_radioBoardText, board);
 
             // Live suspense check on player's held tickets & Lô Đề!
             string check = "";
@@ -517,7 +517,7 @@ namespace Game4h15.Unity
                 }
             }
 
-            if (_radioTicketCheckText != null) _radioTicketCheckText.text = check;
+            if (_radioTicketCheckText != null) UIBuilder.SetStyledText(_radioTicketCheckText, check);
             if (_radioFinishBtnObj != null) _radioFinishBtnObj.SetActive(_radioRevealStep >= 9);
         }
 
@@ -541,10 +541,10 @@ namespace Game4h15.Unity
             UIBuilder.CreatePixelButton("B1", card.transform, "THẮP BA NÉN NHANG THƠM", PixelButtonStyle.Gold, UIPalette.Ink,
                 () => { _audio?.PlaySfx("sfx_match_incense"); _session.PerformAltarOffering("incense"); OpenAltarModal(); }, 16, new Vector2(0.39f, 0.31f), new Vector2(0.96f, 0.43f));
 
-            UIBuilder.CreatePixelButton("B2", card.transform, "CHÂM LY CÀ PHÊ SỮA ĐÁ (15.000đ)", PixelButtonStyle.Wood, UIPalette.PaperLight,
+            UIBuilder.CreatePixelButton("B2", card.transform, "CÀ PHÊ SỮA ĐÁ (15k)", PixelButtonStyle.Wood, UIPalette.PaperLight,
                 () => { _audio?.PlaySfx("sfx_money_clink"); _session.PerformAltarOffering("coffee"); OpenAltarModal(); }, 16, new Vector2(0.39f, 0.17f), new Vector2(0.96f, 0.29f));
 
-            UIBuilder.CreatePixelButton("B3", card.transform, "DÂNG NẢI CHUỐI XIÊM CHÍN (35.000đ)", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+            UIBuilder.CreatePixelButton("B3", card.transform, "DÂNG NẢI CHUỐI XIÊM (35k)", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                 () => { _audio?.PlaySfx("sfx_win_chime"); _session.PerformAltarOffering("banana"); OpenAltarModal(); }, 16, new Vector2(0.39f, 0.03f), new Vector2(0.96f, 0.15f));
         }
 
@@ -612,7 +612,7 @@ namespace Game4h15.Unity
 
             if (raid.InPanicHidePhase)
             {
-                _raidCountdownText.text = $"<b>KIỂM TRA ĐỘT XUẤT!</b>\n{raid.InspectorLine}\nCòn <b>{raid.HideTimeRemaining:0.0} giây</b> trước khi cán bộ bước vô sạp!";
+                UIBuilder.SetStyledText(_raidCountdownText, $"<b>KIỂM TRA ĐỘT XUẤT!</b>\n{raid.InspectorLine}\nCòn <b>{raid.HideTimeRemaining:0.0} giây</b> trước khi cán bộ bước vô sạp!");
 
                 var vlg = _raidContentRoot.gameObject.GetComponent<VerticalLayoutGroup>() ?? _raidContentRoot.gameObject.AddComponent<VerticalLayoutGroup>();
                 vlg.spacing = 6f;
@@ -644,7 +644,7 @@ namespace Game4h15.Unity
             }
             else if (raid.FoundEvidence.Count > 0)
             {
-                _raidCountdownText.text = $"<b>BỊ BẮT QUẢ TANG!</b>\n{raid.InspectorLine}";
+                UIBuilder.SetStyledText(_raidCountdownText, $"<b>BỊ BẮT QUẢ TANG!</b>\n{raid.InspectorLine}");
                 var oldVlg = _raidContentRoot.gameObject.GetComponent<VerticalLayoutGroup>();
                 if (oldVlg != null) Destroy(oldVlg);
 
@@ -706,7 +706,7 @@ namespace Game4h15.Unity
                 bool owned = st.HasUpgrade(upg.Id);
                 var row = new GameObject($"U_{upg.Id}", typeof(RectTransform));
                 row.transform.SetParent(sc, false);
-                row.AddComponent<LayoutElement>().minHeight = 76f;
+                row.AddComponent<LayoutElement>().minHeight = 90f;
                 row.AddComponent<Image>().color = owned ? new Color(0.16f, 0.28f, 0.16f, 0.8f) : new Color(0f, 0f, 0f, 0.25f);
 
                 UIBuilder.CreateText("UT", row.transform, $"<b>{upg.Name}</b> ({SurvivalStats.FormatVnd(upg.Cost)})\n{upg.Description}", 16, UIPalette.PaperLight,
@@ -812,7 +812,7 @@ namespace Game4h15.Unity
                 var r = RelicSynergyEngine.GetById(id);
                 if (r == null) continue;
                 var row = UIBuilder.CreatePixelBox($"Row_{r.Id}", c, Vector2.zero, Vector2.one, PixelBoxStyle.Paper);
-                row.gameObject.AddComponent<LayoutElement>().minHeight = 74f;
+                row.gameObject.AddComponent<LayoutElement>().minHeight = 88f;
                 UIBuilder.CreateText("T", row.transform, $"<color=#9E1B22><b>{r.Name}</b> [{r.TagVietnamese}]</color>\n{r.MechanicalEffect}", 16, UIPalette.Ink);
             }
         }
@@ -976,7 +976,7 @@ namespace Game4h15.Unity
             {
                 _swapTimer -= dt;
                 if (_swapTimerText != null)
-                    _swapTimerText.text = $"ÔNG TƯ ĐANG NGÓ RA BẾN SÔNG — CÒN <b>{Mathf.Max(0f, _swapTimer):0.0}s</b>!!";
+                    UIBuilder.SetStyledText(_swapTimerText, $"ÔNG TƯ ĐANG NGÓ RA BẾN SÔNG — CÒN <b>{Mathf.Max(0f, _swapTimer):0.0}s</b>!!");
                 if (_swapTimer <= 0f)
                 {
                     CloseModal();
@@ -989,7 +989,7 @@ namespace Game4h15.Unity
                 var raid = _session.PoliceRaid.CurrentRaid;
                 raid.HideTimeRemaining -= dt;
                 if (_raidCountdownText != null)
-                    _raidCountdownText.text = $"<b>KIỂM TRA ĐỘT XUẤT!</b>\n{raid.InspectorLine}\nCòn <b>{Mathf.Max(0f, raid.HideTimeRemaining):0.0} giây</b> trước khi cán bộ bước vô sạp!";
+                    UIBuilder.SetStyledText(_raidCountdownText, $"<b>KIỂM TRA ĐỘT XUẤT!</b>\n{raid.InspectorLine}\nCòn <b>{Mathf.Max(0f, raid.HideTimeRemaining):0.0} giây</b> trước khi cán bộ bước vô sạp!");
                 if (raid.HideTimeRemaining <= 0f)
                 {
                     _session.FinishRaidHidingAndInspect();

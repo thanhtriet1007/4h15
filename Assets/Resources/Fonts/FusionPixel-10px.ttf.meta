@@ -1,15 +1,15 @@
 fileFormatVersion: 2
-guid: 41500000000000000000000000000201
+guid: 41500000000000000000000000000301
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
-  fontSize: 24
+  fontSize: 20
   forceTextureCase: -2
   characterSpacing: 0
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Tiny5
+  - Fusion Pixel 10px Proportional latin
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 2
