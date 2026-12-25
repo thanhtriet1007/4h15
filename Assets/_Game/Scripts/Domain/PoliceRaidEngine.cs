@@ -49,8 +49,12 @@ namespace Game4h15.Domain
                 InPanicHidePhase = true,
                 HideTimeRemaining = Math.Max(2.2f, baseTime + extraHideSeconds - ascPenalty),
                 InspectorLine = hasEarlyWarning
-                    ? "Thằng Tí đạp xe hét lớn: 'CHỦ QUẦY ƠI! VỎ LÃI CÔNG AN ĐANG CẬP BẾN!!' — Giấu tang vật ngay!"
-                    : "TIẾNG CÒI HÚ SÁT BẾN ĐÒ! Trung Úy Hùng bước lên cầu gỗ — CHỈ CÒN VÀI GIÂY ĐỂ GIẤU ĐỒ!"
+                    ? GameLocalization.T(
+                        "Thằng Tí đạp xe hét lớn: 'CHỦ QUẦY ƠI! VỎ LÃI CÔNG AN ĐANG CẬP BẾN!!' — Giấu tang vật ngay!",
+                        "Little Ti yells from his bike: 'BOSS! POLICE BOAT DOCKING AT THE PIER!!' — Hide contraband NOW!")
+                    : GameLocalization.T(
+                        "TIẾNG CÒI HÚ SÁT BẾN ĐÒ! Trung Úy Hùng bước lên cầu gỗ — CHỈ CÒN VÀI GIÂY ĐỂ GIẤU ĐỒ!",
+                        "SIRENS AT THE FERRY PIER! Lt. Hung is stepping onto the dock — ONLY SECONDS TO HIDE CONTRABAND!")
             };
 
             if (stats.UnlockedLoDe || underworld.ActiveLoDeBets.Count > 0)
@@ -206,10 +210,10 @@ namespace Game4h15.Domain
         {
             switch (kind)
             {
-                case ContrabandKind.LoDeNotebook: return "Sổ Ghi Lô Đề";
-                case ContrabandKind.CounterfeitKit: return "Bộ Dao Lam Chế Vé Giả";
-                case ContrabandKind.SwappedTicket: return "Vé Số Tráo Của Khách";
-                default: return "Tang vật";
+                case ContrabandKind.LoDeNotebook: return GameLocalization.T("Sổ Ghi Lô Đề", "Underground Betting Ledger");
+                case ContrabandKind.CounterfeitKit: return GameLocalization.T("Bộ Dao Lam Chế Vé Giả", "Razor Forgery Kit");
+                case ContrabandKind.SwappedTicket: return GameLocalization.T("Vé Số Tráo Của Khách", "Swapped Winning Ticket");
+                default: return GameLocalization.T("Tang vật", "Contraband");
             }
         }
     }

@@ -93,6 +93,25 @@ namespace Game4h15.Domain
         {
             Meta = meta ?? new MetaProfile();
             Meta.EnsureListsNonNull();
+            if (!string.IsNullOrEmpty(Meta.Language))
+                GameLocalization.SetLanguageCode(Meta.Language);
+        }
+
+        public void ToggleLanguage()
+        {
+            GameLocalization.Toggle();
+            if (Meta != null) Meta.Language = GameLocalization.LanguageCode;
+            if (TodayPaper != null && Stats != null)
+            {
+                TodayPaper = MorningNewspaperEngine.GenerateMorningPaper(
+                    Stats.CurrentDay, Stats, Stats.Blackboard, ActiveWeeklyModifier, IsPowerOutageToday);
+            }
+            if (Phase == DayPhase.Ending && ActiveEnding != EndingType.None)
+            {
+                EndingTitle = GameLocalization.EndingTitle(ActiveEnding);
+                EndingNarrative = GameLocalization.EndingNarrative(ActiveEnding);
+            }
+            OnStateChanged?.Invoke();
         }
 
         public void StartNewGame(int seed = 415, int ascensionLevel = -1, bool isDailyChallenge = false)
@@ -311,24 +330,37 @@ namespace Game4h15.Domain
             long bill1 = morningBills[(day + 1) % morningBills.Length];
             if (bill1 < reqCnt1 * 10000) bill1 = 50000;
 
-            string[] dreamOpeners =
-            {
-                $"Chủ quầy ơi! Đêm qua tui chiêm bao thấy '{dream1.Title.ToLowerInvariant()}' rõ mồn một. Lựa giùm tui {reqCnt1} tờ hợp số chiều nay nghen!",
-                $"Hồi khuya mơ thấy '{dream1.Title.ToLowerInvariant()}' giật mình thức trắng luôn, coi Sổ Mơ lấy giùm chú {reqCnt1} tờ may mắn coi!",
-                $"Nghe bà con đồn sạp này giải mộng mát tay lắm! Tui mới mơ thấy '{dream1.Title.ToLowerInvariant()}', lấy cho tui {reqCnt1} tờ nha!"
-            };
+            string[] dreamOpeners = GameLocalization.IsEnglish
+                ? new[]
+                {
+                    $"Stall boss! Last night I dreamed of '{GameLocalization.GetDreamLocalized(dream1).title.ToLowerInvariant()}' clear as day. Pick me <b>{reqCnt1}</b> lucky ticket(s)!",
+                    $"Woke up dreaming about '{GameLocalization.GetDreamLocalized(dream1).title.ToLowerInvariant()}' — check your Dream Book and grab me <b>{reqCnt1}</b> lucky ticket(s)!",
+                    $"Word is your stall reads dreams like magic! I dreamed of '{GameLocalization.GetDreamLocalized(dream1).title.ToLowerInvariant()}' — <b>{reqCnt1}</b> ticket(s), please!"
+                }
+                : new[]
+                {
+                    $"Chủ quầy ơi! Đêm qua tui chiêm bao thấy '{dream1.Title.ToLowerInvariant()}' rõ mồn một. Lựa giùm tui {reqCnt1} tờ hợp số chiều nay nghen!",
+                    $"Hồi khuya mơ thấy '{dream1.Title.ToLowerInvariant()}' giật mình thức trắng luôn, coi Sổ Mơ lấy giùm chú {reqCnt1} tờ may mắn coi!",
+                    $"Nghe bà con đồn sạp này giải mộng mát tay lắm! Tui mới mơ thấy '{dream1.Title.ToLowerInvariant()}', lấy cho tui {reqCnt1} tờ nha!"
+                };
             DayQueue.Enqueue(new CustomerEncounter
             {
                 EncounterId = $"E{_encounterSeq++}",
-                SpeakerName = day % 2 == 1 ? "Bà Năm Chợ Nổi" : "Chú Xe Ôm Bến Phà",
+                SpeakerName = day % 2 == 1
+                    ? GameLocalization.T("Bà Năm Chợ Nổi", "Auntie Nam (Floating Market)")
+                    : GameLocalization.T("Chú Xe Ôm Bến Phà", "Ferry Motorbike Driver"),
                 PortraitPath = day % 2 == 1 ? "Sprites/NPC/npc_villager_f" : "Sprites/NPC/npc_villager_m",
                 Intent = CustomerIntent.BuyFromDream,
                 DreamId = dream1.Id,
                 RequestedStationCode = dream1.PreferredStation,
                 OpeningDialogue = dreamOpeners[day % dreamOpeners.Length],
                 SubHint = Relics.Has("ancient_dream_book")
-                    ? $"<i>Sổ Mơ Đời Cố lật sẵn trang '{dream1.Title}': số {string.Join(", ", dream1.LuckyNumbers)} ({dream1.PreferredStation}).</i>"
-                    : $"<i>Khách đặt tờ {SurvivalStats.FormatVnd(bill1)} lên mặt gỗ, chờ bạn dò Sổ Mơ.</i>",
+                    ? GameLocalization.T(
+                        $"<i>Sổ Mơ Đời Cố lật sẵn trang '{dream1.Title}': số {string.Join(", ", dream1.LuckyNumbers)} ({dream1.PreferredStation}).</i>",
+                        $"<i>Heirloom Dream Book opens to '{GameLocalization.GetDreamLocalized(dream1).title}': {string.Join(", ", dream1.LuckyNumbers)} ({dream1.PreferredStation}).</i>")
+                    : GameLocalization.T(
+                        $"<i>Khách đặt tờ {SurvivalStats.FormatVnd(bill1)} lên mặt gỗ, chờ bạn dò Sổ Mơ.</i>",
+                        $"<i>Places a {SurvivalStats.FormatVnd(bill1)} bill on the desk, awaiting your Dream Book pick.</i>"),
                 TicketsRequestedCount = reqCnt1,
                 CashOffered = bill1,
                 PatienceSeconds = ComputeCustomerPatience(false)
@@ -355,15 +387,20 @@ namespace Game4h15.Domain
             {
                 int reqNorm = 2 + (day % 2);
                 long billNorm = 100000;
+                string st0Disp = GameLocalization.StationName(stationsToday[0].Code, stationsToday[0].DisplayName);
                 DayQueue.Enqueue(new CustomerEncounter
                 {
                     EncounterId = $"E{_encounterSeq++}",
-                    SpeakerName = "Khách Qua Đò",
+                    SpeakerName = GameLocalization.T("Khách Qua Đò", "Ferry Passenger"),
                     PortraitPath = "Sprites/NPC/npc_villager_m",
                     Intent = CustomerIntent.BuyNormalTicket,
                     RequestedStationCode = st0,
-                    OpeningDialogue = $"Lấy lẹ giùm chú {reqNorm} tờ {stationsToday[0].DisplayName} chiều nay đi cháu, đò sắp cặp bến rồi!",
-                    SubHint = $"<i>Khách đưa tờ {SurvivalStats.FormatVnd(billNorm)} mua {reqNorm} tờ {stationsToday[0].DisplayName}.</i>",
+                    OpeningDialogue = GameLocalization.T(
+                        $"Lấy lẹ giùm chú {reqNorm} tờ {stationsToday[0].DisplayName} chiều nay đi cháu, đò sắp cặp bến rồi!",
+                        $"Quick, grab me <b>{reqNorm} tickets</b> for <b>{st0Disp}</b> — the ferry is about to dock!"),
+                    SubHint = GameLocalization.T(
+                        $"<i>Khách đưa tờ {SurvivalStats.FormatVnd(billNorm)} mua {reqNorm} tờ {stationsToday[0].DisplayName}.</i>",
+                        $"<i>Hands over {SurvivalStats.FormatVnd(billNorm)} for {reqNorm} {st0Disp} tickets.</i>"),
                     TicketsRequestedCount = reqNorm,
                     CashOffered = billNorm,
                     PatienceSeconds = ComputeCustomerPatience(false)
@@ -373,17 +410,18 @@ namespace Game4h15.Domain
             // 2B. Viral Parody VIP Cameo Guest (every even day — 15 memorable personalities!)
             if (todayCameo != null)
             {
+                var locC = GameLocalization.GetCameoLocalized(todayCameo);
                 DayQueue.Enqueue(new CustomerEncounter
                 {
                     EncounterId = $"VIP{_encounterSeq++}",
                     CameoId = todayCameo.Id,
-                    SpeakerName = todayCameo.DisplayName,
+                    SpeakerName = locC.name,
                     PortraitPath = todayCameo.PortraitPath,
                     Intent = CustomerIntent.BuyNormalTicket,
                     RequestedStationCode = "",
                     RequestedTwoDigits = todayCameo.LuckyTwoDigits,
-                    OpeningDialogue = todayCameo.OpeningDialogue,
-                    SubHint = $"<b>[VIP · {todayCameo.TitleBadge}]</b> {todayCameo.SubHint}",
+                    OpeningDialogue = locC.dialogue,
+                    SubHint = $"<b>[VIP · {locC.badge}]</b> {locC.subHint}",
                     TicketsRequestedCount = todayCameo.TicketsRequested,
                     CashOffered = todayCameo.CashOffered,
                     PatienceSeconds = ComputeCustomerPatience(false) + 4f
@@ -397,18 +435,25 @@ namespace Game4h15.Domain
             {
                 if (day == 1 && si > 0) break;
                 var activeSeller = activeSellers[(day + si) % activeSellers.Count];
+                string sName = GameLocalization.SellerName(activeSeller.Id, activeSeller.Name);
                 DayQueue.Enqueue(new CustomerEncounter
                 {
                     EncounterId = $"E{_encounterSeq++}",
-                    SpeakerName = activeSeller.Name,
+                    SpeakerName = sName,
                     PortraitPath = activeSeller.PortraitPath,
                     Intent = CustomerIntent.SellerConsignment,
                     SellerId = activeSeller.Id,
                     IsStoryScripted = true,
                     OpeningDialogue = Weather == WeatherType.TropicalRain
-                        ? $"Trời mưa lớn quá chủ quầy ơi... Tui nhận {activeSeller.ConsignedToday} tờ mà bán ế mất {activeSeller.UnsoldToday} tờ, cho tui gửi trả lại nghen?"
-                        : $"Bữa nay tui đi hết {activeSeller.ConsignedToday - activeSeller.UnsoldToday}/{activeSeller.ConsignedToday} tờ rồi nè chủ quầy, chốt tiền giùm tui nha!",
-                    SubHint = "<i>Cọc vé lẻ với xấp tiền nhàu nát được đặt ngay ngắn trên mặt bàn.</i>",
+                        ? GameLocalization.T(
+                            $"Trời mưa lớn quá chủ quầy ơi... Tui nhận {activeSeller.ConsignedToday} tờ mà bán ế mất {activeSeller.UnsoldToday} tờ, cho tui gửi trả lại nghen?",
+                            $"Pouring rain out there, boss... Took {activeSeller.ConsignedToday} tickets and still have {activeSeller.UnsoldToday} unsold — can I return them?")
+                        : GameLocalization.T(
+                            $"Bữa nay tui đi hết {activeSeller.ConsignedToday - activeSeller.UnsoldToday}/{activeSeller.ConsignedToday} tờ rồi nè chủ quầy, chốt tiền giùm tui nha!",
+                            $"Sold {activeSeller.ConsignedToday - activeSeller.UnsoldToday}/{activeSeller.ConsignedToday} tickets today, boss — ready to settle our ledger!"),
+                    SubHint = GameLocalization.T(
+                        "<i>Cọc vé lẻ với xấp tiền nhàu nát được đặt ngay ngắn trên mặt bàn.</i>",
+                        "<i>Stacks worn banknotes and leftover slips neatly on your counter.</i>"),
                     PatienceSeconds = 0f
                 });
             }
@@ -542,18 +587,25 @@ namespace Game4h15.Domain
             // 7. Afternoon Rush Hour Dreamer (Sát giờ 15:45 — tighter patience!)
             int reqCnt2 = 1 + ((day + 1) % 3);
             long bill2 = reqCnt2 == 1 ? 50000 : (reqCnt2 == 2 ? 100000 : 200000);
+            var d2Loc = GameLocalization.GetDreamLocalized(dream2);
             DayQueue.Enqueue(new CustomerEncounter
             {
                 EncounterId = $"E{_encounterSeq++}",
-                SpeakerName = "Cô Bán Bánh Bò",
+                SpeakerName = GameLocalization.T("Cô Bán Bánh Bò", "Rice-Cake Peddler"),
                 PortraitPath = "Sprites/NPC/npc_villager_f",
                 Intent = CustomerIntent.BuyFromDream,
                 DreamId = dream2.Id,
                 RequestedStationCode = dream2.PreferredStation,
-                OpeningDialogue = $"Sát giờ xổ rồi! Trưa thiu thiu ngủ mơ thấy '{dream2.Title.ToLowerInvariant()}' lạ quá chừng. Lựa lẹ giùm em {reqCnt2} tờ lấy hên nghen!",
+                OpeningDialogue = GameLocalization.T(
+                    $"Sát giờ xổ rồi! Trưa thiu thiu ngủ mơ thấy '{dream2.Title.ToLowerInvariant()}' lạ quá chừng. Lựa lẹ giùm em {reqCnt2} tờ lấy hên nghen!",
+                    $"Almost cutoff time! I napped and dreamed of '{d2Loc.title.ToLowerInvariant()}' — pick me <b>{reqCnt2} lucky ticket(s)</b> quick!"),
                 SubHint = Relics.Has("ancient_dream_book")
-                    ? $"<i>Sổ Mơ Đời Cố ghi: {string.Join(", ", dream2.LuckyNumbers)} ({dream2.PreferredStation}).</i>"
-                    : $"<i>Giờ cao điểm sát 15:45! Khách đưa tờ {SurvivalStats.FormatVnd(bill2)} chờ thối nhanh kẻo ghé sạp khác.</i>",
+                    ? GameLocalization.T(
+                        $"<i>Sổ Mơ Đời Cố ghi: {string.Join(", ", dream2.LuckyNumbers)} ({dream2.PreferredStation}).</i>",
+                        $"<i>Heirloom Dream Book: {string.Join(", ", dream2.LuckyNumbers)} ({dream2.PreferredStation}).</i>")
+                    : GameLocalization.T(
+                        $"<i>Giờ cao điểm sát 15:45! Khách đưa tờ {SurvivalStats.FormatVnd(bill2)} chờ thối nhanh kẻo ghé sạp khác.</i>",
+                        $"<i>15:45 Rush Hour! Offers {SurvivalStats.FormatVnd(bill2)} — count change fast before she walks!</i>"),
                 TicketsRequestedCount = reqCnt2,
                 CashOffered = bill2,
                 IsRushHour = true,
@@ -1447,6 +1499,7 @@ namespace Game4h15.Domain
                 var cameo = ViralCameoEngine.GetById(ActiveEncounter.CameoId);
                 if (cameo != null)
                 {
+                    var locC = GameLocalization.GetCameoLocalized(cameo);
                     Meta.RecordCameo(cameo.Id);
                     bool matchedCameoDigits = pickedTickets.Any(t => t.LastTwoDigits == cameo.LuckyTwoDigits);
                     if (!saleCancelled && matchedCameoDigits && exactTicketCount && (changeDiff == 0 || !shortChangeCaught && changeDiff < 0))
@@ -1463,9 +1516,9 @@ namespace Game4h15.Domain
                             foreach (var sl in Sellers.Sellers)
                                 if (!sl.HasQuit) sl.Loyalty = Math.Min(100, sl.Loyalty + 10);
                         }
-                        Stats.Blackboard.YesterdayMajorEvent = cameo.GoodNewsHeadline;
-                        _todayHighlights.Add(cameo.GoodNewsHeadline);
-                        msg = $"{cameo.GoodReactionLine} (+{SurvivalStats.FormatVnd(tip)} tiền lộc VIP)";
+                        Stats.Blackboard.YesterdayMajorEvent = locC.goodNews;
+                        _todayHighlights.Add(locC.goodNews);
+                        msg = $"{locC.goodReact} (+{SurvivalStats.FormatVnd(tip)} {GameLocalization.T("tiền lộc VIP", "VIP tip")})";
                     }
                     else
                     {
@@ -1473,9 +1526,9 @@ namespace Game4h15.Domain
                         Stats.AddMarketShare(cameo.BadMarketShareDelta);
                         Stats.AddReputation(cameo.BadReputationDelta);
                         if (!shortChangeCaught) Stats.DayMistakeCount++;
-                        Stats.Blackboard.YesterdayMajorEvent = cameo.BadNewsHeadline;
-                        _todayHighlights.Add(cameo.BadNewsHeadline);
-                        msg = cameo.BadReactionLine;
+                        Stats.Blackboard.YesterdayMajorEvent = locC.badNews;
+                        _todayHighlights.Add(locC.badNews);
+                        msg = locC.badReact;
                     }
                 }
                 else
@@ -2235,41 +2288,8 @@ namespace Game4h15.Domain
                 ending == EndingType.JackpotMiracle ||
                 ending == EndingType.MekongMasterTier1;
 
-            switch (ending)
-            {
-                case EndingType.GoodRiverHonor:
-                    EndingTitle = "KẾT CỤC 1/8: NGHĨA TÌNH BẾN NƯỚC";
-                    EndingNarrative = "Sau 30 ngày giữ trọn chữ tín bên bến đò miền Tây, bạn đã trả sạch nợ gia đình mà không đánh mất lương tâm. Bà con xóm sông, Cô Ba, Thằng Tí và Ông Tư cùng nhau tới mừng ngày bạn dựng đại lý khang trang.";
-                    break;
-                case EndingType.UnderworldKingpin:
-                    EndingTitle = "KẾT CỤC 2/8: ÔNG TRÙM NGẦM MIỀN TÂY";
-                    EndingNarrative = "Tiền từ sổ lô đề, đường dây dao lam và những cú tráo vé giúp bạn xây nhà lầu bên sông chỉ sau một tháng. Nhưng mỗi chiều 4h15 không còn ai dám ghé ngồi trà đá — bạn thắng được tiền, nhưng thua mất tình đời.";
-                    break;
-                case EndingType.ArrestedInPrison:
-                    EndingTitle = "KẾT CỤC 3/8: BÓC LỊCH TRONG TRẠI";
-                    EndingNarrative = "Tiếng vỏ lãi Công An vang dội cả khúc sông chiều. Cuốn sổ ghi đề và bộ dao lam bị niêm phong ngay trên mặt quầy gỗ. Báo tỉnh sáng hôm sau đăng tin triệt phá đường dây vé số giả ven bến đò...";
-                    break;
-                case EndingType.BankruptFleeByBoat:
-                    EndingTitle = "KẾT CỤC 4/8: BỂ HỤI BỎ XỨ";
-                    EndingNarrative = "Không kịp xoay tiền trả nợ tuần và bể kèo chung lô đề, đám đàn em Anh Hai Bến Phà kéo tới đập tan tủ kính. Đêm mưa rào tầm tã, bạn chỉ kịp vơ chiếc ba lô leo xuống xuồng máy bỏ xứ ra đi...";
-                    break;
-                case EndingType.OccultGhostKeeper:
-                    EndingTitle = "KẾT CỤC 5/8 (BÍ MẬT): CHỦ QUẦY BẾN ĐÒ MA";
-                    EndingNarrative = "Lập quá nhiều Giao Kèo Lộc Âm, duyên âm đã trói chặt vía bạn với dòng sông. Đúng 4h15 chiều hôm sau, người làng tới mua vé chỉ thấy sạp gỗ trống không, radio rè rè tự phát giữa màn sương xanh lạnh lẽo...";
-                    break;
-                case EndingType.JackpotMiracle:
-                    EndingTitle = "KẾT CỤC 6/8 (ĐẶC BIỆT): TRỜI CHO ĐỔI ĐỜI";
-                    EndingNarrative = "Tờ vé số ế bạn liều giữ lại lúc 15h45 đã TRÚNG GIẢI ĐẶC BIỆT 2 TỶ ĐỒNG! Tiếng radio 16h15 vang lên giữa tiếng hò reo vỡ òa của cả bến đò miền Tây!";
-                    break;
-                case EndingType.SpiritAppeasedTrueGood:
-                    EndingTitle = "KẾT CỤC 7/8 (BÍ MẬT ĐẶC BIỆT): GIẢI OAN KHÚC SÔNG";
-                    EndingNarrative = "Bạn vừa trả sạch nợ đời, vừa hóa giải món nợ ân oán 10 năm trước bằng cách trao vốn cho cháu gái ông Chín lái đò. Đêm rằm hôm ấy, ánh đèn hoa đăng phủ vàng mặt sông — Ghe Ma cúi đầu từ biệt, trả lại bình yên mãi mãi cho bến đò 4h15.";
-                    break;
-                case EndingType.MekongMasterTier1:
-                    EndingTitle = "KẾT CỤC 8/8 (ĐỈNH CAO): TỔNG ĐẠI LÝ CẤP 1 MIỀN TÂY";
-                    EndingNarrative = "Vượt qua 60 ngày đầy bão tố, truy quét, cúp điện và giang hồ bến phà, bạn đã leo từ sạp gỗ nhỏ lên vị thế Tổng Đại Lý Cấp 1 cả vùng sông nước Cửu Long!";
-                    break;
-            }
+            EndingTitle = GameLocalization.EndingTitle(ending);
+            EndingNarrative = GameLocalization.EndingNarrative(ending);
 
             OnEndingTriggered?.Invoke(ending);
             OnStateChanged?.Invoke();

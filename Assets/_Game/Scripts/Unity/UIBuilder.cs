@@ -238,21 +238,27 @@ namespace Game4h15.Unity
         }
 
         /// <summary>
-        /// Silkscreen has no true lowercase, so only route digits / UPPERCASE ASCII / punctuation to it
-        /// (keeps "4h15" and "+10k" rendering with their real lowercase letters).
+        /// Route ONLY compact numeric / ticket-code / symbol stamps ("793868", "TD", "15", "?", "TD [OK]")
+        /// to Silkscreen-Regular so multi-word English uppercase headings ("NIGHT LEDGER", "TROPHY CABINET")
+        /// cleanly use HeadingFont (FusionPixel-10px @ 20px) with identical width &amp; rhythm as Vietnamese!
         /// </summary>
         private static bool IsDigitStamp(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
-            bool hasGlyph = false;
-            for (int i = 0; i < s.Length; i++)
+            string t = s.Trim();
+            if (t == "?") return true;
+            if (t.Length > 8) return false;
+            bool hasDigitOrCode = false;
+            for (int i = 0; i < t.Length; i++)
             {
-                char c = s[i];
+                char c = t[i];
                 if (c > 127) return false;
                 if (c >= 'a' && c <= 'z') return false;
-                if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')) hasGlyph = true;
+                if (c >= '0' && c <= '9') hasDigitOrCode = true;
             }
-            return hasGlyph;
+            // Pure short station code like "TD", "XD", "TD [OK]", "TD [*]" or any 1..8 char number
+            if (hasDigitOrCode) return true;
+            return t.Length <= 2 || t.EndsWith("[OK]") || t.EndsWith("[*]");
         }
 
         public static Button CreatePixelButton(

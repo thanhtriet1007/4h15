@@ -54,6 +54,7 @@ namespace Game4h15.Tests
             RunTest("34. 15 Viral Parody VIP Cameos, Legal Safety & Anti-Save-Scum RNG", TestViralCameosAndAntiSaveScum);
             RunTest("35. Static UI Guard: Zero Single-Word Wraps, Zero Dark-on-Dark, Valid Catalogs", TestStaticUiAndCatalogGuards);
             RunTest("36. QA Regression: Day-7 Zero False-Tamper, Daytime Raid Non-Softlock & .dat Plaintext Rejection", TestQaRegressions);
+            RunTest("37. Bilingual VI/EN Localization Coverage (30 Dreams, 15 Relics, 15 VIPs, 6 Upgrades, 8 Endings)", TestEnglishLocalizationCoverage);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -1077,6 +1078,58 @@ namespace Game4h15.Tests
             var meta = new MetaProfile { MaxAscensionUnlocked = 0, SelectedAscension = 0 };
             meta.RecordEnding(EndingType.GoodRiverHonor, 30, 5000, isDaily: true, isEndless: false, runAscensionLevel: 0);
             Assert(meta.MaxAscensionUnlocked == 0, "Winning Daily Challenge (Asc 0) must NOT unlock Ascension 1!");
+        }
+
+        private static void TestEnglishLocalizationCoverage()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            Assert(!GameLocalization.IsEnglish && g.Meta.Language == "vi", "Default language should be Vietnamese");
+
+            g.ToggleLanguage();
+            Assert(GameLocalization.IsEnglish && g.Meta.Language == "en", "ToggleLanguage must switch to English and persist in Meta.Language");
+            Assert(g.TodayPaper.IssueTitle.Contains("RIVERFRONT GAZETTE"), "Morning newspaper must regenerate in English on language toggle");
+            Assert(SurvivalStats.FormatVnd(2500000).Contains("M VND"), "English currency formatting failed");
+
+            // Verify all 30 Dreams, 15 Relics, 6 Upgrades, 15 VIP Cameos, and 8 Endings have distinct English translations!
+            foreach (var d in g.DreamBook.Entries)
+            {
+                var loc = GameLocalization.GetDreamLocalized(d);
+                Assert(!string.IsNullOrEmpty(loc.title) && loc.title != d.Title, $"Dream #{d.Id} missing English translation");
+            }
+            foreach (var r in RelicSynergyEngine.Catalog)
+            {
+                var loc = GameLocalization.GetRelicLocalized(r);
+                Assert(!string.IsNullOrEmpty(loc.name) && loc.name != r.Name, $"Relic {r.Id} missing English translation");
+            }
+            foreach (var u in UpgradeDatabase.AllUpgrades)
+            {
+                var loc = GameLocalization.GetUpgradeLocalized(u);
+                Assert(!string.IsNullOrEmpty(loc.name) && loc.name != u.Name, $"Upgrade {u.Id} missing English translation");
+            }
+            foreach (var c in ViralCameoEngine.Catalog)
+            {
+                var loc = GameLocalization.GetCameoLocalized(c);
+                Assert(!string.IsNullOrEmpty(loc.name) && loc.name != c.DisplayName && loc.dialogue != c.OpeningDialogue,
+                    $"VIP Cameo {c.Id} missing English translation");
+            }
+            for (int i = 1; i <= 8; i++)
+            {
+                string t = GameLocalization.EndingTitle((EndingType)i);
+                string n = GameLocalization.EndingNarrative((EndingType)i);
+                Assert(t.StartsWith("ENDING ") && !string.IsNullOrEmpty(n), $"Ending {i} missing English title/narrative");
+            }
+
+            // Test Day 2 English VIP Cameo spawn
+            g.BeginDay(2);
+            g.OpenKioskForDay();
+            while (g.Phase == DayPhase.SellingAndEvents && string.IsNullOrEmpty(g.ActiveEncounter?.CameoId))
+                g.AdvanceToNextDayEncounter();
+            Assert(g.ActiveEncounter != null && g.ActiveEncounter.SubHint.Contains("[VIP"), "Day 2 English VIP Cameo must spawn cleanly");
+
+            // Restore default Vietnamese so test environment stays clean
+            g.ToggleLanguage();
+            Assert(!GameLocalization.IsEnglish && g.Meta.Language == "vi", "ToggleLanguage must switch cleanly back to Vietnamese");
         }
     }
 }

@@ -24,11 +24,7 @@ namespace Game4h15.Domain
             };
         }
 
-        public string GetVietnameseDayOfWeek(int day)
-        {
-            string[] names = { "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật" };
-            return names[(Math.Max(1, day) - 1) % 7];
-        }
+        public string GetVietnameseDayOfWeek(int day) => GameLocalization.DayOfWeek(day);
 
         public List<StationInfo> GetStationsForDay(int day)
         {

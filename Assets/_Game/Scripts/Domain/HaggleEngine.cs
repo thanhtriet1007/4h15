@@ -72,25 +72,31 @@ namespace Game4h15.Domain
             switch (ctx)
             {
                 case HaggleContext.PawnWeddingRing:
-                    s.CounterpartyName = "Anh Ba Ghiền Số";
+                    s.CounterpartyName = GameLocalization.T("Anh Ba Ghiền Số", "Uncle Ba (Gambler)");
                     s.PortraitPath = "Sprites/NPC/npc_villager_m";
-                    s.ItemTitle = "Chiếc Nhẫn Cưới 1 Chỉ Vàng 18K (Trị giá ~4.5 tr)";
-                    s.CurrentDealRatio = 0.60f; // Starts asking for 60% value (~2.7tr), player can squeeze down to 35%!
-                    s.LastNpcLine = "Chiếc nhẫn cưới vàng thiệt đó chủ quầy! Đưa tui trước 2 triệu 7 đi, chiều trúng tui chuộc liền!";
+                    s.ItemTitle = GameLocalization.T("Chiếc Nhẫn Cưới 1 Chỉ Vàng 18K (Trị giá ~4.5 tr)", "18K Gold Wedding Ring (Value ~4.5M VND)");
+                    s.CurrentDealRatio = 0.60f;
+                    s.LastNpcLine = GameLocalization.T(
+                        "Chiếc nhẫn cưới vàng thiệt đó chủ quầy! Đưa tui trước 2 triệu 7 đi, chiều trúng tui chuộc liền!",
+                        "It's solid 18K wedding gold, boss! Lend me 2.7M VND now — I'll redeem it right after the draw!");
                     break;
                 case HaggleContext.WashBrokerUtMap:
-                    s.CounterpartyName = "Út Mập (Cò Rửa Vé)";
+                    s.CounterpartyName = GameLocalization.T("Út Mập (Cò Rửa Vé)", "Chubby Ut (Ticket Broker)");
                     s.PortraitPath = "Sprites/NPC/npc_utmap";
-                    s.ItemTitle = "Rửa Tờ Vé Trúng Giải Lớn";
-                    s.CurrentDealRatio = 0.65f; // Starts offering 65% to player, player can push up to 85%!
-                    s.LastNpcLine = "Tờ này nóng phỏng tay đó nghen! Tao ăn 35% công đi đổi tỉnh xa, mày cầm 65% là đẹp rồi!";
+                    s.ItemTitle = GameLocalization.T("Rửa Tờ Vé Trúng Giải Lớn", "Launder Swapped Prize Ticket");
+                    s.CurrentDealRatio = 0.65f;
+                    s.LastNpcLine = GameLocalization.T(
+                        "Tờ này nóng phỏng tay đó nghen! Tao ăn 35% công đi đổi tỉnh xa, mày cầm 65% là đẹp rồi!",
+                        "This ticket is burning hot! I take 35% to cash it out of province — 65% for you is fair!");
                     break;
                 case HaggleContext.CounterfeitSplitBay:
-                    s.CounterpartyName = "Lão Bảy 'Dao Lam'";
+                    s.CounterpartyName = GameLocalization.T("Lão Bảy 'Dao Lam'", "Old Bay 'Razor'");
                     s.PortraitPath = "Sprites/NPC/npc_baydaolam";
-                    s.ItemTitle = "Phi Vụ Xấp 5 Tờ Vé Cạo Sửa Liên Tỉnh";
-                    s.CurrentDealRatio = 0.45f; // Starts at 45%, can squeeze to 68%!
-                    s.LastNpcLine = "Mày cạo nét lắm, nhưng đàn em tao chịu rủi ro đi đổi. Chia mày 45% thôi chịu hông?";
+                    s.ItemTitle = GameLocalization.T("Phi Vụ Xấp 5 Tờ Vé Cạo Sửa Liên Tỉnh", "Inter-Province Forged Batch");
+                    s.CurrentDealRatio = 0.45f;
+                    s.LastNpcLine = GameLocalization.T(
+                        "Mày cạo nét lắm, nhưng đàn em tao chịu rủi ro đi đổi. Chia mày 45% thôi chịu hông?",
+                        "Clean razor work, kid, but my boys take the heat cashing them. 45% split — deal?");
                     break;
             }
 
@@ -105,14 +111,16 @@ namespace Game4h15.Domain
             Current.Patience = Math.Max(0, Current.Patience - drop);
 
             if (Current.Patience <= 0)
-                return FailDeal("Thôi dẹp đi! Mày kỳ kèo quá, tao đi tìm mối khác!");
+                return FailDeal(GameLocalization.T("Thôi dẹp đi! Mày kỳ kèo quá, tao đi tìm mối khác!", "Forget it! You haggle too much — I'm finding another stall!"));
 
             if (Current.Context == HaggleContext.PawnWeddingRing)
                 Current.CurrentDealRatio = Math.Max(0.30f, Current.CurrentDealRatio - 0.08f);
             else
                 Current.CurrentDealRatio = Math.Min(0.88f, Current.CurrentDealRatio + 0.06f);
 
-            Current.LastNpcLine = $"Thôi nể chỗ quen biết, nhượng mày thêm một chút đó — giờ là {Current.CurrentDealRatio * 100f:0}% ({SurvivalStats.FormatVnd(Math.Abs(Current.ComputedPlayerCashDelta))})!";
+            Current.LastNpcLine = GameLocalization.T(
+                $"Thôi nể chỗ quen biết, nhượng mày thêm một chút đó — giờ là {Current.CurrentDealRatio * 100f:0}% ({SurvivalStats.FormatVnd(Math.Abs(Current.ComputedPlayerCashDelta))})!",
+                $"Fine, since we know each other — I'll budge to {SurvivalStats.FormatVnd(Math.Abs(Current.ComputedPlayerCashDelta))}!");
             return Current.LastNpcLine;
         }
 
@@ -123,14 +131,16 @@ namespace Game4h15.Domain
             Current.Patience = Math.Max(0, Current.Patience - drop);
 
             if (Current.Patience <= 0)
-                return FailDeal("Mày ép người quá đáng rồi đó! Không làm ăn gì nữa, biến!");
+                return FailDeal(GameLocalization.T("Mày ép người quá đáng rồi đó! Không làm ăn gì nữa, biến!", "You pushed way too far! Deal's off!"));
 
             if (Current.Context == HaggleContext.PawnWeddingRing)
                 Current.CurrentDealRatio = Math.Max(0.25f, Current.CurrentDealRatio - 0.16f);
             else
                 Current.CurrentDealRatio = Math.Min(0.90f, Current.CurrentDealRatio + 0.13f);
 
-            Current.LastNpcLine = $"Trời đất, mày chặt chém ác chiến thiệt... Ráng lắm tao mới chịu mức {Current.CurrentDealRatio * 100f:0}% ({SurvivalStats.FormatVnd(Math.Abs(Current.ComputedPlayerCashDelta))}) đó!";
+            Current.LastNpcLine = GameLocalization.T(
+                $"Trời đất, mày chặt chém ác chiến thiệt... Ráng lắm tao mới chịu mức {Current.CurrentDealRatio * 100f:0}% ({SurvivalStats.FormatVnd(Math.Abs(Current.ComputedPlayerCashDelta))}) đó!",
+                $"Mercy, you drive a brutal bargain... Best I can possibly do is {SurvivalStats.FormatVnd(Math.Abs(Current.ComputedPlayerCashDelta))}!");
             return Current.LastNpcLine;
         }
 
@@ -139,12 +149,12 @@ namespace Game4h15.Domain
             if (!Current.IsActive) return "";
             if (Current.TeaOffered)
             {
-                Current.LastNpcLine = "Trà đá uống no bụng rồi, vô thẳng chuyện tiền nong đi!";
+                Current.LastNpcLine = GameLocalization.T("Trà đá uống no bụng rồi, vô thẳng chuyện tiền nong đi!", "Had enough iced tea — let's talk numbers!");
                 return Current.LastNpcLine;
             }
             Current.TeaOffered = true;
             Current.Patience = Math.Min(Current.MaxPatience, Current.Patience + 26);
-            Current.LastNpcLine = "Chà, trà đá mát ruột quá! Được rồi, nói nhẹ nhàng anh em mình dễ thương lượng hơn!";
+            Current.LastNpcLine = GameLocalization.T("Chà, trà đá mát ruột quá! Được rồi, nói nhẹ nhàng anh em mình dễ thương lượng hơn!", "Ah, refreshing iced tea! Alright, let's talk this over calmly.");
             return Current.LastNpcLine;
         }
 

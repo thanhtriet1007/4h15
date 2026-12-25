@@ -268,16 +268,7 @@ namespace Game4h15.Domain
             return CurrentDay == 7 || CurrentDay == 15 || CurrentDay == 22 || CurrentDay == 29;
         }
 
-        public static string FormatVnd(long amount)
-        {
-            string sign = amount < 0 ? "-" : "";
-            long abs = Math.Abs(amount);
-            if (abs >= 1000000000)
-                return $"{sign}{abs / 1000000000.0:0.##} tỷ";
-            if (abs >= 1000000)
-                return $"{sign}{abs / 1000000.0:0.##} tr";
-            return $"{sign}{abs:N0} đ";
-        }
+        public static string FormatVnd(long amount) => GameLocalization.FormatVnd(amount);
 
         private static int Clamp(int v, int min, int max) => v < min ? min : (v > max ? max : v);
     }

@@ -41,6 +41,7 @@ namespace Game4h15.Unity
         private Text _signTitleText;
         private Text _plaqueTimeText;
         private Text _plaqueCashText;
+        private Text _ledgerBtnLabel;
         private Text _muteBtnLabel;
         private Image _muteBtnImg;
 
@@ -148,11 +149,12 @@ namespace Game4h15.Unity
             _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.200.000 đ", 16, UIPalette.GoldBright,
                 TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
 
-            var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, "SỔ TAY", PixelButtonStyle.Gold, UIPalette.Ink,
+            var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, GameLocalization.T("SỔ TAY", "NOTES"), PixelButtonStyle.Gold, UIPalette.Ink,
                 () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.812f, 0.912f), new Vector2(0.876f, 0.994f));
+            _ledgerBtnLabel = ledgerBtn.GetComponentInChildren<Text>();
             UIBuilder.EnsureMinTouchTarget(ledgerBtn.GetComponent<RectTransform>(), 44f);
 
-            var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, "LOA", PixelButtonStyle.Wood, UIPalette.GoldBright,
+            var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, GameLocalization.T("LOA", "SFX"), PixelButtonStyle.Wood, UIPalette.GoldBright,
                 () => _onMuteClicked?.Invoke(), 16, new Vector2(0.881f, 0.912f), new Vector2(0.928f, 0.994f));
             _muteBtnImg = audioBtn.GetComponent<Image>();
             _muteBtnLabel = audioBtn.GetComponentInChildren<Text>();
@@ -230,17 +232,24 @@ namespace Game4h15.Unity
 
             _signTitleText.text = st.IsEndlessMode
                 ? MorningNewspaperEngine.GetAgencyTierName(st.CurrentAgencyTier).ToUpperInvariant()
-                : (st.IsDailyChallenge ? "THỬ THÁCH BẾN SÔNG 4h15" : "ĐẠI LÝ VÉ SỐ 4h15");
-            _plaqueTimeText.text = $"Ngày {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
+                : (st.IsDailyChallenge
+                    ? GameLocalization.T("THỬ THÁCH BẾN SÔNG 4h15", "4h15 DAILY CHALLENGE")
+                    : GameLocalization.T("ĐẠI LÝ VÉ SỐ 4h15", "4h15 LOTTERY STALL"));
+            _plaqueTimeText.text = GameLocalization.IsEnglish
+                ? $"Day {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}"
+                : $"Ngày {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
             _lastDisplayedMinute = _session.Clock.CurrentMinute;
-            _plaqueCashText.text = $"{st.Money:N0} đ";
+            _plaqueCashText.text = GameLocalization.IsEnglish ? $"{st.Money:N0} VND" : $"{st.Money:N0} đ";
             _calendarDayText.text = st.CurrentDay.ToString();
+
+            if (_ledgerBtnLabel != null)
+                _ledgerBtnLabel.text = GameLocalization.T("SỔ TAY", "NOTES");
 
             // Sync mute button visual state clearly!
             if (_audio != null && _muteBtnLabel != null)
             {
                 bool muted = _audio.IsMuted;
-                _muteBtnLabel.text = muted ? "IM" : "LOA";
+                _muteBtnLabel.text = muted ? GameLocalization.T("IM", "MUTE") : GameLocalization.T("LOA", "SFX");
                 _muteBtnLabel.color = muted ? UIPalette.Paper : UIPalette.GoldBright;
                 if (_muteBtnImg != null)
                     _muteBtnImg.color = muted ? new Color(0.65f, 0.58f, 0.55f, 1f) : Color.white;
@@ -311,7 +320,9 @@ namespace Game4h15.Unity
             {
                 _lastDisplayedMinute = _session.Clock.CurrentMinute;
                 string dow = _session.Lottery.GetVietnameseDayOfWeek(_session.Stats.CurrentDay);
-                _plaqueTimeText.text = $"Ngày {_session.Stats.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
+                _plaqueTimeText.text = GameLocalization.IsEnglish
+                    ? $"Day {_session.Stats.CurrentDay} · {dow} · {_session.Clock.FormattedTime}"
+                    : $"Ngày {_session.Stats.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
             }
 
             // Smooth NPC arrival walk-bob, Rich-Text-Safe Typewriter & Diegetic Customer Patience Bar
