@@ -20,6 +20,7 @@
 .vs/
 .vscode/
 *.csproj
+!Tools/Verification/**/*.csproj
 *.unityproj
 *.sln
 *.suo

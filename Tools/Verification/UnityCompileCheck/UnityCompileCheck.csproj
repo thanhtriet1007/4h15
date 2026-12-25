@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <DefineConstants>UNITY_EDITOR</DefineConstants>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\_Game\Scripts\Domain\**\*.cs" LinkBase="Domain" />
+    <Compile Include="..\..\..\Assets\_Game\Scripts\Unity\**\*.cs" LinkBase="Unity" />
+    <Compile Include="..\..\..\Assets\_Game\Scripts\Editor\**\*.cs" LinkBase="Editor" />
+  </ItemGroup>
+</Project>
