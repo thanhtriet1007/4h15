@@ -286,7 +286,7 @@ namespace UnityEngine.EventSystems
 {
     public class EventSystem : Behaviour { }
     public class StandaloneInputModule : Behaviour { }
-    public class PointerEventData { public Vector2 position; public Camera pressEventCamera; }
+    public class PointerEventData { public int pointerId = -1; public Vector2 position; public Camera pressEventCamera; }
     public interface IPointerDownHandler { void OnPointerDown(PointerEventData eventData); }
     public interface IDragHandler { void OnDrag(PointerEventData eventData); }
 }

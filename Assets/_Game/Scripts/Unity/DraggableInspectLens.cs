@@ -29,7 +29,9 @@ namespace Game4h15.Unity
             if (LensGraphic == null || TicketArea == null) return;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(TicketArea, eventData.position, eventData.pressEventCamera, out var localPt))
             {
-                bool isTouch = Input.touchCount > 0;
+                // In Unity EventSystems, mouse pointerId is negative (-1, -2, -3) while touch fingerId is >= 0.
+                // Works identically under Legacy Input, New Input System, and Both without touching UnityEngine.Input!
+                bool isTouch = eventData.pointerId >= 0;
                 float offsetY = isTouch ? MobileFingerOffsetY : 0f;
                 var rect = TicketArea.rect;
                 localPt.x = Mathf.Clamp(localPt.x, rect.xMin + 24f, rect.xMax - 24f);

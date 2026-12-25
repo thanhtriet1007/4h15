@@ -60,12 +60,15 @@ namespace Game4h15.Unity
             {
                 var esGo = new GameObject("EventSystem");
                 esGo.AddComponent<EventSystem>();
-                // Support Unity New Input System dynamically without hard-breaking legacy input builds
+#if ENABLE_INPUT_SYSTEM
                 var inputSysType = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
                 if (inputSysType != null)
                     esGo.AddComponent(inputSysType);
                 else
                     esGo.AddComponent<StandaloneInputModule>();
+#else
+                esGo.AddComponent<StandaloneInputModule>();
+#endif
             }
         }
 
