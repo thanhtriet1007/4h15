@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 2
+  tags:
+  - Ticket
+  - CounterTool
+  - Contraband
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - RiverBackground
+  - KioskForeground
+  - DeskInteractable
+  - OverlayTools
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  m_SortingLayers:
+  - name: Default
+    uniqueID: 0
+    locked: 0
+  - name: RiverParallax
+    uniqueID: 1001
+    locked: 0
+  - name: KioskBackdrop
+    uniqueID: 1002
+    locked: 0
+  - name: Characters
+    uniqueID: 1003
+    locked: 0
+  - name: DeskProps
+    uniqueID: 1004
+    locked: 0
+  - name: ToolsOverlay
+    uniqueID: 1005
+    locked: 0
+  m_RenderingLayers:
+  - Default

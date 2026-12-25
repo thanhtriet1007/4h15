@@ -1,0 +1,940 @@
+"""
+4h15 — Artisan Pixel Art Asset Generator (Mekong Delta x East Asian Folklore)
+Generates crisp, palette-coherent 16-bit pixel art sprites, parallax backgrounds,
+modular/story NPC portraits, tactile lottery tickets, underworld tools, and UI frames.
+"""
+import math
+import os
+import random
+from PIL import Image, ImageDraw
+
+ROOT = r"d:\Something\4h15"
+RES_SPRITES = os.path.join(ROOT, "Assets", "Resources", "Sprites")
+DOCS_ART = os.path.join(ROOT, "Docs", "Art")
+
+# --- MEKONG 32 PALETTE ---
+P = {
+    "outline": (24, 17, 22, 255),
+    "black": (14, 10, 14, 255),
+    "wood_dark": (43, 26, 20, 255),
+    "wood_mid": (78, 47, 34, 255),
+    "wood_light": (122, 78, 54, 255),
+    "wood_hi": (168, 114, 79, 255),
+    "lacquer_dark": (92, 16, 22, 255),
+    "lacquer_red": (176, 32, 38, 255),
+    "lacquer_hi": (234, 68, 62, 255),
+    "gold_dark": (158, 104, 24, 255),
+    "gold": (224, 168, 48, 255),
+    "gold_hi": (255, 228, 122, 255),
+    "paper_shadow": (182, 152, 106, 255),
+    "paper": (236, 218, 176, 255),
+    "paper_hi": (250, 240, 214, 255),
+    "ink": (46, 36, 32, 255),
+    "river_deep": (24, 46, 44, 255),
+    "river_mid": (42, 76, 67, 255),
+    "river_light": (72, 112, 92, 255),
+    "leaf_dark": (34, 62, 42, 255),
+    "leaf_mid": (62, 104, 58, 255),
+    "leaf_hi": (106, 148, 82, 255),
+    "lotus_pink": (224, 118, 148, 255),
+    "lotus_hi": (250, 178, 196, 255),
+    "hyacinth_purple": (142, 106, 178, 255),
+    "skin_shadow": (166, 108, 78, 255),
+    "skin": (214, 158, 120, 255),
+    "skin_hi": (240, 194, 156, 255),
+    "skin_tan_s": (132, 82, 56, 255),
+    "skin_tan": (176, 118, 82, 255),
+    "skin_pale": (188, 206, 198, 255),
+    "occult_dark": (12, 28, 30, 255),
+    "occult_mid": (26, 82, 76, 255),
+    "occult_glow": (68, 236, 184, 255),
+    "uv_dark": (66, 24, 116, 255),
+    "uv_glow": (168, 92, 255, 255),
+    "police_green_d": (34, 58, 38, 255),
+    "police_green": (58, 94, 60, 255),
+    "police_blue": (42, 112, 214, 255),
+    "cream": (244, 236, 220, 255),
+    "gray_d": (56, 54, 62, 255),
+    "gray_m": (110, 110, 122, 255),
+    "gray_l": (182, 186, 196, 255),
+    "steel_hi": (232, 238, 246, 255),
+    "sunset_top": (54, 30, 66, 255),
+    "sunset_mid": (148, 52, 62, 255),
+    "sunset_low": (224, 108, 58, 255),
+    "sunset_gold": (248, 178, 84, 255),
+    "sunset_sun": (255, 240, 166, 255),
+    "morning_top": (84, 134, 152, 255),
+    "morning_mid": (146, 188, 186, 255),
+    "morning_low": (228, 224, 188, 255),
+    "noon_top": (58, 124, 178, 255),
+    "noon_mid": (118, 184, 216, 255),
+    "noon_low": (204, 232, 230, 255),
+    "night_top": (14, 18, 34, 255),
+    "night_mid": (24, 38, 56, 255),
+    "night_low": (34, 64, 72, 255),
+    "trans": (0, 0, 0, 0),
+}
+
+BAYER4 = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5],
+]
+
+
+def ensure_dir(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+
+
+def save_img(img, rel_path, base=RES_SPRITES):
+    full = os.path.join(base, rel_path)
+    ensure_dir(full)
+    img.save(full, "PNG")
+    return full
+
+
+def lerp_col(c1, c2, t):
+    return tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(4))
+
+
+def draw_dither_gradient(img, x0, y0, x1, y1, stops):
+    """Draw ordered Bayer 4x4 dithered vertical gradient through color stops."""
+    px = img.load()
+    h = max(1, y1 - y0)
+    n = len(stops) - 1
+    for y in range(y0, y1):
+        t = (y - y0) / float(h)
+        seg = min(n - 1, int(t * n))
+        local_t = (t * n) - seg
+        c_a, c_b = stops[seg], stops[seg + 1]
+        for x in range(x0, x1):
+            thresh = (BAYER4[y & 3][x & 3] + 0.5) / 16.0
+            px[x, y] = c_b if local_t > thresh else c_a
+
+
+def draw_palm(draw, bx, by, height, lean, col, hi_col=None):
+    """Draw a pixel-art Mekong coconut palm silhouette."""
+    pts = []
+    for i in range(height):
+        f = i / float(max(1, height - 1))
+        cx = int(bx + lean * (f ** 1.6))
+        cy = by - i
+        w = 3 if f < 0.25 else (2 if f < 0.7 else 1)
+        draw.rectangle([cx - w // 2, cy, cx + w // 2, cy], fill=col)
+        pts.append((cx, cy))
+    tx, ty = pts[-1]
+    # Fronds
+    fronds = [(-18, -4, 6), (-14, -10, 4), (-7, -13, 3), (7, -13, 3), (15, -9, 4), (19, -3, 6), (-12, 3, 5), (13, 4, 5)]
+    for dx, dy, droop in fronds:
+        steps = 12
+        for s in range(1, steps + 1):
+            t = s / float(steps)
+            fx = int(tx + dx * t)
+            fy = int(ty + dy * t + droop * (t ** 2))
+            draw.rectangle([fx, fy, fx + 1, fy + 1], fill=hi_col if (hi_col and s < 5) else col)
+            if s % 2 == 0 and s > 2:
+                draw.line([(fx, fy), (fx, fy + 2 + int(t * 2))], fill=col)
+
+
+def draw_stilt_hut(draw, x, y, w, h, sil_col, roof_col, glow_col=None):
+    """Draw a Mekong Delta riverside stilt hut (nhà sàn)."""
+    # Stilts in water
+    for sx in (x + 2, x + w // 2, x + w - 3):
+        draw.line([(sx, y + h), (sx, y + h + 8)], fill=sil_col)
+    # Body
+    draw.rectangle([x + 2, y + h // 2, x + w - 3, y + h], fill=sil_col)
+    # Pitched palm-thatch roof
+    for ry in range(h // 2 + 2):
+        expand = int((ry / float(max(1, h // 2))) * 4)
+        draw.line([(x + w // 2 - (w // 2 - 2) * ry // max(1, h // 2) - expand // 2, y + ry),
+                   (x + w // 2 + (w // 2 - 2) * ry // max(1, h // 2) + expand // 2, y + ry)], fill=roof_col)
+    # Tiny warm lit window
+    if glow_col:
+        draw.rectangle([x + w // 2 - 2, y + h // 2 + 3, x + w // 2 + 1, y + h // 2 + 6], fill=glow_col)
+
+
+def generate_river_backgrounds():
+    w, h = 480, 144
+    horizon = 76
+    configs = [
+        (
+            "bg_morning.png",
+            [P["morning_top"], P["morning_mid"], P["morning_low"]],
+            [P["morning_mid"], P["river_light"], P["river_mid"], P["river_deep"]],
+            (360, 56, 12, P["paper_hi"], P["morning_low"]),
+            (38, 68, 58, 255),
+            (54, 92, 68, 255),
+            P["gold_hi"],
+            False,
+        ),
+        (
+            "bg_noon.png",
+            [P["noon_top"], P["noon_mid"], P["noon_low"]],
+            [P["noon_mid"], P["river_light"], P["river_mid"], P["river_deep"]],
+            (250, 26, 11, P["paper_hi"], P["noon_low"]),
+            (32, 64, 44, 255),
+            (58, 102, 62, 255),
+            None,
+            False,
+        ),
+        (
+            "bg_sunset_415.png",
+            [P["sunset_top"], P["sunset_mid"], P["sunset_low"], P["sunset_gold"]],
+            [P["sunset_low"], (142, 62, 56, 255), (76, 48, 56, 255), (36, 30, 42, 255)],
+            (240, 68, 19, P["sunset_sun"], P["sunset_gold"]),
+            (38, 24, 34, 255),
+            (66, 32, 42, 255),
+            P["gold_hi"],
+            False,
+        ),
+        (
+            "bg_night_occult.png",
+            [P["night_top"], P["night_mid"], P["night_low"]],
+            [P["night_mid"], P["occult_dark"], (16, 42, 44, 255), (10, 20, 24, 255)],
+            (352, 34, 13, P["occult_glow"], (160, 240, 224, 255)),
+            (14, 24, 28, 255),
+            (22, 44, 46, 255),
+            P["occult_glow"],
+            True,
+        ),
+    ]
+
+    rng = random.Random(415)
+    for fname, sky_stops, water_stops, sun_cfg, bank_d, bank_l, win_glow, is_night in configs:
+        img = Image.new("RGBA", (w, h), P["black"])
+        draw = ImageDraw.Draw(img)
+        draw_dither_gradient(img, 0, 0, w, horizon, sky_stops)
+        draw_dither_gradient(img, 0, horizon, w, h, water_stops)
+
+        # Stars or clouds
+        if is_night:
+            for _ in range(42):
+                sx, sy = rng.randint(4, w - 4), rng.randint(4, horizon - 18)
+                draw.point((sx, sy), fill=P["paper_hi"] if rng.random() > 0.3 else P["occult_glow"])
+        else:
+            # Multi-puff organic pixel-art clouds
+            cloud_col = P["sunset_gold"] if "sunset" in fname else P["paper_hi"]
+            cloud_sh = P["sunset_mid"] if "sunset" in fname else P["morning_mid"]
+            for cx, cy, cw in [(72, 24, 52), (195, 19, 68), (336, 26, 56), (425, 20, 44)]:
+                # Bottom shadow band
+                draw.ellipse([cx - cw // 2, cy - 3, cx + cw // 2, cy + 7], fill=cloud_sh)
+                # Three organic overlapping puffs
+                draw.ellipse([cx - cw // 2 + 2, cy - 7, cx - 2, cy + 4], fill=cloud_col)
+                draw.ellipse([cx - cw // 4, cy - 11, cx + cw // 4, cy + 3], fill=cloud_col)
+                draw.ellipse([cx + 2, cy - 7, cx + cw // 2 - 2, cy + 4], fill=cloud_col)
+                # Rim highlight along top of center puff
+                draw.line([(cx - cw // 6, cy - 10), (cx + cw // 6, cy - 10)], fill=P["sunset_sun"] if "sunset" in fname else P["cream"])
+
+        # Sun / Moon disc + halo
+        sx, sy, sr, scol, shalo = sun_cfg
+        draw.ellipse([sx - sr - 5, sy - sr - 5, sx + sr + 5, sy + sr + 5], fill=shalo)
+        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=scol)
+
+        # Distant mangrove treeline (rừng bần / dừa nước)
+        for x in range(0, w, 4):
+            bh = 8 + int(6 * math.sin(x * 0.045) + 4 * math.cos(x * 0.13))
+            if 175 < x < 305:  # open river bend in center
+                bh = max(3, bh - 7)
+            draw.rectangle([x, horizon - bh, x + 4, horizon + 1], fill=bank_d)
+            if bh > 7:
+                draw.rectangle([x + 1, horizon - bh, x + 3, horizon - bh + 2], fill=bank_l)
+
+        # Mekong Palms & Stilt Huts on both banks
+        draw_palm(draw, 34, horizon + 2, 46, 12, bank_d, bank_l)
+        draw_palm(draw, 62, horizon + 1, 36, -8, bank_d, bank_l)
+        draw_palm(draw, 418, horizon + 2, 44, -12, bank_d, bank_l)
+        draw_palm(draw, 448, horizon + 2, 38, 8, bank_d, bank_l)
+        draw_stilt_hut(draw, 84, horizon - 14, 28, 16, bank_d, bank_l, win_glow)
+        draw_stilt_hut(draw, 120, horizon - 11, 22, 13, bank_d, bank_l, win_glow)
+        draw_stilt_hut(draw, 366, horizon - 13, 26, 15, bank_d, bank_l, win_glow)
+
+        # Shimmering sun/moon water reflection path
+        for ry in range(horizon + 2, h - 2, 2):
+            dist = (ry - horizon) / float(h - horizon)
+            half_w = int(sr * (0.7 + dist * 2.2))
+            jitter = int(math.sin(ry * 0.7) * 5)
+            seg_col = scol if (ry % 4 == 0) else shalo
+            draw.line([(sx - half_w + jitter, ry), (sx + half_w + jitter, ry)], fill=seg_col)
+
+        # Gentle river ripple highlights
+        rip_col = P["sunset_gold"] if "sunset" in fname else (P["occult_glow"] if is_night else P["paper_hi"])
+        for _ in range(55):
+            rx = rng.randint(10, w - 30)
+            ry = rng.randint(horizon + 6, h - 6)
+            rw = rng.randint(6, 22)
+            draw.line([(rx, ry), (rx + rw, ry)], fill=lerp_col(water_stops[-2], rip_col, 0.35))
+
+        # Foreground wooden ferry dock railing posts along bottom-left/right
+        for px_pos in (16, 68, 412, 462):
+            draw.rectangle([px_pos - 4, h - 24, px_pos + 4, h], fill=P["wood_dark"])
+            draw.rectangle([px_pos - 2, h - 23, px_pos + 1, h], fill=P["wood_mid"])
+        draw.rectangle([0, h - 10, 92, h - 6], fill=P["wood_dark"])
+        draw.rectangle([388, h - 10, w, h - 6], fill=P["wood_dark"])
+
+        # Occult ghostly mist streaks at night
+        if is_night:
+            for my in range(horizon + 10, h - 12, 14):
+                for mx in range(0, w, 3):
+                    if (mx + my) % 9 < 4:
+                        draw.point((mx, my), fill=(42, 128, 112, 160))
+
+        save_img(img, os.path.join("Backgrounds", fname))
+
+
+def generate_boats_and_weather():
+    # 1. Sampan (Xuồng tam bản) 96x40
+    img = Image.new("RGBA", (96, 40), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Water wake
+    d.line([(6, 34), (90, 34)], fill=(214, 232, 224, 180))
+    d.line([(16, 36), (80, 36)], fill=(180, 210, 200, 140))
+    # Wooden curved hull
+    d.polygon([(8, 24), (22, 33), (74, 33), (90, 22), (72, 26), (24, 26)], fill=P["wood_dark"], outline=P["outline"])
+    d.line([(22, 28), (74, 28)], fill=P["wood_mid"])
+    d.line([(24, 30), (72, 30)], fill=P["wood_light"])
+    # Rower with Nón lá
+    d.rectangle([58, 15, 66, 26], fill=P["wood_dark"])
+    d.rectangle([59, 16, 65, 25], fill=(64, 52, 72, 255))  # áo bà ba
+    d.polygon([(52, 15), (62, 6), (72, 15)], fill=P["paper"], outline=P["outline"])
+    d.line([(62, 7), (62, 14)], fill=P["paper_shadow"])
+    # Oar
+    d.line([(60, 22), (44, 35)], fill=P["wood_hi"], width=2)
+    # Cargo basket (nải chuối / trái cây)
+    d.ellipse([30, 19, 46, 27], fill=P["gold"], outline=P["outline"])
+    save_img(img, os.path.join("Backgrounds", "boat_sampan.png"))
+
+    # 2. Police Motorboat (Vỏ lãi Công An) 112x44
+    img = Image.new("RGBA", (112, 44), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Fast white foam spray!
+    for i in range(0, 36, 3):
+        d.line([(2 + i, 37 - (i % 4)), (14 + i, 37)], fill=P["steel_hi"])
+    d.line([(18, 38), (104, 38)], fill=P["cream"])
+    # Long fiberglass composite hull (blue/white)
+    d.polygon([(14, 28), (26, 37), (96, 37), (108, 26), (92, 28), (24, 28)], fill=P["cream"], outline=P["outline"])
+    d.polygon([(20, 32), (98, 32), (96, 36), (26, 36)], fill=P["police_blue"])
+    d.line([(30, 30), (96, 30)], fill=P["lacquer_red"])
+    # Officers + siren beacon
+    d.rectangle([42, 16, 52, 28], fill=P["police_green"], outline=P["outline"])
+    d.rectangle([42, 12, 52, 16], fill=P["police_green_d"])
+    d.rectangle([68, 16, 78, 28], fill=P["police_green"], outline=P["outline"])
+    d.rectangle([68, 12, 78, 16], fill=P["police_green_d"])
+    # Flashing red/blue strobe bar
+    d.rectangle([55, 11, 61, 16], fill=P["lacquer_hi"])
+    d.rectangle([61, 11, 66, 16], fill=P["police_blue"])
+    d.rectangle([53, 9, 68, 18], outline=(255, 120, 120, 140))
+    save_img(img, os.path.join("Backgrounds", "boat_police.png"))
+
+    # 3. Ghost Boat (Ghe Ma) 104x48
+    img = Image.new("RGBA", (104, 48), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Eerie jade mist beneath boat
+    for rx in range(8, 96, 2):
+        d.line([(rx, 39 + (rx % 3)), (rx, 43)], fill=(68, 236, 184, 110))
+    d.polygon([(10, 28), (22, 39), (82, 39), (96, 25), (78, 30), (26, 30)], fill=P["occult_dark"], outline=P["occult_mid"])
+    # Hooded silhouette
+    d.polygon([(52, 12), (44, 30), (62, 30)], fill=P["black"], outline=P["occult_mid"])
+    d.point((50, 19), fill=P["occult_glow"])
+    d.point((54, 19), fill=P["occult_glow"])
+    # Hanging ghostly bamboo lantern pole at bow
+    d.line([(82, 30), (88, 10)], fill=P["occult_mid"], width=2)
+    d.line([(88, 10), (94, 12)], fill=P["occult_mid"])
+    d.ellipse([86, 12, 100, 26], fill=(68, 236, 184, 70))
+    d.rectangle([90, 14, 96, 22], fill=P["occult_glow"], outline=P["occult_dark"])
+    save_img(img, os.path.join("Backgrounds", "boat_ghost.png"))
+
+    # 4. Water Hyacinth Cluster (Lục bình) 48x18
+    img = Image.new("RGBA", (48, 18), P["trans"])
+    d = ImageDraw.Draw(img)
+    for cx, cy, r in [(10, 12, 6), (20, 11, 7), (31, 12, 7), (39, 13, 5)]:
+        d.ellipse([cx - r, cy - r // 2, cx + r, cy + r // 2], fill=P["leaf_dark"])
+        d.ellipse([cx - r + 2, cy - r // 2, cx + r - 1, cy + r // 2 - 1], fill=P["leaf_mid"])
+        d.point((cx, cy - 2), fill=P["leaf_hi"])
+    # Tiny purple flowers
+    for fx, fy in [(18, 6), (29, 7), (36, 8)]:
+        d.rectangle([fx - 1, fy - 2, fx + 1, fy + 1], fill=P["hyacinth_purple"])
+        d.point((fx, fy - 2), fill=P["lotus_hi"])
+    save_img(img, os.path.join("Backgrounds", "hyacinth_cluster.png"))
+
+    # 5. Rain Overlay 480x144
+    img = Image.new("RGBA", (480, 144), P["trans"])
+    d = ImageDraw.Draw(img)
+    rng = random.Random(999)
+    for _ in range(180):
+        x = rng.randint(0, 479)
+        y = rng.randint(0, 136)
+        l = rng.randint(6, 14)
+        d.line([(x, y), (x - l // 3, y + l)], fill=(200, 225, 235, 135))
+    save_img(img, os.path.join("Backgrounds", "rain_overlay.png"))
+
+
+def generate_kiosk_and_props():
+    # 1. Kiosk Frame & Wooden Counter (480x270)
+    img = Image.new("RGBA", (480, 270), P["trans"])
+    d = ImageDraw.Draw(img)
+    # Corrugated tin roof overhang at very top (0..22)
+    d.rectangle([0, 0, 480, 18], fill=P["wood_dark"])
+    for x in range(0, 480, 12):
+        d.rectangle([x, 0, x + 5, 16], fill=P["gray_d"])
+        d.rectangle([x + 6, 0, x + 10, 15], fill=P["wood_dark"])
+    # Red-and-gold signboard strip (top center)
+    d.rectangle([136, 2, 344, 24], fill=P["lacquer_red"], outline=P["gold"])
+    d.rectangle([138, 4, 342, 22], outline=P["lacquer_dark"])
+    # Decorative gold corner motifs on signboard
+    for cx, cy in [(141, 6), (336, 6), (141, 18), (336, 18)]:
+        d.rectangle([cx, cy, cx + 3, cy + 2], fill=P["gold_hi"])
+
+    # Side wooden pillars framing the river window (y: 18..146)
+    for x0, x1 in [(0, 24), (456, 480)]:
+        d.rectangle([x0, 18, x1, 146], fill=P["wood_mid"], outline=P["outline"])
+        for gx in range(x0 + 4, x1 - 2, 6):
+            d.line([(gx, 19), (gx, 145)], fill=P["wood_dark"])
+
+    # Wooden Counter Desk Surface (y: 144..270)
+    d.rectangle([0, 144, 480, 154], fill=P["wood_hi"], outline=P["outline"])
+    d.rectangle([0, 154, 480, 270], fill=P["wood_mid"])
+    # Horizontal planks with grain & subtle nails
+    for py in range(162, 270, 18):
+        d.line([(0, py), (480, py)], fill=P["wood_dark"])
+        d.line([(0, py + 1), (480, py + 1)], fill=P["wood_light"])
+    # Perspective side bevels & mat area in center
+    d.rectangle([120, 162, 360, 250], fill=(64, 38, 28, 255), outline=P["wood_dark"])
+    d.rectangle([123, 165, 357, 247], outline=P["wood_light"])
+    save_img(img, os.path.join("Props", "kiosk_frame.png"))
+
+    # 2. Ông Địa - Thần Tài Altar (72x80) - 4 States!
+    for state in ("normal", "blessed", "warning", "cursed"):
+        img = Image.new("RGBA", (72, 80), P["trans"])
+        d = ImageDraw.Draw(img)
+        # Shrine wooden roof & red lacquer cabinet
+        shrine_red = P["lacquer_red"] if state != "cursed" else (64, 24, 28, 255)
+        gold_c = P["gold"] if state != "cursed" else P["gray_m"]
+        # Glow behind altar
+        if state == "blessed":
+            d.ellipse([4, 4, 68, 74], fill=(255, 220, 100, 75))
+        elif state == "cursed":
+            d.ellipse([4, 4, 68, 74], fill=(40, 180, 140, 60))
+
+        # Roof eaves (Á Đông curved pagoda eaves)
+        d.polygon([(4, 18), (14, 8), (58, 8), (68, 18)], fill=shrine_red, outline=P["outline"])
+        d.line([(12, 10), (60, 10)], fill=gold_c)
+        d.rectangle([10, 18, 62, 68], fill=P["lacquer_dark"], outline=P["outline"])
+        # Columns
+        d.rectangle([10, 18, 15, 68], fill=shrine_red, outline=P["outline"])
+        d.rectangle([57, 18, 62, 68], fill=shrine_red, outline=P["outline"])
+        d.line([(12, 22), (12, 64)], fill=gold_c)
+        d.line([(59, 22), (59, 64)], fill=gold_c)
+        # Red tablet background with gold calligraphy squiggles
+        d.rectangle([18, 22, 54, 48], fill=shrine_red, outline=gold_c)
+        for cy in range(26, 44, 4):
+            d.line([(26, cy), (30, cy)], fill=gold_c)
+            d.line([(42, cy), (46, cy)], fill=gold_c)
+            d.line([(34, cy - 1), (38, cy + 1)], fill=P["gold_hi"] if state != "cursed" else P["gray_l"])
+
+        # Two figurines: Ông Địa (left, round belly, fan) & Thần Tài (right, red robe, beard)
+        # Ông Địa
+        d.ellipse([19, 44, 33, 58], fill=P["skin"], outline=P["outline"])
+        d.ellipse([21, 36, 31, 46], fill=P["skin_hi"], outline=P["outline"])
+        d.rectangle([20, 36, 32, 39], fill=P["paper"])  # khăn vấn
+        d.point((24, 40), fill=P["ink"])
+        d.point((28, 40), fill=P["ink"])
+        # Thần Tài
+        d.rectangle([40, 44, 52, 58], fill=P["lacquer_hi"] if state != "cursed" else P["gray_d"], outline=P["outline"])
+        d.ellipse([41, 36, 51, 45], fill=P["skin_hi"], outline=P["outline"])
+        d.polygon([(42, 43), (46, 50), (50, 43)], fill=P["cream"])  # white beard
+        d.rectangle([40, 34, 52, 37], fill=gold_c)  # official hat
+
+        # Red đèn cà na bulbs on left & right
+        bulb_col = P["lacquer_hi"] if state in ("normal", "blessed") else ((120, 40, 40, 255) if state == "warning" else P["occult_glow"])
+        for bx in (17, 55):
+            d.ellipse([bx - 2, 52, bx + 2, 58], fill=bulb_col)
+            if state in ("normal", "blessed"):
+                d.point((bx, 54), fill=P["gold_hi"])
+
+        # Incense bowl in front
+        d.rectangle([29, 59, 43, 68], fill=P["gold_dark"], outline=P["outline"])
+        d.line([(31, 61), (41, 61)], fill=P["gold_hi"])
+        # Incense sticks & smoke
+        if state == "normal":
+            for ix in (33, 36, 39):
+                d.line([(ix, 59), (ix, 49)], fill=P["lacquer_red"])
+                d.point((ix, 48), fill=P["gold_hi"])
+            for sy in range(30, 47, 3):
+                d.point((36 + int(math.sin(sy) * 2), sy), fill=(235, 235, 240, 170))
+        elif state == "blessed":
+            # Iconic curled lucky incense ash (tàn nhang cuốn tròn!)
+            for ix in (33, 36, 39):
+                d.line([(ix, 59), (ix, 49)], fill=P["lacquer_red"])
+            d.arc([31, 42, 41, 51], 0, 290, fill=P["gold_hi"])
+            d.point((36, 46), fill=P["lacquer_hi"])
+            for sp in [(28, 34), (44, 32), (36, 26)]:
+                d.point(sp, fill=P["gold_hi"])
+        elif state == "warning":
+            # Snapped / extinguished incense sticks!
+            d.line([(33, 59), (32, 53)], fill=P["gray_m"])
+            d.line([(36, 59), (40, 54)], fill=P["gray_m"])
+            d.line([(39, 59), (39, 52)], fill=P["gray_d"])
+        elif state == "cursed":
+            # Crack across shrine + jade ghost mist
+            d.line([(20, 20), (34, 38), (28, 56)], fill=P["black"])
+            for sy in range(28, 58, 3):
+                d.point((36 + int(math.cos(sy) * 4), sy), fill=P["occult_glow"])
+
+        # Base table + tiny banana & coffee offering
+        d.rectangle([6, 68, 66, 76], fill=P["wood_dark"], outline=P["outline"])
+        d.ellipse([10, 62, 22, 68], fill=P["gold"])  # bananas
+        d.rectangle([50, 61, 57, 68], fill=P["cream"], outline=P["outline"])  # iced coffee
+        d.rectangle([51, 63, 56, 67], fill=P["wood_mid"])
+        save_img(img, os.path.join("Props", f"altar_{state}.png"))
+
+    # 3. Radio 16:15 (64x44) idle & broadcast
+    for active in (False, True):
+        img = Image.new("RGBA", (64, 44), P["trans"])
+        d = ImageDraw.Draw(img)
+        # Antenna
+        d.line([(54, 12), (62, 1)], fill=P["gray_l"])
+        # Handle
+        d.rectangle([12, 4, 52, 10], outline=P["wood_dark"], width=2)
+        # Body
+        d.rectangle([6, 10, 58, 40], fill=P["wood_mid"], outline=P["outline"])
+        d.rectangle([8, 12, 56, 38], outline=P["wood_light"])
+        # Left speaker grille
+        d.rectangle([11, 16, 32, 35], fill=P["wood_dark"], outline=P["outline"])
+        for gy in range(18, 34, 3):
+            d.line([(13, gy), (30, gy)], fill=P["gray_m"])
+        # Right tuning dial & cassette deck
+        d.rectangle([36, 15, 53, 22], fill=P["paper"], outline=P["outline"])
+        d.line([(38, 18), (51, 18)], fill=P["ink"])
+        d.line([(44, 15), (44, 22)], fill=P["lacquer_hi"])  # red needle!
+        d.rectangle([36, 25, 53, 35], fill=P["gray_d"], outline=P["outline"])
+        d.ellipse([39, 28, 43, 32], fill=P["cream"])
+        d.ellipse([46, 28, 50, 32], fill=P["cream"])
+        if active:
+            # Broadcast sound waves & glowing LED!
+            d.point((37, 13), fill=P["lacquer_hi"])
+            d.arc([0, 14, 12, 34], 120, 240, fill=P["gold_hi"])
+            d.arc([52, 2, 63, 16], 300, 60, fill=P["gold_hi"])
+        save_img(img, os.path.join("Props", "radio_broadcast.png" if active else "radio_idle.png"))
+
+    # 4. Calendar Bloc (36x48)
+    img = Image.new("RGBA", (36, 48), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([3, 2, 33, 46], fill=P["lacquer_red"], outline=P["outline"])
+    d.rectangle([5, 4, 31, 16], fill=P["lacquer_dark"], outline=P["gold"])
+    d.rectangle([13, 7, 23, 13], fill=P["gold_hi"])
+    d.rectangle([6, 18, 30, 43], fill=P["paper_hi"], outline=P["outline"])
+    d.line([(6, 20), (30, 20)], fill=P["lacquer_red"])
+    save_img(img, os.path.join("Props", "calendar_bloc.png"))
+
+    # 5. Six Distinct Mekong Station Lottery Tickets (160x80)
+    station_palettes = [
+        ("TD", P["gold"], P["lacquer_red"], P["paper_hi"]),        # Tây Đô
+        ("SH", P["lotus_pink"], P["leaf_mid"], P["paper_hi"]),     # Sen Hồng
+        ("XD", P["river_light"], P["leaf_dark"], P["paper_hi"]),   # Xứ Dừa
+        ("MD", P["wood_hi"], P["wood_dark"], P["paper"]),          # Mũi Đước
+        ("CL", P["police_blue"], P["lacquer_red"], P["paper_hi"]), # Cửu Long
+        ("TS", P["hyacinth_purple"], P["gold_dark"], P["paper_hi"]),# Thất Sơn
+    ]
+    for code, primary, accent, bg_col in station_palettes:
+        img = Image.new("RGBA", (160, 80), P["trans"])
+        d = ImageDraw.Draw(img)
+        # Main ticket rectangle with perforated edges
+        d.rectangle([2, 2, 157, 77], fill=bg_col, outline=P["outline"])
+        # Serrated perforation notches left & right
+        for py in range(6, 75, 6):
+            d.rectangle([2, py, 3, py + 2], fill=P["trans"])
+            d.rectangle([156, py, 157, py + 2], fill=P["trans"])
+        # Ornate East Asian double border
+        d.rectangle([6, 6, 153, 73], outline=accent)
+        d.rectangle([8, 8, 151, 71], outline=primary)
+        # Header banner band
+        d.rectangle([9, 9, 150, 25], fill=primary)
+        d.line([(9, 25), (150, 25)], fill=accent)
+        # Left decorative Mekong lotus emblem
+        d.ellipse([13, 30, 41, 66], fill=lerp_col(bg_col, primary, 0.35), outline=accent)
+        # Pixel lotus petals
+        d.polygon([(27, 35), (23, 49), (31, 49)], fill=accent)
+        d.polygon([(20, 41), (18, 50), (25, 50)], fill=primary)
+        d.polygon([(34, 41), (29, 50), (36, 50)], fill=primary)
+        d.ellipse([21, 50, 33, 55], fill=P["leaf_mid"])
+        d.line([(16, 57), (38, 57)], fill=primary)
+        d.line([(19, 61), (35, 61)], fill=accent)
+        # Subtle guilloche wave background behind 6 digits area
+        for gx in range(48, 146, 3):
+            gy = int(50 + math.sin(gx * 0.25) * 4)
+            d.point((gx, gy), fill=lerp_col(bg_col, primary, 0.45))
+        # Number box frame
+        d.rectangle([46, 36, 147, 62], outline=accent)
+        # Corner ornaments
+        for cx, cy in [(9, 9), (146, 9), (9, 66), (146, 66)]:
+            d.rectangle([cx, cy, cx + 4, cy + 4], fill=accent)
+        save_img(img, os.path.join("Props", f"ticket_{code}.png"))
+
+    # Ticket Inspection Overlays (Scraped, Glued, UV Security Watermark)
+    # Scrape mark (32x28)
+    img = Image.new("RGBA", (32, 28), P["trans"])
+    d = ImageDraw.Draw(img)
+    for sy in range(4, 24, 2):
+        d.line([(5, sy), (27, sy + (sy % 3 - 1))], fill=(255, 250, 235, 210))
+    d.rectangle([6, 5, 26, 23], outline=(190, 60, 50, 200))
+    save_img(img, os.path.join("Props", "tamper_scrape.png"))
+
+    # Glued seam (32x28)
+    img = Image.new("RGBA", (32, 28), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([3, 3, 28, 24], fill=(225, 205, 150, 145), outline=(110, 72, 32, 220))
+    d.line([(4, 23), (27, 23)], fill=(80, 48, 22, 220))
+    save_img(img, os.path.join("Props", "tamper_glue.png"))
+
+    # UV Watermark (160x80)
+    img = Image.new("RGBA", (160, 80), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.ellipse([64, 22, 96, 58], outline=P["uv_glow"], width=2)
+    d.polygon([(80, 26), (70, 44), (90, 44)], outline=P["occult_glow"])
+    for px in range(20, 142, 12):
+        d.point((px, 16), fill=P["occult_glow"])
+        d.point((px, 66), fill=P["occult_glow"])
+    save_img(img, os.path.join("Props", "ticket_uv_watermark.png"))
+
+    # 6. Tools & Books
+    # Magnifying Glass (64x64)
+    img = Image.new("RGBA", (64, 64), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.line([(40, 40), (58, 58)], fill=P["wood_dark"], width=8)
+    d.line([(41, 41), (56, 56)], fill=P["wood_hi"], width=4)
+    d.ellipse([6, 6, 46, 46], fill=(200, 238, 244, 90), outline=P["outline"], width=2)
+    d.ellipse([8, 8, 44, 44], outline=P["gold"], width=3)
+    d.ellipse([10, 10, 42, 42], outline=P["gold_hi"], width=1)
+    d.arc([14, 14, 34, 34], 200, 260, fill=P["steel_hi"], width=2)
+    save_img(img, os.path.join("Props", "tool_magnifier.png"))
+
+    # UV Lamp (64x48)
+    img = Image.new("RGBA", (64, 48), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.polygon([(0, 8), (24, 18), (24, 30), (0, 40)], fill=(158, 84, 255, 95))
+    d.rectangle([24, 15, 36, 33], fill=P["gray_d"], outline=P["outline"])
+    d.rectangle([36, 18, 60, 30], fill=P["gray_m"], outline=P["outline"])
+    d.rectangle([25, 17, 29, 31], fill=P["uv_glow"])
+    d.rectangle([42, 16, 48, 19], fill=P["lacquer_hi"])
+    save_img(img, os.path.join("Props", "tool_uv_lamp.png"))
+
+    # Razor Blade (Dao lam) (56x36)
+    img = Image.new("RGBA", (56, 36), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([4, 6, 52, 30], fill=P["gray_l"], outline=P["outline"])
+    d.line([(6, 8), (50, 8)], fill=P["steel_hi"])
+    d.line([(6, 28), (50, 28)], fill=P["steel_hi"])
+    # Iconic center slot of double-edge razor blade
+    d.rectangle([16, 16, 40, 20], fill=P["wood_dark"], outline=P["gray_d"])
+    d.rectangle([24, 13, 32, 23], fill=P["wood_dark"])
+    save_img(img, os.path.join("Props", "tool_razor.png"))
+
+    # Glue Bottle (Hồ dán) (36x48)
+    img = Image.new("RGBA", (36, 48), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.polygon([(14, 4), (22, 4), (24, 14), (12, 14)], fill=P["lacquer_red"], outline=P["outline"])
+    d.rectangle([8, 14, 28, 44], fill=P["paper_hi"], outline=P["outline"])
+    d.rectangle([10, 22, 26, 36], fill=P["gold"], outline=P["lacquer_red"])
+    save_img(img, os.path.join("Props", "tool_glue.png"))
+
+    # Dream Book (Sổ Mơ) (64x56)
+    img = Image.new("RGBA", (64, 56), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([6, 4, 58, 52], fill=P["lacquer_dark"], outline=P["outline"])
+    d.rectangle([8, 6, 15, 50], fill=P["wood_dark"])  # stitched spine
+    for sy in range(10, 48, 8):
+        d.line([(8, sy), (15, sy)], fill=P["gold"])
+    d.rectangle([22, 10, 48, 44], fill=P["paper"], outline=P["gold"])
+    for cy in range(16, 40, 6):
+        d.line([(28, cy), (42, cy)], fill=P["lacquer_red"])
+    save_img(img, os.path.join("Props", "book_dream.png"))
+
+    # Lô Đề Notebook (Vở ô ly) (64x56)
+    img = Image.new("RGBA", (64, 56), P["trans"])
+    d = ImageDraw.Draw(img)
+    d.rectangle([6, 4, 58, 52], fill=P["police_blue"], outline=P["outline"])
+    d.rectangle([16, 12, 48, 28], fill=P["cream"], outline=P["outline"])
+    d.line([(20, 18), (44, 18)], fill=P["ink"])
+    d.line([(20, 23), (38, 23)], fill=P["lacquer_red"])
+    # Red rubber band holding contraband book shut
+    d.line([(6, 36), (58, 36)], fill=P["lacquer_hi"], width=2)
+    save_img(img, os.path.join("Props", "book_lode.png"))
+
+    # Vietnamese Banknote & Ghost Money (72x36)
+    for is_ghost in (False, True):
+        img = Image.new("RGBA", (72, 36), P["trans"])
+        d = ImageDraw.Draw(img)
+        bg = P["paper"] if is_ghost else (84, 152, 118, 255)
+        bd = P["occult_mid"] if is_ghost else (38, 88, 64, 255)
+        d.rectangle([2, 2, 69, 33], fill=bg, outline=P["outline"])
+        d.rectangle([5, 5, 66, 30], outline=bd)
+        d.ellipse([24, 8, 48, 28], fill=P["occult_glow"] if is_ghost else P["paper_hi"], outline=bd)
+        if is_ghost:
+            # Eerie skull/seal mark for Tiền Âm Phủ
+            d.rectangle([32, 13, 40, 21], fill=P["occult_dark"])
+            d.point((34, 16), fill=P["occult_glow"])
+            d.point((38, 16), fill=P["occult_glow"])
+        else:
+            d.rectangle([10, 10, 18, 16], fill=P["gold_hi"])
+            d.rectangle([54, 20, 62, 26], fill=P["gold_hi"])
+        save_img(img, os.path.join("Props", "money_ghost.png" if is_ghost else "money_vnd.png"))
+
+    # Stamps & Icons (48x48)
+    for name, col in [("stamp_approved.png", P["leaf_hi"]), ("stamp_fake.png", P["lacquer_hi"]), ("badge_police.png", P["gold"])]:
+        img = Image.new("RGBA", (48, 48), P["trans"])
+        d = ImageDraw.Draw(img)
+        d.ellipse([4, 4, 44, 44], fill=lerp_col(col, P["black"], 0.6), outline=col, width=3)
+        if "approved" in name:
+            d.line([(14, 25), (21, 33), (35, 16)], fill=col, width=4)
+        elif "fake" in name:
+            d.line([(15, 15), (33, 33)], fill=col, width=4)
+            d.line([(33, 15), (15, 33)], fill=col, width=4)
+        else:
+            # Star emblem
+            d.polygon([(24, 10), (28, 20), (38, 20), (30, 27), (33, 37), (24, 31), (15, 37), (18, 27), (10, 20), (20, 20)], fill=col)
+        save_img(img, os.path.join("Props", name))
+
+
+def draw_npc_portrait(filename, skin, skin_s, shirt, shirt_s, hair, hat=None, accessory=None, mood="normal", ghostly=False):
+    """Craft an expressive 72x84 16-bit Pixel Art portrait of a Mekong Delta character."""
+    w, h = 72, 84
+    img = Image.new("RGBA", (w, h), P["trans"])
+    d = ImageDraw.Draw(img)
+
+    if ghostly:
+        d.ellipse([6, 8, 66, 78], fill=(38, 168, 134, 55))
+
+    # Shoulders & Mekong shirt (Áo bà ba / Uniform / Sơ mi)
+    d.polygon([(8, 84), (14, 54), (58, 54), (64, 84)], fill=shirt, outline=P["outline"])
+    d.polygon([(14, 55), (24, 84), (8, 84)], fill=shirt_s)
+    # Center buttons / collar
+    d.line([(36, 55), (36, 83)], fill=P["outline"])
+    for by in (62, 70, 78):
+        d.point((34, by), fill=P["cream"])
+
+    # Khăn rằn Nam Bộ (iconic Mekong checkered scarf!)
+    if accessory == "khan_ran":
+        d.polygon([(22, 52), (50, 52), (46, 63), (26, 63)], fill=P["cream"], outline=P["outline"])
+        for kx in range(25, 47, 4):
+            for ky in range(54, 62, 4):
+                d.rectangle([kx, ky, kx + 1, ky + 1], fill=P["ink"])
+    elif accessory == "gold_chain":
+        d.arc([24, 52, 48, 66], 0, 180, fill=P["gold_hi"], width=2)
+    elif accessory == "tie_epaulette":
+        d.rectangle([16, 54, 24, 58], fill=P["lacquer_red"], outline=P["gold"])
+        d.rectangle([48, 54, 56, 58], fill=P["lacquer_red"], outline=P["gold"])
+        d.polygon([(33, 55), (39, 55), (37, 74), (35, 74)], fill=P["police_green_d"])
+
+    # Neck
+    d.rectangle([30, 46, 42, 56], fill=skin_s, outline=P["outline"])
+    # Head
+    d.ellipse([21, 18, 51, 50], fill=skin, outline=P["outline"])
+    # Cheek shading
+    d.arc([22, 20, 49, 49], 100, 210, fill=skin_s, width=2)
+
+    # Hair
+    if hair:
+        d.pieslice([20, 16, 52, 40], 180, 360, fill=hair, outline=P["outline"])
+        d.rectangle([20, 24, 24, 38], fill=hair)
+        d.rectangle([48, 24, 52, 38], fill=hair)
+
+    # Facial features
+    if ghostly:
+        # Deep shadowed face with eerie glowing jade eyes
+        d.ellipse([22, 22, 50, 48], fill=P["black"])
+        d.rectangle([28, 32, 32, 35], fill=P["occult_glow"])
+        d.rectangle([40, 32, 44, 35], fill=P["occult_glow"])
+    else:
+        # Eyes
+        d.rectangle([28, 32, 31, 35], fill=P["ink"])
+        d.rectangle([41, 32, 44, 35], fill=P["ink"])
+        d.point((28, 32), fill=P["cream"])
+        d.point((41, 32), fill=P["cream"])
+        # Eyebrows based on mood
+        brow_c = hair if hair else P["ink"]
+        if mood == "stern":
+            d.line([(26, 28), (32, 30)], fill=brow_c, width=2)
+            d.line([(46, 28), (40, 30)], fill=brow_c, width=2)
+        elif mood == "sly":
+            d.line([(26, 29), (32, 28)], fill=brow_c, width=2)
+            d.line([(40, 29), (46, 27)], fill=brow_c, width=2)
+        elif mood == "worried":
+            d.line([(26, 30), (32, 28)], fill=brow_c)
+            d.line([(40, 28), (46, 30)], fill=brow_c)
+        else:
+            d.line([(27, 28), (32, 28)], fill=brow_c)
+            d.line([(40, 28), (45, 28)], fill=brow_c)
+
+        # Glasses / Sunglasses
+        if accessory == "round_glasses":
+            d.ellipse([25, 29, 34, 38], fill=(32, 26, 38, 220), outline=P["gold"])
+            d.ellipse([38, 29, 47, 38], fill=(32, 26, 38, 220), outline=P["gold"])
+            d.line([(34, 33), (38, 33)], fill=P["gold"])
+        elif accessory == "old_glasses":
+            d.rectangle([25, 30, 34, 37], fill=(220, 240, 245, 110), outline=P["wood_dark"])
+            d.rectangle([38, 30, 47, 37], fill=(220, 240, 245, 110), outline=P["wood_dark"])
+            d.line([(34, 33), (38, 33)], fill=P["wood_dark"])
+        elif accessory == "shades":
+            d.rectangle([25, 30, 35, 36], fill=P["black"], outline=P["gray_l"])
+            d.rectangle([37, 30, 47, 36], fill=P["black"], outline=P["gray_l"])
+            d.line([(27, 31), (30, 31)], fill=P["steel_hi"])
+            d.line([(39, 31), (42, 31)], fill=P["steel_hi"])
+
+        # Mouth
+        if mood == "smile":
+            d.arc([31, 39, 41, 45], 10, 170, fill=P["ink"], width=1)
+        elif mood == "sly":
+            d.line([(32, 42), (41, 40)], fill=P["ink"])
+        elif mood == "stern":
+            d.line([(32, 43), (40, 43)], fill=P["ink"])
+        else:
+            d.line([(33, 42), (39, 42)], fill=P["ink"])
+
+        if accessory == "scar":
+            d.line([(44, 36), (47, 43)], fill=P["lacquer_red"])
+        if accessory == "mustache":
+            d.line([(31, 39), (41, 39)], fill=P["ink"], width=2)
+
+    # Hats (Nón lá, Mũ lưỡi trai, Kê-pi, Khăn rằn trán)
+    if hat == "non_la":
+        d.polygon([(4, 26), (36, 4), (68, 26)], fill=P["paper"], outline=P["outline"])
+        for hx in range(14, 60, 8):
+            d.line([(36, 5), (hx, 25)], fill=P["paper_shadow"])
+        d.line([(6, 25), (66, 25)], fill=P["wood_light"])
+    elif hat == "non_la_ghost":
+        d.polygon([(4, 29), (36, 6), (68, 29)], fill=P["occult_dark"], outline=P["occult_mid"])
+        d.line([(6, 28), (66, 28)], fill=P["occult_glow"])
+    elif hat == "cap":
+        d.pieslice([19, 12, 53, 30], 180, 360, fill=P["police_blue"], outline=P["outline"])
+        d.rectangle([20, 21, 58, 25], fill=P["wood_dark"], outline=P["outline"])
+    elif hat == "kepi":
+        d.polygon([(16, 13), (56, 13), (52, 23), (20, 23)], fill=P["police_green"], outline=P["outline"])
+        d.rectangle([20, 20, 52, 24], fill=P["lacquer_red"])
+        d.rectangle([18, 23, 54, 26], fill=P["black"])
+        d.rectangle([34, 15, 38, 19], fill=P["gold_hi"])  # star badge
+    elif hat == "headband":
+        d.rectangle([20, 20, 52, 25], fill=P["cream"], outline=P["outline"])
+        for hx in range(22, 50, 4):
+            d.rectangle([hx, 21, hx + 1, 23], fill=P["ink"])
+
+    save_img(img, os.path.join("NPC", filename))
+
+
+def generate_all_npcs():
+    draw_npc_portrait("npc_coba.png", P["skin_tan"], P["skin_tan_s"], P["wood_mid"], P["wood_dark"], P["gray_m"], hat="non_la", accessory="khan_ran", mood="worried")
+    draw_npc_portrait("npc_ti.png", P["skin"], P["skin_shadow"], P["river_light"], P["river_mid"], P["ink"], hat="cap", mood="smile")
+    draw_npc_portrait("npc_chusau.png", P["skin_tan"], P["skin_tan_s"], P["gray_d"], P["black"], P["ink"], hat="headband", accessory="khan_ran", mood="smile")
+    draw_npc_portrait("npc_baydaolam.png", P["skin"], P["skin_shadow"], P["lacquer_dark"], P["wood_dark"], P["ink"], accessory="round_glasses", mood="sly")
+    draw_npc_portrait("npc_anhhai.png", P["skin_tan"], P["skin_tan_s"], P["black"], P["gray_d"], P["ink"], accessory="gold_chain", mood="stern")
+    draw_npc_portrait("npc_trunguy.png", P["skin"], P["skin_shadow"], P["police_green"], P["police_green_d"], P["ink"], hat="kepi", accessory="tie_epaulette", mood="stern")
+    draw_npc_portrait("npc_undercover.png", P["skin_hi"], P["skin"], P["cream"], P["gray_l"], P["ink"], accessory="shades", mood="stern")
+    draw_npc_portrait("npc_ongtu.png", P["skin_tan"], P["skin_tan_s"], P["paper"], P["paper_shadow"], P["cream"], accessory="old_glasses", mood="smile")
+    draw_npc_portrait("npc_utmap.png", P["skin_hi"], P["skin"], P["gold_dark"], P["wood_mid"], P["ink"], accessory="mustache", mood="sly")
+    draw_npc_portrait("npc_ghema.png", P["skin_pale"], P["occult_mid"], P["occult_dark"], P["black"], None, hat="non_la_ghost", ghostly=True)
+    draw_npc_portrait("npc_villager_f.png", P["skin"], P["skin_shadow"], P["hyacinth_purple"], P["sunset_top"], P["ink"], mood="smile")
+    draw_npc_portrait("npc_villager_m.png", P["skin_tan"], P["skin_tan_s"], P["leaf_mid"], P["leaf_dark"], P["ink"], hat="non_la", mood="normal")
+
+
+def generate_ui_and_cover():
+    # Crisp 9-slice friendly UI panels (48x48)
+    panels = [
+        ("ui_panel_wood.png", P["wood_dark"], P["wood_light"], P["outline"]),
+        ("ui_panel_paper.png", P["paper"], P["paper_shadow"], P["wood_dark"]),
+        ("ui_panel_dark.png", (24, 18, 22, 240), P["gold_dark"], P["outline"]),
+        ("ui_panel_danger.png", (84, 14, 22, 245), P["lacquer_hi"], P["gold_hi"]),
+        ("ui_button.png", P["wood_mid"], P["gold"], P["outline"]),
+        ("ui_button_red.png", P["lacquer_red"], P["gold_hi"], P["outline"]),
+        ("ui_button_gold.png", P["gold_dark"], P["gold_hi"], P["outline"]),
+    ]
+    for fname, fill, inner, outer in panels:
+        img = Image.new("RGBA", (48, 48), P["trans"])
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 0, 47, 47], fill=fill, outline=outer)
+        d.rectangle([2, 2, 45, 45], outline=inner)
+        # Pixel corner accents
+        for cx, cy in [(3, 3), (42, 3), (3, 42), (42, 42)]:
+            d.rectangle([cx, cy, cx + 2, cy + 2], fill=inner)
+        save_img(img, os.path.join("UI", fname))
+
+    # Convert generated AI square icon to PNG in Docs/Art and Resources/Sprites/UI
+    src_icon = r"C:\Users\thanh\.gemini\antigravity\brain\4c1d52da-d4af-4c6a-a577-c687938f3bf2\icon_4h15_1798214135898.jpg"
+    if os.path.exists(src_icon):
+        ic = Image.open(src_icon).convert("RGBA").resize((512, 512), Image.Resampling.LANCZOS)
+        save_img(ic, "icon_4h15.png", base=DOCS_ART)
+        save_img(ic, os.path.join("UI", "app_icon.png"), base=RES_SPRITES)
+
+    # Compose a gorgeous 960x540 (2x pixel-perfect) Cover Banner from actual game art!
+    bg = Image.open(os.path.join(RES_SPRITES, "Backgrounds", "bg_sunset_415.png")).convert("RGBA")
+    frame = Image.open(os.path.join(RES_SPRITES, "Props", "kiosk_frame.png")).convert("RGBA")
+    sampan = Image.open(os.path.join(RES_SPRITES, "Backgrounds", "boat_sampan.png")).convert("RGBA")
+    ghost = Image.open(os.path.join(RES_SPRITES, "Backgrounds", "boat_ghost.png")).convert("RGBA")
+    hyacinth = Image.open(os.path.join(RES_SPRITES, "Backgrounds", "hyacinth_cluster.png")).convert("RGBA")
+    altar = Image.open(os.path.join(RES_SPRITES, "Props", "altar_blessed.png")).convert("RGBA")
+    radio = Image.open(os.path.join(RES_SPRITES, "Props", "radio_broadcast.png")).convert("RGBA")
+    cal = Image.open(os.path.join(RES_SPRITES, "Props", "calendar_bloc.png")).convert("RGBA")
+    ticket = Image.open(os.path.join(RES_SPRITES, "Props", "ticket_TD.png")).convert("RGBA")
+    mag = Image.open(os.path.join(RES_SPRITES, "Props", "tool_magnifier.png")).convert("RGBA")
+    book = Image.open(os.path.join(RES_SPRITES, "Props", "book_dream.png")).convert("RGBA")
+    coba = Image.open(os.path.join(RES_SPRITES, "NPC", "npc_coba.png")).convert("RGBA")
+
+    canvas = Image.new("RGBA", (480, 270), P["wood_dark"])
+    canvas.paste(bg, (0, 12))
+    canvas.alpha_composite(sampan, (72, 102))
+    canvas.alpha_composite(ghost, (318, 92))
+    canvas.alpha_composite(hyacinth, (190, 128))
+    canvas.alpha_composite(coba, (204, 70))
+    canvas.alpha_composite(frame, (0, 0))
+    canvas.alpha_composite(altar, (32, 74))
+    canvas.alpha_composite(cal, (406, 34))
+    canvas.alpha_composite(radio, (382, 114))
+    canvas.alpha_composite(book, (32, 174))
+    canvas.alpha_composite(ticket, (158, 168))
+    canvas.alpha_composite(mag, (242, 184))
+
+    # Crisp bold pixel title "4h15" on the red signboard + numbers on cover ticket & calendar
+    d = ImageDraw.Draw(canvas)
+    glyphs = {
+        "0": ["111", "101", "101", "101", "111"],
+        "1": ["010", "110", "010", "010", "111"],
+        "3": ["111", "001", "111", "001", "111"],
+        "4": ["101", "101", "111", "001", "001"],
+        "5": ["111", "100", "111", "001", "111"],
+        "6": ["111", "100", "111", "101", "111"],
+        "7": ["111", "001", "010", "010", "010"],
+        "8": ["111", "101", "111", "101", "111"],
+        "9": ["111", "101", "111", "001", "111"],
+        "h": ["100", "100", "111", "101", "101"],
+    }
+    def draw_px_text(text, sx, sy, cw, ch, fg, shadow=None, gap=2):
+        cx = sx
+        for ch_k in text:
+            if ch_k == " ":
+                cx += cw * 2
+                continue
+            g = glyphs[ch_k]
+            for r, row in enumerate(g):
+                for c, bit in enumerate(row):
+                    if bit == "1":
+                        if shadow:
+                            d.rectangle([cx + c * cw + 1, sy + r * ch + 1, cx + (c + 1) * cw, sy + (r + 1) * ch], fill=shadow)
+                        d.rectangle([cx + c * cw, sy + r * ch, cx + (c + 1) * cw - 1, sy + (r + 1) * ch - 1], fill=fg)
+            cx += 3 * cw + gap
+
+    draw_px_text("4h15", 214, 7, 3, 2, P["gold_hi"], P["outline"], gap=4)
+    # Calendar date "15"
+    draw_px_text("15", 416, 58, 2, 2, P["lacquer_red"], None, gap=2)
+    # Sample lottery digits on the cover ticket
+    draw_px_text("793868", 213, 211, 2, 3, P["lacquer_dark"], None, gap=3)
+
+    banner_2x = canvas.resize((960, 540), Image.Resampling.NEAREST)
+    save_img(banner_2x, "cover_4h15_banner.png", base=DOCS_ART)
+    print("Generated all 4h15 pixel art assets + cover banner successfully!")
+
+
+if __name__ == "__main__":
+    generate_river_backgrounds()
+    generate_boats_and_weather()
+    generate_kiosk_and_props()
+    generate_all_npcs()
+    generate_ui_and_cover()

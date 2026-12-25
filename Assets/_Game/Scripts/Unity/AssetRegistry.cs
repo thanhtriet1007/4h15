@@ -1,0 +1,90 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Game4h15.Unity
+{
+    public static class AssetRegistry
+    {
+        private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
+        private static readonly Dictionary<string, AudioClip> AudioCache = new Dictionary<string, AudioClip>();
+        private static Font _bodyFont;
+        private static Font _titleFont;
+        private static Sprite _fallbackSprite;
+
+        public static Font BodyFont
+        {
+            get
+            {
+                if (_bodyFont == null)
+                    _bodyFont = Resources.Load<Font>("Fonts/BeVietnamPro-Medium");
+                if (_bodyFont == null)
+                    _bodyFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                return _bodyFont;
+            }
+        }
+
+        public static Font TitleFont
+        {
+            get
+            {
+                if (_titleFont == null)
+                    _titleFont = Resources.Load<Font>("Fonts/ChakraPetch-Bold");
+                if (_titleFont == null)
+                    _titleFont = BodyFont;
+                return _titleFont;
+            }
+        }
+
+        public static Sprite LoadSprite(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return GetFallbackSprite();
+            if (SpriteCache.TryGetValue(resourcePath, out var cached) && cached != null)
+                return cached;
+
+            var sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite == null)
+            {
+                var tex = Resources.Load<Texture2D>(resourcePath);
+                if (tex != null)
+                {
+                    tex.filterMode = FilterMode.Point;
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f);
+                }
+            }
+            else if (sprite.texture != null)
+            {
+                sprite.texture.filterMode = FilterMode.Point;
+            }
+
+            if (sprite == null) sprite = GetFallbackSprite();
+            SpriteCache[resourcePath] = sprite;
+            return sprite;
+        }
+
+        public static AudioClip LoadAudio(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (AudioCache.TryGetValue(resourcePath, out var cached))
+                return cached;
+
+            var clip = Resources.Load<AudioClip>(resourcePath);
+            AudioCache[resourcePath] = clip;
+            return clip;
+        }
+
+        private static Sprite GetFallbackSprite()
+        {
+            if (_fallbackSprite == null)
+            {
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                tex.filterMode = FilterMode.Point;
+                var px = new Color32(236, 218, 176, 255);
+                tex.SetPixels32(new[] { px, px, px, px });
+                tex.Apply();
+                _fallbackSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 16f);
+            }
+            return _fallbackSprite;
+        }
+    }
+}
