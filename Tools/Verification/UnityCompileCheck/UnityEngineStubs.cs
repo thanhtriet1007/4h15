@@ -144,7 +144,7 @@ namespace UnityEngine
     {
         public Material material = new Material();
 #pragma warning disable CS0067
-        public static event Action<Font> textureRebuildCallback;
+        public static event Action<Font> textureRebuilt;
 #pragma warning restore CS0067
     }
     public class AudioClip : Object { }

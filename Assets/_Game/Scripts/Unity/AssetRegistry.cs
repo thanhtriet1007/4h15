@@ -49,7 +49,7 @@ namespace Game4h15.Unity
         {
             if (_hookedFontRebuild) return;
             _hookedFontRebuild = true;
-            Font.textureRebuildCallback += OnFontTextureRebuilt;
+            Font.textureRebuilt += OnFontTextureRebuilt;
         }
 
         private static void OnFontTextureRebuilt(Font rebuiltFont)
