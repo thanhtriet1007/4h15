@@ -13,6 +13,7 @@ namespace UnityEngine
     public enum RenderMode { ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace }
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
+    public enum SpriteMeshType { FullRect, Tight }
 
     [AttributeUsage(AttributeTargets.Method)]
     public class RuntimeInitializeOnLoadMethodAttribute : Attribute
@@ -24,9 +25,23 @@ namespace UnityEngine
     {
         public float x, y;
         public Vector2(float x, float y) { this.x = x; this.y = y; }
+        public float magnitude => (float)Math.Sqrt(x * x + y * y);
         public static Vector2 zero => new Vector2(0, 0);
         public static Vector2 one => new Vector2(1, 1);
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y);
+        public static Vector2 operator -(Vector2 a) => new Vector2(-a.x, -a.y);
+        public static float Distance(Vector2 a, Vector2 b) => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    }
+
+    public struct Vector4
+    {
+        public float x, y, z, w;
+        public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Vector4 zero => new Vector4(0, 0, 0, 0);
+        public static bool operator ==(Vector4 a, Vector4 b) => a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+        public static bool operator !=(Vector4 a, Vector4 b) => !(a == b);
+        public override bool Equals(object o) => o is Vector4 v && this == v;
+        public override int GetHashCode() => 0;
     }
 
     public struct Rect
@@ -118,12 +133,20 @@ namespace UnityEngine
         public void SetPixels32(Color32[] cols) { }
         public void Apply() { }
     }
+    public class Material : Object { public Texture mainTexture; }
     public class Sprite : Object
     {
         public Texture2D texture;
         public static Sprite Create(Texture2D tex, Rect r, Vector2 pivot, float ppu) => new Sprite { texture = tex };
+        public static Sprite Create(Texture2D tex, Rect r, Vector2 pivot, float ppu, uint extrude, SpriteMeshType meshType, Vector4 border) => new Sprite { texture = tex };
     }
-    public class Font : Object { }
+    public class Font : Object
+    {
+        public Material material = new Material();
+#pragma warning disable CS0067
+        public static event Action<Font> textureRebuildCallback;
+#pragma warning restore CS0067
+    }
     public class AudioClip : Object { }
     public class AudioListener : Behaviour { public static float volume; }
     public class AudioSource : Behaviour
@@ -182,7 +205,10 @@ namespace UnityEngine
         public static int Clamp(int v, int min, int max) => Math.Max(min, Math.Min(max, v));
         public static float Clamp01(float v) => Clamp(v, 0f, 1f);
         public static float Max(float a, float b) => Math.Max(a, b);
+        public static int Max(int a, int b) => Math.Max(a, b);
         public static float Min(float a, float b) => Math.Min(a, b);
+        public static int Min(int a, int b) => Math.Min(a, b);
+        public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
         public static float Sin(float f) => (float)Math.Sin(f);
         public static float Repeat(float t, float len) => t % len;
         public static float PingPong(float t, float len) => t % len;
@@ -219,6 +245,7 @@ namespace UnityEngine.UI
         public Sprite sprite;
         public Type type;
         public bool preserveAspect;
+        public float pixelsPerUnitMultiplier = 1f;
     }
 
     public class Text : Graphic
@@ -226,16 +253,19 @@ namespace UnityEngine.UI
         public string text;
         public Font font;
         public int fontSize;
+        public float lineSpacing = 1f;
         public TextAnchor alignment;
         public HorizontalWrapMode horizontalOverflow;
         public VerticalWrapMode verticalOverflow;
         public bool supportRichText;
     }
 
-    public struct ColorBlock { public Color highlightedColor, pressedColor, disabledColor; }
+    public struct ColorBlock { public Color normalColor, highlightedColor, pressedColor, disabledColor; }
 
     public class Selectable : MonoBehaviour
     {
+        public enum Transition { None, ColorTint }
+        public Transition transition;
         public Graphic targetGraphic;
         public ColorBlock colors;
         public bool interactable = true;
@@ -246,7 +276,8 @@ namespace UnityEngine.UI
         public UnityEvent onClick { get; } = new UnityEvent();
     }
 
-    public class Outline : MonoBehaviour { public Color effectColor; public Vector2 effectDistance; }
+    public class Shadow : MonoBehaviour { public Color effectColor; public Vector2 effectDistance; }
+    public class Outline : Shadow { }
     public class GraphicRaycaster : Behaviour { }
     public class Mask : Behaviour { public bool showMaskGraphic; }
     public class ScrollRect : Behaviour { public bool horizontal, vertical; public float scrollSensitivity; public RectTransform viewport, content; }
@@ -286,8 +317,9 @@ namespace UnityEngine.EventSystems
 {
     public class EventSystem : Behaviour { }
     public class StandaloneInputModule : Behaviour { }
-    public class PointerEventData { public int pointerId = -1; public Vector2 position; public Camera pressEventCamera; }
+    public class PointerEventData { public int pointerId = -1; public Vector2 position; public Vector2 delta; public Camera pressEventCamera; }
     public interface IPointerDownHandler { void OnPointerDown(PointerEventData eventData); }
+    public interface IPointerClickHandler { void OnPointerClick(PointerEventData eventData); }
     public interface IDragHandler { void OnDrag(PointerEventData eventData); }
 }
 
@@ -301,6 +333,7 @@ namespace UnityEditor
     public enum UIOrientation { AutoRotation, LandscapeLeft }
     public enum TextureImporterType { Default, Sprite }
     public enum TextureImporterCompression { Uncompressed, Compressed }
+    public enum FontRenderingMode { Smooth = 0, HintedSmooth = 1, HintedRaster = 2, OSDefault = 3 }
 
     public static class SessionState
     {
@@ -326,6 +359,11 @@ namespace UnityEditor
         public TextureImporterCompression textureCompression;
         public bool mipmapEnabled;
         public float spritePixelsPerUnit;
+        public Vector4 spriteBorder;
+    }
+    public class TrueTypeFontImporter : AssetImporter
+    {
+        public FontRenderingMode fontRenderingMode;
     }
     public static class AssetDatabase
     {

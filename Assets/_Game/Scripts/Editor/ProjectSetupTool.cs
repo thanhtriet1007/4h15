@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-using System.IO;
+using System;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,14 +8,19 @@ namespace Game4h15.Editor
     [InitializeOnLoad]
     public static class ProjectSetupTool
     {
-        private const string SetupDoneKey = "Game4h15_AutoSetupV1";
+        private const string SetupDoneKey = "Game4h15_AutoSetupV3_PixelFonts";
 
         static ProjectSetupTool()
         {
             if (!SessionState.GetBool(SetupDoneKey, false))
             {
                 SessionState.SetBool(SetupDoneKey, true);
-                EditorApplication.delayCall += ConfigureProjectDefaults;
+                EditorApplication.delayCall += () =>
+                {
+                    ConfigureProjectDefaults();
+                    ConfigurePixelFonts();
+                    ConfigureAllPixelArtSprites();
+                };
             }
         }
 
@@ -30,10 +35,30 @@ namespace Game4h15.Editor
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.runInBackground = true;
-            Debug.Log("[4h15] Configured PlayerSettings for Mobile Landscape & itch.io WebGL.");
         }
 
-        [MenuItem("4h15/2. Configure All Pixel Art Sprites (Point Filter)")]
+        [MenuItem("4h15/2. Configure Pixel Fonts (HintedRaster Crisp)")]
+        public static void ConfigurePixelFonts()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:Font", new[] { "Assets/Resources/Fonts" });
+            int updated = 0;
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = AssetImporter.GetAtPath(path) as TrueTypeFontImporter;
+                if (importer == null) continue;
+
+                if (importer.fontRenderingMode != FontRenderingMode.HintedRaster)
+                {
+                    importer.fontRenderingMode = FontRenderingMode.HintedRaster;
+                    importer.SaveAndReimport();
+                    updated++;
+                }
+            }
+            Debug.Log($"[4h15] Configured {updated}/{guids.Length} Pixel Fonts to HintedRaster (no blur).");
+        }
+
+        [MenuItem("4h15/3. Configure All Pixel Art Sprites & 9-Slice Borders")]
         public static void ConfigureAllPixelArtSprites()
         {
             string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources/Sprites" });
@@ -44,12 +69,16 @@ namespace Game4h15.Editor
                 var importer = AssetImporter.GetAtPath(path) as TextureImporter;
                 if (importer == null) continue;
 
+                bool is9Slice = path.IndexOf("Sprites/UI/ui_", StringComparison.OrdinalIgnoreCase) >= 0;
+                Vector4 targetBorder = is9Slice ? new Vector4(8, 8, 8, 8) : Vector4.zero;
+
                 bool changed = false;
                 if (importer.textureType != TextureImporterType.Sprite) { importer.textureType = TextureImporterType.Sprite; changed = true; }
                 if (importer.filterMode != FilterMode.Point) { importer.filterMode = FilterMode.Point; changed = true; }
                 if (importer.textureCompression != TextureImporterCompression.Uncompressed) { importer.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
                 if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
                 if (Mathf.Abs(importer.spritePixelsPerUnit - 16f) > 0.01f) { importer.spritePixelsPerUnit = 16f; changed = true; }
+                if (importer.spriteBorder != targetBorder) { importer.spriteBorder = targetBorder; changed = true; }
 
                 if (changed)
                 {
@@ -57,32 +86,7 @@ namespace Game4h15.Editor
                     updated++;
                 }
             }
-            Debug.Log($"[4h15] Pixel Art Sprite check complete: updated {updated}/{guids.Length} sprites.");
-        }
-
-        [MenuItem("4h15/3. Verify All Resources Assets")]
-        public static void VerifyResources()
-        {
-            string[] requiredSprites =
-            {
-                "Sprites/Backgrounds/bg_morning", "Sprites/Backgrounds/bg_noon",
-                "Sprites/Backgrounds/bg_sunset_415", "Sprites/Backgrounds/bg_night_occult",
-                "Sprites/Props/altar_normal", "Sprites/Props/altar_blessed",
-                "Sprites/Props/altar_warning", "Sprites/Props/altar_cursed",
-                "Sprites/Props/radio_idle", "Sprites/Props/radio_broadcast",
-                "Sprites/Props/ticket_TD", "Sprites/Props/ticket_SH",
-                "Sprites/NPC/npc_coba", "Sprites/NPC/npc_ghema", "Sprites/NPC/npc_trunguy"
-            };
-            int missing = 0;
-            foreach (var p in requiredSprites)
-            {
-                if (Resources.Load<Texture2D>(p) == null)
-                {
-                    Debug.LogError($"[4h15] Missing sprite in Resources: {p}");
-                    missing++;
-                }
-            }
-            Debug.Log(missing == 0 ? "[4h15] All core Resources verified OK!" : $"[4h15] Found {missing} missing assets!");
+            Debug.Log($"[4h15] Pixel Art & 9-Slice Sprite check complete: updated {updated}/{guids.Length} sprites.");
         }
     }
 }

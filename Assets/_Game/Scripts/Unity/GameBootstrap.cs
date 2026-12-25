@@ -82,7 +82,7 @@ namespace Game4h15.Unity
             _audio = audioGo.AddComponent<AudioController>();
             _audio.Initialize();
 
-            // Root Responsive Canvas (1280x720 Landscape 16:9 for Mobile & itch.io WebGL)
+            // Exact 2x integer multiple of 480x270 Pixel Art -> 960x540 crisp pixel grid!
             var canvasGo = new GameObject("MainCanvas");
             canvasGo.transform.SetParent(transform, false);
             var canvas = canvasGo.AddComponent<Canvas>();
@@ -91,13 +91,12 @@ namespace Game4h15.Unity
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.referenceResolution = new Vector2(960f, 540f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            // Safe-Area container for notched phones
             var safeRoot = UIBuilder.CreateRect("SafeAreaRoot", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             safeRoot.gameObject.AddComponent<MobileSafeAreaFitter>();
 
@@ -112,14 +111,15 @@ namespace Game4h15.Unity
                 {
                     if (_session.Phase == DayPhase.MorningPrep) _session.TearCalendar();
                 },
-                onRadioClicked: () => _drawersView.OpenResultsModal(),
+                onRadioClicked: () => _deskView.ToggleSideBook(SideBookMode.ResultsSheet),
+                onLedgerNotebookClicked: () => _drawersView.OpenPocketLedgerModal(),
                 onMuteClicked: () => _audio.ToggleMute());
 
             _deskView.Build(
                 safeRoot, _session, _audio,
-                onOpenDreamBook: () => _drawersView.OpenDreamBookModal(),
-                onOpenResults: () => _drawersView.OpenResultsModal(),
-                onOpenAltar: () => _drawersView.OpenAltarModal(),
+                onOpenUnderworldDrawer: () => _drawersView.OpenUnderworldModal(),
+                onOpenAltarModal: () => _drawersView.OpenAltarModal(),
+                onOpenRelicsModal: () => _drawersView.OpenRelicsEquippedModal(),
                 onStartTicketSwap: (ticket, prize) => _drawersView.OpenTicketSwapMiniGame(ticket, prize));
 
             _drawersView.Build(
@@ -129,8 +129,8 @@ namespace Game4h15.Unity
                 {
                     if (!UnitySaveBridge.TryLoad(_session))
                     {
-                        _session.StartNewGame(415);
-                        _riverView.ShowToast("Chưa có file lưu — bắt đầu Ngày 1 mới!");
+                        _session.StartNewGame(415, _session.Meta.SelectedAscension);
+                        _riverView.ShowToast("Chưa có hồ sơ lưu — mở sạp Ngày 1!");
                     }
                 });
 
@@ -145,7 +145,6 @@ namespace Game4h15.Unity
                 _drawersView.OpenEndingModal();
             };
 
-            // Open on Title Screen!
             HandleStateChanged();
         }
 

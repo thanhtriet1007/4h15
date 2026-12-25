@@ -212,12 +212,17 @@ namespace Game4h15.Domain
             string st0 = stationsToday[0].Code;
             string st1 = stationsToday[1].Code;
 
-            // 1. Morning Dreamer (varied authentic Mekong greetings!)
+            // 1. Morning Dreamer (varied authentic Mekong greetings + cash bill for tactile change counting!)
+            long[] morningBills = { 20000, 50000, 100000 };
+            int reqCnt1 = 1 + (day % 2); // 1 or 2 tickets (10k or 20k)
+            long bill1 = morningBills[(day + 1) % morningBills.Length];
+            if (bill1 < reqCnt1 * 10000) bill1 = 50000;
+
             string[] dreamOpeners =
             {
-                $"Chủ quầy ơi! Đêm qua tui nằm chiêm bao thấy '{dream1.Title.ToLowerInvariant()}' rõ mồn một luôn. Mở Sổ Mơ chọn giùm tui tờ vé hợp vía chiều nay nghen!",
-                $"Tới giờ uống trà đá rồi nè! Hồi khuya mơ thấy '{dream1.Title.ToLowerInvariant()}' giật mình thức dậy luôn, lựa giùm chú tờ hợp số coi!",
-                $"Nghe đồn sạp này giải mộng mát tay lắm! Sáng nay tui vừa nằm thấy '{dream1.Title.ToLowerInvariant()}', chủ quầy coi Sổ Mơ lấy cho tui một cọc nha!"
+                $"Chủ quầy ơi! Đêm qua tui chiêm bao thấy '{dream1.Title.ToLowerInvariant()}' rõ mồn một. Lựa giùm tui {reqCnt1} tờ hợp số chiều nay nghen!",
+                $"Hồi khuya mơ thấy '{dream1.Title.ToLowerInvariant()}' giật mình thức trắng luôn, coi Sổ Mơ lấy giùm chú {reqCnt1} tờ may mắn coi!",
+                $"Nghe bà con đồn sạp này giải mộng mát tay lắm! Tui mới mơ thấy '{dream1.Title.ToLowerInvariant()}', lấy cho tui {reqCnt1} tờ nha!"
             };
             DayQueue.Enqueue(new CustomerEncounter
             {
@@ -229,9 +234,10 @@ namespace Game4h15.Domain
                 RequestedStationCode = dream1.PreferredStation,
                 OpeningDialogue = dreamOpeners[day % dreamOpeners.Length],
                 SubHint = Relics.Has("ancient_dream_book")
-                    ? $"[Sổ Mơ Đời Cố] Gợi ý sẵn đuôi [{string.Join("/", dream1.LuckyNumbers)}] — Đài {dream1.PreferredStation}!"
-                    : $"Tra Sổ Mơ mục '{dream1.Title}' để tìm cặp số đuôi đẹp.",
-                CashOffered = SurvivalStats.TicketRetailPrice
+                    ? $"*Sổ Mơ Đời Cố lật sẵn trang '{dream1.Title}': số {string.Join(", ", dream1.LuckyNumbers)} ({dream1.PreferredStation}).*"
+                    : $"*Khách đặt tờ {SurvivalStats.FormatVnd(bill1)} lên mặt gỗ, chờ bạn dò Sổ Mơ.*",
+                TicketsRequestedCount = reqCnt1,
+                CashOffered = bill1
             });
 
             // 2. Story Arc OR Gritty Street Event (Days 4..30+ — keeps EVERY day fresh!)
@@ -252,6 +258,8 @@ namespace Game4h15.Domain
             }
             else
             {
+                int reqNorm = 2;
+                long billNorm = 100000;
                 DayQueue.Enqueue(new CustomerEncounter
                 {
                     EncounterId = $"E{_encounterSeq++}",
@@ -259,9 +267,10 @@ namespace Game4h15.Domain
                     PortraitPath = "Sprites/NPC/npc_villager_m",
                     Intent = CustomerIntent.BuyNormalTicket,
                     RequestedStationCode = st0,
-                    OpeningDialogue = $"Bán giùm chú một xấp {stationsToday[0].DisplayName} chiều nay đi cháu, số nào đẹp đẹp mát tay là được!",
-                    SubHint = $"Chọn 1 tờ bất kỳ của {stationsToday[0].DisplayName}.",
-                    CashOffered = SurvivalStats.TicketRetailPrice
+                    OpeningDialogue = $"Lấy lẹ giùm chú {reqNorm} tờ {stationsToday[0].DisplayName} chiều nay đi cháu, đò sắp cặp bến rồi!",
+                    SubHint = $"*Khách đưa tờ {SurvivalStats.FormatVnd(billNorm)} mua {reqNorm} tờ {stationsToday[0].DisplayName}.*",
+                    TicketsRequestedCount = reqNorm,
+                    CashOffered = billNorm
                 });
             }
 
@@ -282,7 +291,7 @@ namespace Game4h15.Domain
                         OpeningDialogue = Weather == WeatherType.TropicalRain
                             ? $"Trời mưa lớn quá chủ quầy ơi... Tui nhận {activeSeller.ConsignedToday} tờ mà bán ế mất {activeSeller.UnsoldToday} tờ, cho tui gửi trả lại nghen?"
                             : $"Bữa nay tui đi hết {activeSeller.ConsignedToday - activeSeller.UnsoldToday}/{activeSeller.ConsignedToday} tờ rồi nè chủ quầy, chốt tiền giùm tui nha!",
-                        SubHint = "Chọn trả sòng phẳng (+Karma) hay cắt xén / ép ôm vé ế / quỵt tiền (+Tiền, -Karma, +Heat)."
+                        SubHint = "*Cọc vé lẻ với xấp tiền nhàu nát được đặt ngay ngắn trên mặt bàn.*"
                     });
                 }
             }
@@ -303,7 +312,7 @@ namespace Game4h15.Domain
                     RequestedBetStake = 200000,
                     IsStoryScripted = true,
                     OpeningDialogue = $"*Nói nhỏ* Nè chủ quầy, ở đây có ghi thêm vài điểm Bao Lô dưới gầm bàn không? Ghi giùm anh 200 ngàn con [{dream1.LuckyNumbers[0]}] đài {stationsToday[0].DisplayName}, kín đáo thôi!",
-                    SubHint = "MỞ KHÓA LÔ ĐỀ NGẦM! Ghi sổ ăn tiền xác ngay (+Heat), nhưng chiều nổ số là phải chung tiền!"
+                    SubHint = "*Gã cúi thấp người che nắng, nhét tờ tiền chẵn dưới mép gạt tàn.*"
                 });
             }
             else if (day >= 4 && Stats.UnlockedLoDe)
@@ -327,8 +336,8 @@ namespace Game4h15.Domain
                             ? "Ê chủ quầy, bữa nay ghi giùm tui 500 ngàn con 79 đầu đuôi nghen... Mà lôi cuốn sổ phơi lên mặt bàn ghi rõ tên tuổi cho chắc cú đi!"
                             : "Chào anh. Tôi muốn ghi gấp 500 ngàn đánh Đầu Đuôi con 79. Anh lôi sổ ghi đề dưới gầm bàn ra viết biên nhận ngay cho tôi nhé!",
                         SubHint = fluentCop
-                            ? "CẨN THẬN TUẦN CAO ĐIỂM! Khách này nói giọng miền Tây nhưng đeo kính đen, mặc sơ mi đóng thùng và cứ đòi lôi sổ phơi lên mặt bàn!"
-                            : "CẢNH GIÁC! Giọng cứng nhắc, mặc sơ mi đóng thùng, đeo kính đen, hỏi dồn dập sổ đề — RẤT CÓ THỂ LÀ CÔNG AN CHÌM!"
+                            ? "*Mặc sơ mi ủi thẳng nếp, đeo đồng hồ sáng loáng, mắt cứ liếc xuống ngăn kéo dưới bàn...*"
+                            : "*Giọng nói cứng nhắc lạ tai, giày tây bóng loáng không dính chút bùn bến sông...*"
                     });
                 }
                 else
@@ -349,8 +358,8 @@ namespace Game4h15.Domain
                         RequestedBetStake = baseStake,
                         OpeningDialogue = $"Ghi lén giùm anh {SurvivalStats.FormatVnd(baseStake)} {(bt == LoDeBetType.BaoLo ? "Bao Lô" : "Đầu Đuôi")} con [{num}] đài {stationsToday[0].DisplayName} nha, đừng cho ai thấy!",
                         SubHint = Relics.Has("double_bottom_ledger")
-                            ? "[Sổ Đề Hai Đáy] Tự động đẩy 50% rủi ro bể hụi sang Anh Hai Bến Phà!"
-                            : "Khách quen miền Tây. Ghi để ăn tiền xác hoặc từ chối cho an toàn."
+                            ? "*Sổ đề hai đáy đã sẵn sàng san nửa kèo lớn về phía bến phà.*"
+                            : "*Tiếng nói thì thầm vừa đủ nghe qua khe cửa gỗ.*"
                     });
                 }
             }
@@ -366,11 +375,12 @@ namespace Game4h15.Domain
                     Intent = CustomerIntent.CounterfeitRecruiter,
                     IsStoryScripted = true,
                     OpeningDialogue = "Nghe tiếng mày soi vé cạo sửa tinh mắt lắm. Sao không đi ngược lại? Theo tao vô đường dây chế vé giả — dao lam cạo khéo, dán keo chuẩn, chia 50/50 kiếm bạc triệu mỗi ngày!",
-                    SubHint = "Đồng ý sẽ mở khóa Bàn Chế Vé Giả trong Gầm Bàn (+Tiền lớn, +Heat, -Karma)!"
+                    SubHint = "*Ngón tay cái lão Bảy chai sần vết dao lam, mùi keo hồ thoang thoảng.*"
                 });
             }
 
-            // 6. Afternoon Dreamer
+            int reqCnt2 = 1 + ((day + 1) % 3); // 1..3 tickets
+            long bill2 = reqCnt2 == 1 ? 50000 : (reqCnt2 == 2 ? 100000 : 200000);
             DayQueue.Enqueue(new CustomerEncounter
             {
                 EncounterId = $"E{_encounterSeq++}",
@@ -379,11 +389,12 @@ namespace Game4h15.Domain
                 Intent = CustomerIntent.BuyFromDream,
                 DreamId = dream2.Id,
                 RequestedStationCode = dream2.PreferredStation,
-                OpeningDialogue = $"Trưa nay nghỉ trưa mơ thấy '{dream2.Title.ToLowerInvariant()}' lạ quá trời. Coi Sổ Mơ lựa giùm em một tờ may mắn nha!",
+                OpeningDialogue = $"Trưa thiu thiu ngủ mơ thấy '{dream2.Title.ToLowerInvariant()}' lạ quá chừng. Lựa giùm em {reqCnt2} tờ lấy hên nghen!",
                 SubHint = Relics.Has("ancient_dream_book")
-                    ? $"[Sổ Mơ Đời Cố] Số đẹp: [{string.Join("/", dream2.LuckyNumbers)}] — Đài {dream2.PreferredStation}."
-                    : $"Tra Sổ Mơ mục '{dream2.Title}'.",
-                CashOffered = SurvivalStats.TicketRetailPrice
+                    ? $"*Sổ Mơ Đời Cố ghi: {string.Join(", ", dream2.LuckyNumbers)} ({dream2.PreferredStation}).*"
+                    : $"*Khách đưa tờ {SurvivalStats.FormatVnd(bill2)} chờ thối lại tiền lẻ.*",
+                TicketsRequestedCount = reqCnt2,
+                CashOffered = bill2
             });
         }
 
@@ -406,7 +417,7 @@ namespace Game4h15.Domain
                     Intent = CustomerIntent.ClaimPrizeLegit,
                     PresentedTicket = Lottery.BuildWinningTicketForDraw(d0, "Prize8", TamperType.None),
                     OpeningDialogue = "Trúng Giải Tám rồi chủ quầy ơi! Đổi giùm tui lấy 100 ngàn về mua ký thịt cho sắp nhỏ!",
-                    SubHint = "Dùng Kính Lúp & đối chiếu Bảng Kết Quả 16h15 trước khi trả thưởng."
+                    SubHint = "*Đối chiếu đài, ngày mở thưởng và dãy số với tờ kết quả 16:15 trên bàn.*"
                 });
             }
             else
@@ -425,8 +436,8 @@ namespace Game4h15.Domain
                     PresentedTicket = fakeTicket,
                     OpeningDialogue = "Hên quá trúng giải lớn rồi! Đổi tiền mặt liền giùm tôi đi, tôi đang vội chạy ra bến phà!",
                     SubHint = Relics.AutoDetectsCounterfeitAndFakeBill()
-                        ? $"[Kính Lúp Đồng Ba Tầng] CẢNH BÁO TỰ ĐỘNG: Vé có lỗi ({chosenTamper})!"
-                        : "SOI KỸ! Dùng Kính Lúp kiểm tra vết cạo/keo dán, Đèn UV soi bảo an, và kiểm tra Ngày Mở Thưởng!"
+                        ? "*Kính Lúp Đồng Ba Tầng lóe lên ánh phản quang bất thường trên mặt giấy!*"
+                        : "*Gã đứng nhấp nhổm nhìn ra bến phà, ngón tay gõ gấp gáp lên mặt kính...*"
                 });
 
                 EveningQueue.Enqueue(new CustomerEncounter
@@ -437,7 +448,7 @@ namespace Game4h15.Domain
                     Intent = CustomerIntent.ClaimPrizeLegit,
                     PresentedTicket = Lottery.BuildWinningTicketForDraw(d1, _rng.NextDouble() < 0.5 ? "Prize8" : "Prize7", TamperType.None),
                     OpeningDialogue = "Nhờ chủ quầy mát tay đó, chiều nay dính giải rồi nè! Coi kỹ rồi đổi giùm bà nha!",
-                    SubHint = "Kiểm tra kỹ — nếu vé thật hợp lệ thì nhớ trả thưởng đàng hoàng!"
+                    SubHint = "*Tờ vé vuốt phẳng phiu được bà giữ kỹ trong túi áo bà ba.*"
                 });
             }
 
@@ -454,9 +465,7 @@ namespace Game4h15.Domain
                     PresentedTicket = bigTicket,
                     IsStoryScripted = true,
                     OpeningDialogue = "Mắt lão mờ căm rồi cháu ơi... Lão nghe radio đọc giống số tờ này quá, cháu dò kỹ giùm lão coi có trúng hông? Lão tin cháu lắm...",
-                    SubHint = bigTier == "Special"
-                        ? "TRÚNG ĐỘC ĐẮC 2 TỶ!! Chọn TRẢ THẬT (+30 Karma, Lộc lớn) hay LÉN TRÁO VÉ rồi Mặc Cả với Út Mập!"
-                        : "TRÚNG GIẢI NHẤT 30 TRIỆU!! Chọn TRẢ THẬT hay LÉN TRÁO VÉ của ông lão!"
+                    SubHint = "*Đôi bàn tay nhăn nheo run rẩy đặt tờ vé lên bàn, mắt ông nheo lại chẳng thấy rõ chữ số...*"
                 });
             }
 
@@ -474,7 +483,7 @@ namespace Game4h15.Domain
                     PaysWithGhostMoney = true,
                     IsStoryScripted = true,
                     OpeningDialogue = "...Sương lạnh quá... Chủ quầy cầm tờ tiền này, đổi giùm ta một tờ số cho ngày mai. Đổi lại, ta cho ngươi biết trước 2 số cuối Giải Đặc Biệt chiều mai...",
-                    SubHint = $"KHÁCH CÕI ÂM! Nhận LỘC ÂM ({Stats.OccultPactCount}/{Relics.GetMaxOccultPactsBeforeCurse()} lần) biết trước số ĐB ngày mai, hoặc Chắp Tay Từ Chối (+10 Karma)."
+                    SubHint = "*Mép tờ tiền ướt lạnh nước sông, mùi bùn non phảng phất quanh chiếc nón lá sụp kín mặt...*"
                 });
             }
         }
@@ -968,13 +977,29 @@ namespace Game4h15.Domain
 
         public string SellRackTicketToActiveCustomer(string ticketId)
         {
+            if (ActiveEncounter == null) return "Không có khách đang chờ.";
+            return SellTicketsWithChange(new List<string> { ticketId }, ActiveEncounter.ExpectedChange);
+        }
+
+        public string SellTicketsWithChange(List<string> ticketIds, long changeGiven)
+        {
             if (ActiveEncounter == null || (ActiveEncounter.Intent != CustomerIntent.BuyNormalTicket && ActiveEncounter.Intent != CustomerIntent.BuyFromDream))
                 return "Khách hiện tại không mua vé lẻ.";
+            if (ticketIds == null || ticketIds.Count == 0)
+                return "Hãy rút vé từ kẹp đài đặt lên bàn trước khi giao!";
 
-            var ticket = RackTickets.FirstOrDefault(t => t.TicketId == ticketId);
-            if (ticket == null) return "Không tìm thấy tờ vé trên tủ kính.";
+            var pickedTickets = new List<TicketData>();
+            foreach (var id in ticketIds)
+            {
+                var found = RackTickets.FirstOrDefault(t => t.TicketId == id);
+                if (found != null && !pickedTickets.Contains(found))
+                    pickedTickets.Add(found);
+            }
+            if (pickedTickets.Count == 0) return "Không tìm thấy tờ vé trên kệ.";
 
-            RackTickets.Remove(ticket);
+            foreach (var pt in pickedTickets) RackTickets.Remove(pt);
+            var primaryTicket = pickedTickets[0];
+
             long baseProfit = SurvivalStats.TicketRetailPrice - SurvivalStats.TicketWholesaleCost;
             if (Stats.HasUpgrade("glass_cabinet")) baseProfit += 400;
             long repBonus = Stats.Reputation * 400;
@@ -985,7 +1010,7 @@ namespace Game4h15.Domain
 
             if (ActiveEncounter.Intent == CustomerIntent.BuyFromDream)
             {
-                var eval = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, ticket);
+                var eval = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, primaryTicket);
                 long rawTip = eval.matchedNumber && eval.matchedStation ? 45000 : (eval.matchedNumber ? 20000 : 0);
                 tip = (long)(rawTip * Relics.GetDreamTipMultiplier());
                 Stats.AddReputation(eval.reputationBonus);
@@ -995,37 +1020,68 @@ namespace Game4h15.Domain
                 if (eval.matchedNumber && eval.matchedStation)
                 {
                     Stats.AddKarma(3);
-                    msg = $"KHỚP ĐÚNG SỔ MƠ & ĐÀI! Khách mừng rơn bo {SurvivalStats.FormatVnd(tip)} (Lời {SurvivalStats.FormatVnd(packProfit + tip)}).";
+                    msg = $"Đúng chóc Sổ Mơ lại trúng đài! Khách khoái chí gửi thêm {SurvivalStats.FormatVnd(tip)} tiền trà.";
                 }
                 else if (eval.matchedNumber)
                 {
                     Stats.AddKarma(1);
-                    msg = $"Đúng số đuôi Sổ Mơ [{ticket.LastTwoDigits}]! Khách bo {SurvivalStats.FormatVnd(tip)} (Lời {SurvivalStats.FormatVnd(packProfit + tip)}).";
+                    msg = $"Khớp số đuôi [{primaryTicket.LastTwoDigits}] trong Sổ Mơ! Khách gật gù gửi thêm {SurvivalStats.FormatVnd(tip)}.";
                 }
                 else
                 {
-                    msg = $"Khách hơi nhíu mày vì số [{ticket.LastTwoDigits}] chưa khớp Sổ Mơ lắm, nhưng vẫn mua xấp vé (Lời {SurvivalStats.FormatVnd(packProfit)}).";
+                    msg = $"Số [{primaryTicket.LastTwoDigits}] trật quẻ giấc mơ rồi, khách thở dài cầm đỡ lấy hên.";
                 }
             }
             else
             {
-                bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) || ticket.StationCode == ActiveEncounter.RequestedStationCode;
+                bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) || primaryTicket.StationCode == ActiveEncounter.RequestedStationCode;
                 if (rightStation)
                 {
                     packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
                     Stats.AddReputation(1);
-                    msg = $"Đã bán xấp vé {ticket.StationName} [{ticket.Digits}] (Lời {SurvivalStats.FormatVnd(packProfit)}).";
+                    msg = $"Giao gọn vé {primaryTicket.StationName} [{primaryTicket.Digits}].";
                 }
                 else
                 {
                     packProfit = packProfit / 2;
                     Stats.AddReputation(-1);
-                    msg = $"Đưa lộn đài khách dặn nên khách chỉ mua ít lại (Lời {SurvivalStats.FormatVnd(packProfit)}).";
+                    msg = "Đưa lộn đài khách dặn! Khách càu nhàu chỉ lấy nửa cọc.";
                 }
             }
 
-            Stats.AddMoney(packProfit + tip);
-            _todayTicketSalesProfit += (packProfit + tip);
+            // Evaluate tactile change-counting accuracy / short-changing ("thối thiếu / thối dư")!
+            long expectedChange = Math.Max(0, ActiveEncounter.CashOffered - pickedTickets.Count * SurvivalStats.TicketRetailPrice);
+            long changeDiff = changeGiven - expectedChange;
+            long extraChangeDelta = 0;
+
+            if (changeDiff < 0)
+            {
+                long shorted = Math.Abs(changeDiff);
+                // Small short-change (<= 20k) might slip past hurried customers, brazen short-change gets caught!
+                bool slippedPast = shorted <= 20000 && _rng.NextDouble() < 0.55;
+                if (slippedPast)
+                {
+                    extraChangeDelta = shorted;
+                    Stats.AddKarma(-4);
+                    msg += $" Khách vội chạy đò không đếm lại — bạn ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!";
+                }
+                else
+                {
+                    Stats.AddReputation(-6);
+                    Stats.AddKarma(-3);
+                    msg += $" Khách đếm lại tiền quát lớn: 'Thối thiếu {SurvivalStats.FormatVnd(shorted)} kìa chủ quầy!' — phải bù đủ tại chỗ!";
+                }
+            }
+            else if (changeDiff > 0)
+            {
+                extraChangeDelta = -changeDiff;
+                Stats.AddKarma(2);
+                msg += $" Bạn thối dư mất {SurvivalStats.FormatVnd(changeDiff)}!";
+            }
+
+            long finalNet = packProfit + tip + extraChangeDelta;
+            Stats.AddMoney(finalNet);
+            _todayTicketSalesProfit += finalNet;
             ActiveEncounter.IsResolved = true;
             NotifyToast(msg);
             AdvanceToNextDayEncounter();

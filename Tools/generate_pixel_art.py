@@ -910,25 +910,60 @@ def generate_all_npcs():
 
 
 def generate_ui_and_cover():
-    # Crisp 9-slice friendly UI panels (48x48)
-    panels = [
-        ("ui_panel_wood.png", P["wood_dark"], P["wood_light"], P["outline"]),
-        ("ui_panel_paper.png", P["paper"], P["paper_shadow"], P["wood_dark"]),
-        ("ui_panel_dark.png", (24, 18, 22, 240), P["gold_dark"], P["outline"]),
-        ("ui_panel_danger.png", (84, 14, 22, 245), P["lacquer_hi"], P["gold_hi"]),
-        ("ui_button.png", P["wood_mid"], P["gold"], P["outline"]),
-        ("ui_button_red.png", P["lacquer_red"], P["gold_hi"], P["outline"]),
-        ("ui_button_gold.png", P["gold_dark"], P["gold_hi"], P["outline"]),
-    ]
-    for fname, fill, inner, outer in panels:
+    # Artisan 9-slice Pixel Art UI Panels & Tactile Beveled Buttons (48x48, 8px 9-slice border)
+    def make_9slice_box(fname, fill, border_outer, border_mid, border_inner, bevel_top=None, bevel_bot=None, corner_rivet=None):
         img = Image.new("RGBA", (48, 48), P["trans"])
         d = ImageDraw.Draw(img)
-        d.rectangle([0, 0, 47, 47], fill=fill, outline=outer)
-        d.rectangle([2, 2, 45, 45], outline=inner)
-        # Pixel corner accents
-        for cx, cy in [(3, 3), (42, 3), (3, 42), (42, 42)]:
-            d.rectangle([cx, cy, cx + 2, cy + 2], fill=inner)
+        # Outer 1px pixel-cut corner silhouette (authentic 16-bit RPG/Papers Please box!)
+        d.rectangle([1, 0, 46, 47], fill=border_outer)
+        d.rectangle([0, 1, 47, 46], fill=border_outer)
+        # Mid frame (2px..45px)
+        d.rectangle([2, 2, 45, 45], fill=border_mid)
+        if bevel_top:
+            d.line([(2, 2), (45, 2)], fill=bevel_top)
+            d.line([(2, 3), (2, 44)], fill=bevel_top)
+        if bevel_bot:
+            d.line([(2, 45), (45, 45)], fill=bevel_bot)
+            d.line([(45, 3), (45, 45)], fill=bevel_bot)
+        # Inner trim & body fill (5px..42px)
+        d.rectangle([4, 4, 43, 43], fill=border_inner)
+        d.rectangle([5, 5, 42, 42], fill=fill)
+        # Subtle corner rivets/ornaments inside the 8px 9-slice corners
+        if corner_rivet:
+            for cx, cy in [(3, 3), (43, 3), (3, 43), (43, 43)]:
+                d.rectangle([cx, cy, cx + 1, cy + 1], fill=corner_rivet)
         save_img(img, os.path.join("UI", fname))
+
+    make_9slice_box("ui_panel_wood.png", P["wood_dark"], P["outline"], P["wood_mid"], P["wood_light"], P["wood_hi"], P["black"], P["gold"])
+    make_9slice_box("ui_panel_deskmat.png", (48, 34, 27, 255), P["outline"], P["wood_dark"], P["gold_dark"], P["wood_mid"], P["black"], P["gold"])
+    make_9slice_box("ui_panel_paper.png", P["paper"], P["outline"], P["paper_shadow"], P["paper_hi"], P["paper_hi"], P["wood_light"], P["lacquer_red"])
+    make_9slice_box("ui_panel_bubble.png", P["paper_hi"], P["outline"], P["wood_dark"], P["paper_shadow"], None, None, P["gold_dark"])
+    make_9slice_box("ui_panel_dark.png", (22, 16, 20, 244), P["outline"], P["wood_dark"], P["gold_dark"], P["wood_light"], P["black"], P["gold"])
+    make_9slice_box("ui_panel_danger.png", (72, 14, 20, 248), P["outline"], P["lacquer_red"], P["gold"], P["lacquer_hi"], P["lacquer_dark"], P["gold_hi"])
+
+    # Tactile raised 3D-bevel pixel buttons
+    make_9slice_box("ui_button.png", P["wood_mid"], P["outline"], P["wood_light"], P["wood_dark"], P["wood_hi"], P["black"], P["gold"])
+    make_9slice_box("ui_button_red.png", P["lacquer_red"], P["outline"], P["lacquer_hi"], P["lacquer_dark"], (250, 118, 108, 255), (60, 8, 12, 255), P["gold_hi"])
+    make_9slice_box("ui_button_gold.png", P["gold"], P["outline"], P["gold_hi"], P["gold_dark"], P["cream"], P["wood_dark"], P["lacquer_red"])
+    make_9slice_box("ui_button_green.png", (52, 108, 58, 255), P["outline"], P["leaf_hi"], P["leaf_dark"], (146, 196, 112, 255), (22, 44, 26, 255), P["gold"])
+    make_9slice_box("ui_button_paper.png", P["paper"], P["outline"], P["paper_hi"], P["paper_shadow"], P["cream"], P["wood_light"], None)
+
+    # Distinct Vietnamese Polymer Denomination Bills for Tactile Change Tray (64x30)
+    bill_specs = [
+        ("bill_10k.png", (196, 168, 86, 255), (122, 88, 28, 255)),   # 10k yellow-brown
+        ("bill_20k.png", (68, 134, 196, 255), (28, 68, 124, 255)),   # 20k deep blue
+        ("bill_50k.png", (198, 104, 134, 255), (128, 42, 72, 255)),  # 50k pink-magenta
+        ("bill_100k.png", (92, 158, 88, 255), (38, 92, 42, 255)),    # 100k green
+        ("bill_200k.png", (208, 112, 76, 255), (134, 52, 28, 255)),  # 200k orange-red
+    ]
+    for bname, bg_c, bd_c in bill_specs:
+        img = Image.new("RGBA", (64, 30), P["trans"])
+        d = ImageDraw.Draw(img)
+        d.rectangle([1, 1, 62, 28], fill=bg_c, outline=P["outline"])
+        d.rectangle([3, 3, 60, 26], outline=bd_c)
+        d.ellipse([8, 6, 24, 23], fill=lerp_col(bg_c, P["paper_hi"], 0.45), outline=bd_c)
+        d.rectangle([48, 6, 57, 23], fill=(220, 242, 248, 190), outline=P["paper_hi"])
+        save_img(img, os.path.join("Props", bname))
 
     # Convert generated AI square icon to PNG in Docs/Art and Resources/Sprites/UI
     src_icon = r"C:\Users\thanh\.gemini\antigravity\brain\4c1d52da-d4af-4c6a-a577-c687938f3bf2\icon_4h15_1798214135898.jpg"

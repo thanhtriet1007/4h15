@@ -59,7 +59,7 @@ TextureImporter:
   alignment: 0
   spritePivot: {{x: 0.5, y: 0.5}}
   spritePixelsToUnits: 16
-  spriteBorder: {{x: 0, y: 0, z: 0, w: 0}}
+  spriteBorder: {{x: {border}, y: {border}, z: {border}, w: {border}}}
   spriteGenerateFallbackPhysicsShape: 0
   alphaUsage: 1
   alphaIsTransparency: 1
@@ -126,9 +126,11 @@ def main():
             rel = os.path.relpath(full, SPRITES_ROOT)
             guid = det_guid(rel)
             sid = det_guid("sid:" + rel)
+            is_9slice = fn.lower().startswith("ui_")
+            border = 8 if is_9slice else 0
             meta_path = full + ".meta"
             with open(meta_path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(SPRITE_META_TEMPLATE.format(guid=guid, sprite_id=sid))
+                f.write(SPRITE_META_TEMPLATE.format(guid=guid, sprite_id=sid, border=border))
             count += 1
     print(f"Generated {count} Pixel-Art Sprite .meta files!")
 

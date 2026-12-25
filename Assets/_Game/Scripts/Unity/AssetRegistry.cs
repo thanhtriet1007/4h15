@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,28 +11,57 @@ namespace Game4h15.Unity
         private static Font _bodyFont;
         private static Font _titleFont;
         private static Sprite _fallbackSprite;
-
-        public static Font BodyFont
-        {
-            get
-            {
-                if (_bodyFont == null)
-                    _bodyFont = Resources.Load<Font>("Fonts/BeVietnamPro-Medium");
-                if (_bodyFont == null)
-                    _bodyFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                return _bodyFont;
-            }
-        }
+        private static bool _hookedFontRebuild;
 
         public static Font TitleFont
         {
             get
             {
+                EnsureFontRebuildHook();
                 if (_titleFont == null)
-                    _titleFont = Resources.Load<Font>("Fonts/ChakraPetch-Bold");
-                if (_titleFont == null)
-                    _titleFont = BodyFont;
+                {
+                    _titleFont = Resources.Load<Font>("Fonts/Tiny5-Regular");
+                    if (_titleFont == null)
+                        _titleFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    EnforcePointFilter(_titleFont);
+                }
                 return _titleFont;
+            }
+        }
+
+        public static Font BodyFont
+        {
+            get
+            {
+                EnsureFontRebuildHook();
+                if (_bodyFont == null)
+                {
+                    _bodyFont = Resources.Load<Font>("Fonts/VT323-Regular");
+                    if (_bodyFont == null)
+                        _bodyFont = TitleFont;
+                    EnforcePointFilter(_bodyFont);
+                }
+                return _bodyFont;
+            }
+        }
+
+        private static void EnsureFontRebuildHook()
+        {
+            if (_hookedFontRebuild) return;
+            _hookedFontRebuild = true;
+            Font.textureRebuildCallback += OnFontTextureRebuilt;
+        }
+
+        private static void OnFontTextureRebuilt(Font rebuiltFont)
+        {
+            EnforcePointFilter(rebuiltFont);
+        }
+
+        private static void EnforcePointFilter(Font font)
+        {
+            if (font != null && font.material != null && font.material.mainTexture != null)
+            {
+                font.material.mainTexture.filterMode = FilterMode.Point;
             }
         }
 
@@ -41,20 +71,22 @@ namespace Game4h15.Unity
             if (SpriteCache.TryGetValue(resourcePath, out var cached) && cached != null)
                 return cached;
 
-            var sprite = Resources.Load<Sprite>(resourcePath);
-            if (sprite == null)
+            bool is9Slice = resourcePath.IndexOf("Sprites/UI/ui_", StringComparison.OrdinalIgnoreCase) >= 0;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            Sprite sprite = null;
+
+            if (tex != null)
             {
-                var tex = Resources.Load<Texture2D>(resourcePath);
-                if (tex != null)
-                {
-                    tex.filterMode = FilterMode.Point;
-                    tex.wrapMode = TextureWrapMode.Clamp;
-                    sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f);
-                }
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                Vector4 border = is9Slice ? new Vector4(8f, 8f, 8f, 8f) : Vector4.zero;
+                sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f, 0, SpriteMeshType.FullRect, border);
             }
-            else if (sprite.texture != null)
+            else
             {
-                sprite.texture.filterMode = FilterMode.Point;
+                sprite = Resources.Load<Sprite>(resourcePath);
+                if (sprite != null && sprite.texture != null)
+                    sprite.texture.filterMode = FilterMode.Point;
             }
 
             if (sprite == null) sprite = GetFallbackSprite();

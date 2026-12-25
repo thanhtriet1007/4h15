@@ -1,144 +1,323 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using Game4h15.Domain;
 
 namespace Game4h15.Unity
 {
+    public enum SideBookMode
+    {
+        None = 0,
+        DreamBook = 1,
+        ResultsSheet = 2
+    }
+
+    public enum InspectToolMode
+    {
+        None = 0,
+        Magnifier = 1,
+        UVLamp = 2
+    }
+
+    /// <summary>
+    /// Diegetic Wooden Tabletop Workbench (lower 45% of the 960x540 screen).
+    /// - Left Dock holds permanent physical objects (Sổ Mơ, Tờ Dò 16:15, Hộc Gầm Bàn, Bùa Vía).
+    /// - Books open ON HALF THE DESK (x: 0.57..0.985) so the player cross-references tickets & digits side-by-side!
+    /// - Tactile Cash & Change Tray lets players count physical polymer banknotes (or short-change!).
+    /// - Spatial Magnifier & UV Lamp ONLY reveal scrapes, glue seams, watermarks, or fake 500k flaws when dragged directly over them!
+    /// </summary>
     public class DeskWorkspaceView : MonoBehaviour
     {
-        private RectTransform _workspaceRoot;
+        private RectTransform _tableRoot;
+        private RectTransform _mainMatRoot;
+        private RectTransform _sideBookRoot;
+        private GameObject _panicDockBtn;
+
         private GameSessionController _session;
         private AudioController _audio;
-        private Action _onOpenDreamBook;
-        private Action _onOpenResults;
-        private Action _onOpenAltar;
+        private Action _onOpenUnderworldDrawer;
+        private Action _onOpenAltarModal;
+        private Action _onOpenRelicsModal;
         private Action<TicketData, PrizeMatchResult> _onStartTicketSwap;
 
+        private SideBookMode _sideBook = SideBookMode.None;
+        private string _dreamFilterElement = "";
+        private string _selectedStationTab = "";
+        private string _lastSetupEncounterId = "";
+
+        // Tactile Ticket Handover & Cash Change state
+        private readonly List<string> _pickedTicketIds = new List<string>();
+        private long _changeOnCounter;
         private readonly HashSet<string> _selectedHeldIds = new HashSet<string>();
-        private bool _magnifierActive;
-        private bool _uvLampActive;
-        private Text _inspectReadoutText;
+
+        // Spatial Magnifier & UV Flashlight state
+        private InspectToolMode _toolMode = InspectToolMode.None;
         private Image _uvOverlayImg;
         private Image _tamperOverlayImg;
-        private Image _ghostMoneyOverlayImg;
         private Image _draggableLensImg;
-
-        // Interactive 500k Bill UV Inspection & Snatch Thief Reflex state
-        private bool _billUvChecked;
         private Image _bill500kImg;
-        private Text _bill500kReadout;
+        private float _tamperTargetNormX = 0.5f;
+
+        // Snatch Thief Reflex state
         private bool _thiefReflexActive;
         private float _thiefTimer;
         private float _thiefMaxTime;
         private RectTransform _thiefHandRt;
         private Text _thiefTimerText;
 
+        // Subtle Workday Live Clock pacing
+        private float _workdayTickAccum;
+
         public void Build(
             Transform root,
             GameSessionController session,
             AudioController audio,
-            Action onOpenDreamBook,
-            Action onOpenResults,
-            Action onOpenAltar,
+            Action onOpenUnderworldDrawer,
+            Action onOpenAltarModal,
+            Action onOpenRelicsModal,
             Action<TicketData, PrizeMatchResult> onStartTicketSwap)
         {
             _session = session;
             _audio = audio;
-            _onOpenDreamBook = onOpenDreamBook;
-            _onOpenResults = onOpenResults;
-            _onOpenAltar = onOpenAltar;
+            _onOpenUnderworldDrawer = onOpenUnderworldDrawer;
+            _onOpenAltarModal = onOpenAltarModal;
+            _onOpenRelicsModal = onOpenRelicsModal;
             _onStartTicketSwap = onStartTicketSwap;
 
-            // Middle Wooden Counter (13%..50%)
-            var counterBg = UIBuilder.CreatePanel("WoodenCounter", root, new Vector2(0f, 0.13f), new Vector2(1f, 0.50f), UIPalette.WoodMid);
-            var topBevel = UIBuilder.CreatePanel("CounterBevel", counterBg.transform, new Vector2(0f, 0.95f), Vector2.one, UIPalette.WoodLight);
-            topBevel.raycastTarget = false;
+            // Lower 45% sits directly over the wooden counter planks of kiosk_frame.png!
+            _tableRoot = UIBuilder.CreateRect("WoodenWorkbench", root, new Vector2(0.01f, 0.015f), new Vector2(0.99f, 0.445f), Vector2.zero, Vector2.zero);
 
-            _workspaceRoot = UIBuilder.CreateRect("WorkspaceContent", counterBg.transform, new Vector2(0.015f, 0.04f), new Vector2(0.985f, 0.93f), Vector2.zero, Vector2.zero);
+            BuildPermanentLeftToolDock();
+
+            _mainMatRoot = UIBuilder.CreateRect("MainDeskMat", _tableRoot, new Vector2(0.145f, 0.0f), new Vector2(1.0f, 1.0f), Vector2.zero, Vector2.zero);
+            _sideBookRoot = UIBuilder.CreateRect("HalfDeskBook", _tableRoot, new Vector2(0.565f, 0.0f), new Vector2(1.0f, 1.0f), Vector2.zero, Vector2.zero);
+            _sideBookRoot.gameObject.SetActive(false);
+        }
+
+        private void BuildPermanentLeftToolDock()
+        {
+            var dock = UIBuilder.CreatePixelBox("LeftDeskDock", _tableRoot, new Vector2(0.0f, 0.0f), new Vector2(0.135f, 1.0f), PixelBoxStyle.Wood);
+            var vlg = dock.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(6, 6, 6, 6);
+            vlg.spacing = 5f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = true;
+
+            UIBuilder.CreatePixelButton("BookDreamBtn", dock.transform, "SỔ MƠ", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_paper_slide"); ToggleSideBook(SideBookMode.DreamBook); }, 16);
+
+            UIBuilder.CreatePixelButton("Sheet1615Btn", dock.transform, "TỜ DÒ SỐ", PixelButtonStyle.PaperTag, UIPalette.Ink,
+                () => { _audio?.PlaySfx("sfx_paper_slide"); ToggleSideBook(SideBookMode.ResultsSheet); }, 16);
+
+            UIBuilder.CreatePixelButton("UnderDrawerBtn", dock.transform, "HỘC GẦM", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_drawer_open"); _onOpenUnderworldDrawer?.Invoke(); }, 16);
+
+            UIBuilder.CreatePixelButton("RelicsBtn", dock.transform, "VÍA QUÁN", PixelButtonStyle.Gold, UIPalette.Ink,
+                () => { _audio?.PlaySfx("sfx_ui_click"); _onOpenRelicsModal?.Invoke(); }, 16);
+
+            var panic = UIBuilder.CreatePixelButton("PanicBtn", dock.transform, "GIẤU ĐỒ!", PixelButtonStyle.RedLacquer, Color.white,
+                () => { _audio?.PlaySfx("sfx_drawer_slam"); _session.PoliceRaid.HideAllContraband(); }, 16);
+            _panicDockBtn = panic.gameObject;
+            _panicDockBtn.SetActive(false);
+        }
+
+        public void ToggleSideBook(SideBookMode mode)
+        {
+            _sideBook = (_sideBook == mode) ? SideBookMode.None : mode;
+            Refresh();
         }
 
         public void Refresh()
         {
-            if (_session == null || _workspaceRoot == null) return;
+            if (_session == null || _mainMatRoot == null) return;
             _thiefReflexActive = false;
-            ClearChildren(_workspaceRoot);
+
+            bool raidActive = _session.PoliceRaid.CurrentRaid != null && _session.PoliceRaid.CurrentRaid.IsActive;
+            if (_panicDockBtn != null) _panicDockBtn.SetActive(raidActive);
+
+            // Reset per-customer handover tray only when a new customer arrives
+            string curEncId = _session.ActiveEncounter != null ? _session.ActiveEncounter.EncounterId : "";
+            if (curEncId != _lastSetupEncounterId)
+            {
+                _lastSetupEncounterId = curEncId;
+                _pickedTicketIds.Clear();
+                _changeOnCounter = 0;
+                _toolMode = InspectToolMode.None;
+                _selectedStationTab = "";
+
+                // Auto-open 16:15 Results Sheet beside ticket during Evening Prize Claims (Papers, Please side-by-side feel!)
+                if (_session.Phase == DayPhase.EveningPayout && _session.ActiveEncounter != null &&
+                    _session.ActiveEncounter.Intent != CustomerIntent.GhostBoatCustomer)
+                {
+                    _sideBook = SideBookMode.ResultsSheet;
+                }
+                else if (_session.Phase == DayPhase.MorningPrep || _session.Phase == DayPhase.CutoffReturn1545)
+                {
+                    _sideBook = SideBookMode.None;
+                }
+            }
+
+            // Resize Main Desk Mat dynamically when Half-Desk Book is open on the right!
+            bool showBook = _sideBook != SideBookMode.None &&
+                            (_session.Phase == DayPhase.SellingAndEvents || _session.Phase == DayPhase.EveningPayout || _session.Phase == DayPhase.MorningPrep);
+            _mainMatRoot.anchorMax = new Vector2(showBook ? 0.555f : 1.0f, 1.0f);
+            _sideBookRoot.gameObject.SetActive(showBook);
+
+            ClearChildren(_mainMatRoot);
+            ClearChildren(_sideBookRoot);
+
+            if (showBook)
+                BuildHalfDeskBook(_sideBookRoot);
 
             switch (_session.Phase)
             {
                 case DayPhase.MorningPrep:
-                    BuildMorningPrepView();
+                    BuildDiegeticMorningDesk(showBook);
                     break;
                 case DayPhase.SellingAndEvents:
-                    BuildActiveEncounterView();
+                    BuildActiveEncounterDesk(showBook);
                     break;
                 case DayPhase.CutoffReturn1545:
-                    BuildCutoff1545View();
+                    BuildCutoff1545Desk();
                     break;
                 case DayPhase.EveningPayout:
-                    BuildActiveEncounterView();
+                    BuildActiveEncounterDesk(showBook);
                     break;
                 default:
-                    UIBuilder.CreateText("IdleMsg", _workspaceRoot, "Đang xử lý sự kiện trên màn hình...", 20, UIPalette.Paper, TextAnchor.MiddleCenter);
+                    var mat = UIBuilder.CreatePixelBox("IdleMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
+                    UIBuilder.CreateText("IdleTxt", mat.transform, "Sạp đang tạm nghỉ...", 20, UIPalette.Paper, TextAnchor.MiddleCenter);
                     break;
             }
         }
 
-        private void BuildMorningPrepView()
+        // --- HALF-DESK SIDE-BY-SIDE OPEN BOOKS (SỔ MƠ & TỜ DÒ 16:15) ---
+        private void BuildHalfDeskBook(Transform host)
         {
-            // Left: Morning Newspaper (Tin Xóm Sông) reacting to yesterday's choices + Weekly Modifier!
-            var paper = _session.TodayPaper;
-            var left = UIBuilder.CreatePanel("MorningPaperCard", _workspaceRoot, new Vector2(0.0f, 0.04f), new Vector2(0.62f, 0.96f), UIPalette.Paper);
-            var pOut = left.gameObject.AddComponent<Outline>();
-            pOut.effectColor = UIPalette.LacquerRed;
-            pOut.effectDistance = new Vector2(2f, -2f);
+            var page = UIBuilder.CreatePixelBox("OpenBookSpread", host, Vector2.zero, Vector2.one, PixelBoxStyle.Paper);
 
-            var stations = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
-            string stLine = string.Join(" · ", stations.ConvertAll(s => $"<b>{s.DisplayName} ({s.Code})</b>"));
-            string modLine = _session.ActiveWeeklyModifier != WeeklyModifierType.None
-                ? $"\n<color=#B02026><b>⚠ LUẬT TUẦN: {MorningNewspaperEngine.GetModifierLabel(_session.ActiveWeeklyModifier)}</b></color>"
-                : "";
-            string occultHint = string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits)
-                ? ""
-                : $"\n<color=#0E6B52><b>★ LỘC ÂM BÁO TRƯỚC: Đặc Biệt hôm nay về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]!</b></color>";
-            int nextDue = _session.Stats.GetNextDebtDueDay();
-            string dueWarn = nextDue > 0
-                ? $" | Mốc nợ Ngày {nextDue}: <b>{SurvivalStats.FormatVnd(_session.Stats.GetWeeklyDebtInstallmentForDay(nextDue))}</b>"
-                : "";
+            if (_sideBook == SideBookMode.DreamBook)
+            {
+                UIBuilder.CreateText("Head", page.transform, "SỔ MƠ DÂN GIAN", 16, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
+                    useTitleFont: true, anchorMin: new Vector2(0.02f, 0.85f), anchorMax: new Vector2(0.75f, 0.98f));
+                UIBuilder.CreatePixelButton("CloseBook", page.transform, "GẤP SỔ", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.76f, 0.85f), new Vector2(0.98f, 0.98f));
 
-            string paperTxt = paper != null
-                ? $"<color=#B02026><b>{paper.IssueTitle} — {paper.LeadHeadline}</b></color>{modLine}\n" +
-                  $"• <i>{paper.ConsequenceBlurb}</i>\n" +
-                  $"• <b>Gợi ý hôm nay:</b> {paper.TodayForecastHint}\n" +
-                  $"• <b>3 Đài 16:15:</b> {stLine}{dueWarn}{occultHint}"
-                : $"3 Đài hôm nay: {stLine}";
+                var fRow = UIBuilder.CreateRect("ElementTabs", page.transform, new Vector2(0.02f, 0.72f), new Vector2(0.98f, 0.84f), Vector2.zero, Vector2.zero);
+                var hlg = fRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hlg.spacing = 3f;
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = true;
+                hlg.childForceExpandHeight = true;
 
-            UIBuilder.CreateText("MorningInfo", left.transform, paperTxt, 14, UIPalette.Ink, TextAnchor.UpperLeft);
+                foreach (var el in new[] { ("Tất", ""), ("Kim", "Kim"), ("Mộc", "Mộc"), ("Thủy", "Thủy"), ("Hỏa", "Hỏa"), ("Thổ", "Thổ") })
+                {
+                    string val = el.Item2;
+                    bool sel = _dreamFilterElement == val;
+                    UIBuilder.CreatePixelButton($"El_{el.Item1}", fRow, el.Item1,
+                        sel ? PixelButtonStyle.RedLacquer : PixelButtonStyle.Wood,
+                        sel ? UIPalette.GoldBright : UIPalette.PaperLight,
+                        () => { _dreamFilterElement = val; Refresh(); }, 16);
+                }
 
-            // Right morning ritual buttons
-            var right = UIBuilder.CreateRect("MorningActions", _workspaceRoot, new Vector2(0.64f, 0.04f), new Vector2(1f, 0.96f), Vector2.zero, Vector2.zero);
-            UIBuilder.CreateButton("TearCalBtn", right,
-                _session.Stats.HasTornCalendarToday ? "✓ ĐÃ XÉ LỊCH HÔM NAY" : "1. XÉ TỜ LỊCH BLOC ĐỎ",
-                _session.Stats.HasTornCalendarToday ? UIPalette.WoodMid : UIPalette.LacquerRed,
-                UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_calendar_tear"); _session.TearCalendar(); },
-                16, new Vector2(0f, 0.68f), new Vector2(1f, 0.98f));
+                UIBuilder.CreateScrollContainer("DreamScroll", page.transform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.70f), out var content);
+                foreach (var e in _session.DreamBook.Search(_dreamFilterElement))
+                {
+                    var row = new GameObject($"D_{e.Id}", typeof(RectTransform));
+                    row.transform.SetParent(content, false);
+                    row.AddComponent<LayoutElement>().minHeight = 36f;
+                    row.AddComponent<Image>().color = e.Id % 2 == 0 ? new Color(1f, 1f, 1f, 0.35f) : new Color(0f, 0f, 0f, 0.05f);
+                    string nums = string.Join(", ", e.LuckyNumbers);
+                    UIBuilder.CreateText("T", row.transform,
+                        $"<b>{e.Title}</b> → <color=#9E1B22><b>{nums}</b></color> ({e.PreferredStation}·{e.Element})",
+                        18, UIPalette.Ink, TextAnchor.MiddleLeft, useTitleFont: false, padding: new Vector2(6f, 2f));
+                }
+            }
+            else
+            {
+                var draws = _session.TodayDraws.Count > 0 ? _session.TodayDraws : _session.YesterdayDraws;
+                int shownDay = draws != null && draws.Count > 0 ? draws.Values.First().DrawDay : 0;
+                UIBuilder.CreateText("Head", page.transform, $"TỜ KẾT QUẢ · NGÀY {shownDay}", 16, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
+                    useTitleFont: true, anchorMin: new Vector2(0.02f, 0.85f), anchorMax: new Vector2(0.75f, 0.98f));
+                UIBuilder.CreatePixelButton("CloseSheet", page.transform, "CẤT TỜ", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.76f, 0.85f), new Vector2(0.98f, 0.98f));
 
-            UIBuilder.CreateButton("LightIncenseBtn", right,
-                _session.Stats.HasOfferedIncenseToday ? "✓ ĐÃ THẮP NHANG ÔNG ĐỊA" : "2. THẮP NHANG XIN ĐIỀM ÔNG ĐỊA",
-                _session.Stats.HasOfferedIncenseToday ? UIPalette.WoodMid : UIPalette.Gold,
-                _session.Stats.HasOfferedIncenseToday ? UIPalette.Paper : UIPalette.Ink,
-                () => { _audio?.PlaySfx("sfx_match_incense"); _session.PerformAltarOffering("incense"); },
-                16, new Vector2(0f, 0.35f), new Vector2(1f, 0.64f));
+                if (draws == null || draws.Count == 0 || shownDay <= 0)
+                {
+                    UIBuilder.CreateText("Empty", page.transform, "Chưa tới 16:15 hôm nay.", 20, UIPalette.InkSoft, TextAnchor.MiddleCenter);
+                    return;
+                }
 
-            UIBuilder.CreateButton("OpenShopBtn", right, "MỞ SẠP ĐÓN KHÁCH (08:00) ▶",
-                UIPalette.SafeGreen, Color.white,
-                () => { _audio?.PlaySfx("sfx_drawer_open"); _selectedHeldIds.Clear(); _session.OpenKioskForDay(); },
-                19, new Vector2(0f, 0.0f), new Vector2(1f, 0.31f));
+                UIBuilder.CreateScrollContainer("DrawScroll", page.transform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.83f), out var dContent);
+                foreach (var kv in draws)
+                {
+                    var d = kv.Value;
+                    var block = new GameObject($"St_{d.StationCode}", typeof(RectTransform));
+                    block.transform.SetParent(dContent, false);
+                    block.AddComponent<LayoutElement>().minHeight = 128f;
+                    block.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.42f);
+
+                    string txt =
+                        $"<color=#9E1B22><b>[{d.StationCode}] {d.StationName.ToUpperInvariant()} (Ngày {d.DrawDay})</b></color>\n" +
+                        $"G8: <b>{d.Prize8}</b>  |  G7: <b>{d.Prize7}</b>  |  G5: <b>{d.Prize5}</b>\n" +
+                        $"G6: {string.Join(" · ", d.Prize6)}\n" +
+                        $"G4: {string.Join(" · ", d.Prize4)}\n" +
+                        $"G3: {string.Join(" · ", d.Prize3)}  |  G2: {d.Prize2}\n" +
+                        $"G1: <b>{d.Prize1}</b>   |   <color=#9E1B22><b>ĐB: {d.SpecialPrize}</b></color>";
+                    UIBuilder.CreateText("Body", block.transform, txt, 18, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
+                }
+            }
         }
 
-        private void BuildActiveEncounterView()
+        // --- DIEGETIC MORNING PREP (PHYSICAL NEWSPAPER ON WOODEN DESK) ---
+        private void BuildDiegeticMorningDesk(bool compact)
+        {
+            var paper = _session.TodayPaper;
+            var newsSheet = UIBuilder.CreatePixelBox("MorningNewspaper", _mainMatRoot,
+                new Vector2(0.0f, 0.02f), new Vector2(compact ? 1.0f : 0.65f, 0.98f), PixelBoxStyle.Paper);
+
+            var stations = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
+            string stNames = string.Join(" · ", stations.Select(s => $"{s.DisplayName} ({s.Code})"));
+            string modWarn = _session.ActiveWeeklyModifier != WeeklyModifierType.None
+                ? $"\n<color=#9E1B22><b>[{MorningNewspaperEngine.GetModifierLabel(_session.ActiveWeeklyModifier)}]</b></color>"
+                : "";
+            string occultLine = string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits)
+                ? ""
+                : $"\n<color=#0E6B52><b>Điềm đêm qua: Giải Đặc Biệt chiều nay ứng số đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}].</b></color>";
+
+            string newsBody = paper != null
+                ? $"<color=#9E1B22><b>{paper.IssueTitle} — {paper.LeadHeadline}</b></color>{modWarn}\n" +
+                  $"{paper.ConsequenceBlurb}\n" +
+                  $"<i>• {paper.TodayForecastHint}</i>\n" +
+                  $"<b>Đài mở thưởng 16:15:</b> {stNames}{occultLine}"
+                : $"Đài hôm nay: {stNames}";
+
+            UIBuilder.CreateText("NewsBody", newsSheet.transform, newsBody, 18, UIPalette.Ink, TextAnchor.UpperLeft);
+
+            if (compact) return;
+
+            var signBox = UIBuilder.CreatePixelBox("MorningChecklist", _mainMatRoot, new Vector2(0.665f, 0.02f), new Vector2(1.0f, 0.98f), PixelBoxStyle.DeskMat);
+            string calCheck = _session.Stats.HasTornCalendarToday ? "<color=#88EE99>✓ Đã xé lịch trên cột gỗ</color>" : "• Chạm tờ lịch đỏ trên cột gỗ để xé";
+            string altCheck = _session.Stats.HasOfferedIncenseToday ? "<color=#88EE99>✓ Đã thắp nhang Ông Địa</color>" : "• Chạm khám thờ Ông Địa để thắp nhang";
+            int dueDay = _session.Stats.GetNextDebtDueDay();
+            string dueNote = dueDay > 0
+                ? $"\nKỳ góp nợ Ngày {dueDay}: <color=#FFE47A>{SurvivalStats.FormatVnd(_session.Stats.GetWeeklyDebtInstallmentForDay(dueDay))}</color>"
+                : "";
+
+            UIBuilder.CreateText("PrepCue", signBox.transform,
+                $"<color=#FFE47A><b>SỬA SOẠN ĐẦU NGÀY</b></color>\n{calCheck}\n{altCheck}{dueNote}",
+                18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.02f, 0.36f), anchorMax: new Vector2(0.98f, 0.96f));
+
+            UIBuilder.CreatePixelButton("FlipOpenSignBtn", signBox.transform, "LẬT BẢNG MỞ SẠP ▶", PixelButtonStyle.LeafGreen, Color.white,
+                () => { _audio?.PlaySfx("sfx_drawer_open"); _selectedHeldIds.Clear(); _session.OpenKioskForDay(); },
+                16, new Vector2(0.05f, 0.06f), new Vector2(0.95f, 0.32f));
+        }
+
+        private void BuildActiveEncounterDesk(bool bookOpen)
         {
             var enc = _session.ActiveEncounter;
             if (enc == null) return;
@@ -147,139 +326,552 @@ namespace Game4h15.Unity
             {
                 case CustomerIntent.BuyNormalTicket:
                 case CustomerIntent.BuyFromDream:
-                    BuildTicketSellingRack(enc);
+                    BuildTactileTicketAndChangeDesk(enc, bookOpen);
                     break;
                 case CustomerIntent.SellerConsignment:
-                    BuildSellerMoralChoices(enc);
+                    BuildSellerConsignmentMat(enc);
                     break;
                 case CustomerIntent.AskLoDeBet:
                 case CustomerIntent.UndercoverCopTrap:
-                    BuildLoDeDecisionDesk(enc);
+                    BuildLoDeSlipDesk(enc);
                     break;
                 case CustomerIntent.CounterfeitRecruiter:
-                    BuildCounterfeitRecruitmentDesk();
+                    BuildBayDaoLamDesk();
                     break;
                 case CustomerIntent.ClaimPrizeLegit:
                 case CustomerIntent.ClaimPrizeTampered:
                 case CustomerIntent.ClaimBigPrizeBlind:
-                    BuildPrizeInspectionDesk(enc);
+                    BuildSpatialTicketInspectionDesk(enc, bookOpen);
                     break;
                 case CustomerIntent.GhostBoatCustomer:
-                    BuildGhostBoatDesk(enc);
+                    BuildGhostBoatInspectionDesk(enc);
                     break;
                 case CustomerIntent.StoryOrStreetEvent:
-                    BuildStoryOrStreetEventDesk(enc);
+                    BuildStoryOrStreetEventMat(enc, bookOpen);
                     break;
             }
         }
 
-        private void BuildStoryOrStreetEventDesk(CustomerEncounter enc)
+        // --- TACTILE TICKET CLIP RACK + PHYSICAL POLYMER CASH & CHANGE TRAY ---
+        private void BuildTactileTicketAndChangeDesk(CustomerEncounter enc, bool bookOpen)
+        {
+            var stations = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
+            if (string.IsNullOrEmpty(_selectedStationTab))
+                _selectedStationTab = stations[0].Code;
+
+            // Left zone: Clipped Station Tickets
+            var rackZone = UIBuilder.CreatePixelBox("TicketClipRack", _mainMatRoot,
+                new Vector2(0.0f, 0.02f), new Vector2(bookOpen ? 1.0f : 0.56f, 0.98f), PixelBoxStyle.DeskMat);
+
+            // 3 Station Clip Tabs at top of rack
+            var tabRow = UIBuilder.CreateRect("StationTabs", rackZone.transform, new Vector2(0.02f, 0.80f), new Vector2(0.98f, 0.97f), Vector2.zero, Vector2.zero);
+            var thlg = tabRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            thlg.spacing = 4f;
+            thlg.childControlWidth = true;
+            thlg.childControlHeight = true;
+            thlg.childForceExpandWidth = true;
+            thlg.childForceExpandHeight = true;
+
+            foreach (var st in stations)
+            {
+                string code = st.Code;
+                bool active = _selectedStationTab == code;
+                UIBuilder.CreatePixelButton($"Tab_{code}", tabRow, $"{st.DisplayName}",
+                    active ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
+                    active ? UIPalette.Ink : UIPalette.PaperLight,
+                    () => { _audio?.PlaySfx("sfx_paper_slide"); _selectedStationTab = code; Refresh(); }, 16);
+            }
+
+            // Clipped tickets for selected station
+            var gridRt = UIBuilder.CreateRect("StationTickets", rackZone.transform, new Vector2(0.02f, 0.20f), new Vector2(0.98f, 0.78f), Vector2.zero, Vector2.zero);
+            var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
+            glg.cellSize = new Vector2(bookOpen ? 168f : 156f, 56f);
+            glg.spacing = new Vector2(6f, 6f);
+            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            glg.constraintCount = 2;
+
+            foreach (var ticket in _session.RackTickets.Where(t => t.StationCode == _selectedStationTab).Take(6))
+            {
+                bool picked = _pickedTicketIds.Contains(ticket.TicketId);
+                CreatePhysicalTicketSlip(gridRt, ticket, picked, () =>
+                {
+                    _audio?.PlaySfx("sfx_paper_slide");
+                    if (picked) _pickedTicketIds.Remove(ticket.TicketId);
+                    else if (_pickedTicketIds.Count < Math.Max(1, enc.TicketsRequestedCount))
+                        _pickedTicketIds.Add(ticket.TicketId);
+                    else
+                    {
+                        _pickedTicketIds.RemoveAt(0);
+                        _pickedTicketIds.Add(ticket.TicketId);
+                    }
+                    Refresh();
+                });
+            }
+
+            // Bottom strip inside rackZone when Half-Desk Sổ Mơ is open: quick switch to Cash Tray!
+            UIBuilder.CreateText("PickCount", rackZone.transform,
+                $"Đã rút: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount} tờ</b> (Giá {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})",
+                18, UIPalette.GoldBright, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.03f, 0.02f), anchorMax: new Vector2(0.62f, 0.19f));
+
+            if (bookOpen)
+            {
+                UIBuilder.CreatePixelButton("SwitchToCashBtn", rackZone.transform, "THỐI TIỀN & GIAO ▶", PixelButtonStyle.LeafGreen, Color.white,
+                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.63f, 0.03f), new Vector2(0.97f, 0.19f));
+                return;
+            }
+
+            // Right zone: Physical Polymer Cash & Change Counting Tray!
+            var cashZone = UIBuilder.CreatePixelBox("CashChangeTray", _mainMatRoot, new Vector2(0.575f, 0.02f), new Vector2(1.0f, 0.98f), PixelBoxStyle.Wood);
+            string billSprite = enc.CashOffered >= 200000 ? "Sprites/Props/bill_200k" :
+                                (enc.CashOffered >= 100000 ? "Sprites/Props/bill_100k" :
+                                (enc.CashOffered >= 50000 ? "Sprites/Props/bill_50k" : "Sprites/Props/bill_20k"));
+            UIBuilder.CreateSprite("CustBill", cashZone.transform, new Vector2(0.04f, 0.68f), new Vector2(0.32f, 0.95f), billSprite);
+
+            long ticketCost = Math.Max(1, _pickedTicketIds.Count) * SurvivalStats.TicketRetailPrice;
+            UIBuilder.CreateText("CashSummary", cashZone.transform,
+                $"Khách đưa: <color=#FFE47A><b>{enc.CashOffered:N0}đ</b></color>\nTiền vé ({_pickedTicketIds.Count} tờ): <b>{ (_pickedTicketIds.Count * 10000):N0}đ</b>\nĐang đặt thối: <color=#88EE99><b>{_changeOnCounter:N0}đ</b></color>",
+                18, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.34f, 0.64f), anchorMax: new Vector2(0.98f, 0.97f));
+
+            // 5 Tactile Denomination Bills in Cash Box (10k, 20k, 50k, 100k) + Clear
+            var denomRow = UIBuilder.CreateRect("DenomBills", cashZone.transform, new Vector2(0.03f, 0.31f), new Vector2(0.97f, 0.62f), Vector2.zero, Vector2.zero);
+            var dhlg = denomRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            dhlg.spacing = 4f;
+            dhlg.childControlWidth = true;
+            dhlg.childControlHeight = true;
+            dhlg.childForceExpandWidth = true;
+            dhlg.childForceExpandHeight = true;
+
+            foreach (var dSpec in new[] { ("+10k", 10000L, PixelButtonStyle.Gold), ("+20k", 20000L, PixelButtonStyle.PaperTag), ("+50k", 50000L, PixelButtonStyle.RedLacquer), ("+100k", 100000L, PixelButtonStyle.LeafGreen) })
+            {
+                long val = dSpec.Item2;
+                Color tc = (dSpec.Item3 == PixelButtonStyle.Gold || dSpec.Item3 == PixelButtonStyle.PaperTag) ? UIPalette.Ink : Color.white;
+                UIBuilder.CreatePixelButton($"Add_{val}", denomRow, dSpec.Item1, dSpec.Item3, tc,
+                    () => { _audio?.PlaySfx("sfx_money_clink"); _changeOnCounter += val; Refresh(); }, 16);
+            }
+            UIBuilder.CreatePixelButton("ClearChange", denomRow, "GOM", PixelButtonStyle.Wood, UIPalette.PaperLight,
+                () => { _audio?.PlaySfx("sfx_paper_slide"); _changeOnCounter = 0; Refresh(); }, 16);
+
+            var handBtn = UIBuilder.CreatePixelButton("HandoverBtn", cashZone.transform,
+                _pickedTicketIds.Count > 0 ? "ĐƯA VÉ & TIỀN QUA QUẦY ▶" : "CHỌN VÉ TRÊN KỆ TRƯỚC",
+                _pickedTicketIds.Count > 0 ? PixelButtonStyle.LeafGreen : PixelButtonStyle.Wood,
+                Color.white,
+                () =>
+                {
+                    if (_pickedTicketIds.Count == 0) return;
+                    _audio?.PlaySfx("sfx_money_clink");
+                    _session.SellTicketsWithChange(new List<string>(_pickedTicketIds), _changeOnCounter);
+                }, 16, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.27f));
+            handBtn.interactable = _pickedTicketIds.Count > 0;
+        }
+
+        // --- SPATIAL MAGNIFYING GLASS & UV FLASHLIGHT TICKET INSPECTION (ZERO SPOILER TEXT!) ---
+        private void BuildSpatialTicketInspectionDesk(CustomerEncounter enc, bool bookOpen)
+        {
+            var ticket = enc.PresentedTicket;
+            var st = _session.Lottery.GetStationByCode(ticket.StationCode);
+            _session.TodayDraws.TryGetValue(ticket.StationCode, out var draw);
+            var prize = _session.Lottery.EvaluateTicketAgainstDraw(ticket, draw);
+
+            var inspectMat = UIBuilder.CreatePixelBox("InspectMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
+
+            // Physical Ticket on left/top of inspectMat
+            float ticketMaxX = bookOpen ? 0.96f : 0.56f;
+            var ticketRect = UIBuilder.CreateSprite("PhysicalTicket", inspectMat.transform,
+                new Vector2(0.03f, 0.30f), new Vector2(ticketMaxX, 0.95f), st.TicketSpritePath, preserveAspect: false);
+
+            UIBuilder.CreateText("THeader", ticketRect.transform,
+                $"<b>{ticket.StationName.ToUpperInvariant()}</b> · Kỳ {ticket.SerialCode} · <b>NGÀY {ticket.DrawDay}</b>",
+                18, UIPalette.Ink, TextAnchor.UpperCenter, anchorMin: new Vector2(0.04f, 0.72f), anchorMax: new Vector2(0.96f, 0.96f));
+
+            UIBuilder.CreateText("TDigits", ticketRect.transform, ticket.Digits, 32, UIPalette.LacquerDark, TextAnchor.MiddleCenter,
+                useTitleFont: true, anchorMin: new Vector2(0.28f, 0.16f), anchorMax: new Vector2(0.94f, 0.70f));
+
+            // UV Security Lotus Watermark (ONLY glows when UV flashlight is dragged over the ticket!)
+            _uvOverlayImg = UIBuilder.CreateSprite("UVWatermark", ticketRect.transform, Vector2.zero, Vector2.one,
+                "Sprites/Props/ticket_uv_watermark", preserveAspect: false, tint: new Color(0.75f, 0.45f, 1f, 0f));
+            _uvOverlayImg.raycastTarget = false;
+
+            // Scraped / Glued Tamper Fiber Detail (ONLY appears when Magnifying Glass overlaps tampered digit!)
+            int dIdx = Mathf.Clamp(ticket.TamperedDigitIndex, 0, 5);
+            _tamperTargetNormX = 0.36f + dIdx * 0.095f;
+            string tamperSp = ticket.TamperType == TamperType.GluedDigit ? "Sprites/Props/tamper_glue" : "Sprites/Props/tamper_scrape";
+            _tamperOverlayImg = UIBuilder.CreateSprite("TamperFibers", ticketRect.transform,
+                new Vector2(_tamperTargetNormX - 0.07f, 0.22f), new Vector2(_tamperTargetNormX + 0.07f, 0.68f),
+                tamperSp, preserveAspect: false, tint: new Color(1f, 1f, 1f, 0f));
+            _tamperOverlayImg.raycastTarget = false;
+
+            // Draggable Tool Graphic
+            var lensRt = UIBuilder.CreateRect("ActiveLens", ticketRect.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-44f, -44f), new Vector2(44f, 44f));
+            _draggableLensImg = lensRt.gameObject.AddComponent<Image>();
+            _draggableLensImg.preserveAspect = true;
+            _draggableLensImg.raycastTarget = false;
+            _draggableLensImg.gameObject.SetActive(_toolMode != InspectToolMode.None);
+            if (_toolMode != InspectToolMode.None)
+                _draggableLensImg.sprite = AssetRegistry.LoadSprite(_toolMode == InspectToolMode.UVLamp ? "Sprites/Props/tool_uv_lamp" : "Sprites/Props/tool_magnifier");
+
+            var drag = ticketRect.gameObject.AddComponent<DraggableInspectLens>();
+            drag.LensGraphic = lensRt;
+            drag.DocumentArea = ticketRect.rectTransform;
+            drag.OnLensMovedNormalized = normPos => UpdateSpatialLensReveal(normPos, ticket);
+
+            // If user holds Triple Loupe relic, show subtle automatic glint right away
+            if (_session.Relics.AutoDetectsCounterfeitAndFakeBill())
+                UpdateSpatialLensReveal(new Vector2(_tamperTargetNormX, 0.45f), ticket, forceAutoRelic: true);
+
+            // Bottom/Right Physical Tools & Decision Stamps
+            var ctrlArea = bookOpen
+                ? UIBuilder.CreateRect("StampStrip", inspectMat.transform, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.27f), Vector2.zero, Vector2.zero)
+                : UIBuilder.CreateRect("StampColumn", inspectMat.transform, new Vector2(0.58f, 0.04f), new Vector2(0.98f, 0.95f), Vector2.zero, Vector2.zero);
+
+            if (bookOpen)
+            {
+                var hlg = ctrlArea.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hlg.spacing = 4f;
+                hlg.childControlWidth = true; hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = true; hlg.childForceExpandHeight = true;
+            }
+            else
+            {
+                var vlg = ctrlArea.gameObject.AddComponent<VerticalLayoutGroup>();
+                vlg.spacing = 5f;
+                vlg.childControlWidth = true; vlg.childControlHeight = true;
+                vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = true;
+            }
+
+            UIBuilder.CreatePixelButton("LoupeBtn", ctrlArea, _toolMode == InspectToolMode.Magnifier ? "✓ KÍNH LÚP" : "KÍNH LÚP",
+                _toolMode == InspectToolMode.Magnifier ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
+                _toolMode == InspectToolMode.Magnifier ? UIPalette.Ink : UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_ui_click"); _toolMode = _toolMode == InspectToolMode.Magnifier ? InspectToolMode.None : InspectToolMode.Magnifier; Refresh(); }, 16);
+
+            UIBuilder.CreatePixelButton("UVBtn", ctrlArea, _toolMode == InspectToolMode.UVLamp ? "✓ ĐÈN UV" : "ĐÈN UV",
+                _toolMode == InspectToolMode.UVLamp ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
+                _toolMode == InspectToolMode.UVLamp ? UIPalette.Ink : UIPalette.PaperLight,
+                () => { _audio?.PlaySfx("sfx_ui_click"); _toolMode = _toolMode == InspectToolMode.UVLamp ? InspectToolMode.None : InspectToolMode.UVLamp; Refresh(); }, 16);
+
+            UIBuilder.CreatePixelButton("PayStamp", ctrlArea, "CHI THƯỞNG", PixelButtonStyle.LeafGreen, Color.white,
+                () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolvePrizeClaim("pay"); }, 16);
+
+            if (enc.Intent == CustomerIntent.ClaimBigPrizeBlind)
+            {
+                UIBuilder.CreatePixelButton("SwapBtn", ctrlArea, "TRÁO VÉ...", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                    () => { _audio?.PlaySfx("sfx_drawer_open"); _onStartTicketSwap?.Invoke(ticket, prize); }, 16);
+            }
+            else
+            {
+                UIBuilder.CreatePixelButton("RejectStamp", ctrlArea, "TỪ CHỐI", PixelButtonStyle.PaperTag, UIPalette.Ink,
+                    () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolvePrizeClaim("reject"); }, 16);
+            }
+
+            UIBuilder.CreatePixelButton("WhistleCopBtn", ctrlArea, "BÁO CỚM!", PixelButtonStyle.RedLacquer, Color.white,
+                () => { _audio?.PlaySfx("sfx_police_siren"); _session.ResolvePrizeClaim("call_police"); }, 16);
+        }
+
+        private void UpdateSpatialLensReveal(Vector2 normPos, TicketData ticket, bool forceAutoRelic = false)
+        {
+            if (_tamperOverlayImg != null)
+            {
+                bool hasPhysicalTamper = ticket.TamperType == TamperType.ScrapedDigit || ticket.TamperType == TamperType.GluedDigit;
+                if (hasPhysicalTamper && (_toolMode == InspectToolMode.Magnifier || forceAutoRelic))
+                {
+                    float dist = Mathf.Abs(normPos.x - _tamperTargetNormX);
+                    float alpha = forceAutoRelic ? 0.95f : Mathf.Clamp01(1f - (dist - 0.04f) / 0.14f);
+                    _tamperOverlayImg.color = new Color(1f, 1f, 1f, alpha);
+                }
+                else
+                {
+                    _tamperOverlayImg.color = new Color(1f, 1f, 1f, 0f);
+                }
+            }
+
+            if (_uvOverlayImg != null)
+            {
+                if (_toolMode == InspectToolMode.UVLamp && ticket.HasValidUVWatermark)
+                {
+                    float centerDist = Vector2.Distance(normPos, new Vector2(0.5f, 0.5f));
+                    float alpha = Mathf.Clamp01(1.1f - centerDist * 1.8f) * 0.9f;
+                    _uvOverlayImg.color = new Color(0.75f, 0.45f, 1f, alpha);
+                }
+                else
+                {
+                    _uvOverlayImg.color = new Color(0.75f, 0.45f, 1f, 0f);
+                }
+            }
+        }
+
+        // --- SELLER CONSIGNMENT, LÔ ĐỀ, LÃO BẢY, GHOST BOAT & STREET EVENTS (CLEAN DIEGETIC CHOICES, NO STAT SPOILERS!) ---
+        private void BuildSellerConsignmentMat(CustomerEncounter enc)
+        {
+            var mat = UIBuilder.CreatePixelBox("SellerMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
+            var seller = _session.Sellers.GetById(enc.SellerId);
+            string header = seller != null
+                ? $"Sổ giao vé: <b>{seller.Name}</b>  ·  Sáng lấy {seller.ConsignedToday} tờ  ·  Bán được {seller.ConsignedToday - seller.UnsoldToday} tờ  ·  Còn ế <b>{seller.UnsoldToday} tờ</b>"
+                : "Chốt sổ người bán dạo";
+            UIBuilder.CreateText("Head", mat.transform, header, 20, UIPalette.GoldBright, TextAnchor.MiddleLeft,
+                anchorMin: new Vector2(0.03f, 0.72f), anchorMax: new Vector2(0.97f, 0.96f));
+
+            var grid = UIBuilder.CreateRect("SellerChoices", mat.transform, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.70f), Vector2.zero, Vector2.zero);
+            var hlg = grid.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 6f;
+            hlg.childControlWidth = true; hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true; hlg.childForceExpandHeight = true;
+
+            UIBuilder.CreatePixelButton("S_Fair", grid, "NHẬN LẠI VÉ Ế\nTRẢ ĐỦ HOA HỒNG", PixelButtonStyle.LeafGreen, Color.white,
+                () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveSellerEncounter(SellerSettlementChoice.PayFairAndAcceptUnsold); }, 16);
+
+            UIBuilder.CreatePixelButton("S_Cut", grid, "CẮT BỚT TIỀN\nHOA HỒNG LẺ", PixelButtonStyle.Gold, UIPalette.Ink,
+                () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveSellerEncounter(SellerSettlementChoice.CutCommission); }, 16);
+
+            UIBuilder.CreatePixelButton("S_Force", grid, "BẮT HỌ TỰ ÔM\nĐỐNG VÉ Ế", PixelButtonStyle.Wood, UIPalette.PaperLight,
+                () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveSellerEncounter(SellerSettlementChoice.ForceUnsoldOnSeller); }, 16);
+
+            UIBuilder.CreatePixelButton("S_Scam", grid, "GHI KHỐNG SỔ\nQUỴT TIỀN CỌC!", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_lose_thud"); _session.ResolveSellerEncounter(SellerSettlementChoice.ScamWithholdCash); }, 16);
+
+            if (_session.Stats.UnlockedCounterfeit)
+            {
+                UIBuilder.CreatePixelButton("S_Fake", grid, "TRỘN VÉ GIẢ\nSAI ĐI ĐỔI HỘ", PixelButtonStyle.RedLacquer, Color.white,
+                    () => { _audio?.PlaySfx("sfx_drawer_slam"); _session.ResolveSellerEncounter(SellerSettlementChoice.PushFakeTicketScapegoat); }, 16);
+            }
+        }
+
+        private void BuildLoDeSlipDesk(CustomerEncounter enc)
+        {
+            var slip = UIBuilder.CreatePixelBox("LoDeSlip", _mainMatRoot, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.95f), PixelBoxStyle.Paper);
+            string kind = enc.RequestedBetType == LoDeBetType.BaoLo ? "BAO LÔ 18 LÔ" : "ĐẦU ĐUÔI";
+            UIBuilder.CreateText("SlipBody", slip.transform,
+                $"<color=#9E1B22><b>TỜ PHƠI GHI SỐ MẬT</b></color>\nĐài: <b>{enc.RequestedStationCode}</b>   ·   Con số: <color=#9E1B22><b>[{enc.RequestedTwoDigits}]</b></color>   ·   Kiểu đánh: <b>{kind}</b>\nTiền xác đặt trên bàn: <b>{enc.RequestedBetStake:N0} đ</b>",
+                20, UIPalette.Ink, TextAnchor.UpperLeft, anchorMin: new Vector2(0.04f, 0.42f), anchorMax: new Vector2(0.96f, 0.95f));
+
+            UIBuilder.CreatePixelButton("WriteBet", slip.transform, "KÉO GẦM BÀN GHI PHƠI & THU TIỀN", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_drawer_open"); _session.ResolveLoDeEncounter(true); }, 16, new Vector2(0.04f, 0.08f), new Vector2(0.50f, 0.36f));
+
+            UIBuilder.CreatePixelButton("RefuseBet", slip.transform, "XUA TAY: SẠP CHỈ BÁN VÉ NHÀ NƯỚC", PixelButtonStyle.LeafGreen, Color.white,
+                () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveLoDeEncounter(false); }, 16, new Vector2(0.53f, 0.08f), new Vector2(0.96f, 0.36f));
+        }
+
+        private void BuildBayDaoLamDesk()
+        {
+            var mat = UIBuilder.CreatePixelBox("BayMat", _mainMatRoot, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.95f), PixelBoxStyle.DeskMat);
+            UIBuilder.CreateSprite("RazorProp", mat.transform, new Vector2(0.04f, 0.44f), new Vector2(0.20f, 0.88f), "Sprites/Props/tool_razor");
+            UIBuilder.CreateText("BayTxt", mat.transform,
+                "<color=#FFE47A><b>ĐỒ NGHỀ LÃO BẢY ĐẶT LÊN BÀN</b></color>\nMột hộp lưỡi dao lam mỏng với lọ keo dán giấy cũ. Nhận lời là dưới hộc bàn của bạn sẽ có thêm bàn cạo sửa vé tuồn đi tỉnh khác...",
+                20, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.22f, 0.42f), anchorMax: new Vector2(0.96f, 0.94f));
+
+            UIBuilder.CreatePixelButton("JoinBay", mat.transform, "CẤT HỘP DAO LAM XUỐNG GẦM BÀN", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                () => { _audio?.PlaySfx("sfx_razor_scrape"); _session.ResolveCounterfeitRecruitment(true); }, 16, new Vector2(0.04f, 0.08f), new Vector2(0.50f, 0.36f));
+
+            UIBuilder.CreatePixelButton("KickBay", mat.transform, "ĐẨY TRẢ ĐỒ NGHỀ, ĐUỔI LÃO ĐI", PixelButtonStyle.LeafGreen, Color.white,
+                () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveCounterfeitRecruitment(false); }, 16, new Vector2(0.53f, 0.08f), new Vector2(0.96f, 0.36f));
+        }
+
+        private void BuildCutoff1545Desk()
+        {
+            var mat = UIBuilder.CreatePixelBox("CutoffMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
+            UIBuilder.CreateText("CutTitle", mat.transform,
+                $"<color=#FFE47A><b>15:45 KÝ TRẢ VÉ Ế</b></color> · Chạm vé muốn giữ lại tự dò (Đang giữ: <b>{_selectedHeldIds.Count} tờ</b>)",
+                18, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.02f, 0.80f), anchorMax: new Vector2(0.70f, 0.98f));
+
+            UIBuilder.CreatePixelButton("Start1615Btn", mat.transform, "BẬT ĐÀI 16:15 ▶", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+                () =>
+                {
+                    _audio?.PlaySfx("jingle_radio_1615");
+                    _session.ConfirmCutoffAndRun1615Draw(new List<string>(_selectedHeldIds));
+                }, 16, new Vector2(0.72f, 0.80f), new Vector2(0.98f, 0.97f));
+
+            var gridRt = UIBuilder.CreateRect("CutoffTickets", mat.transform, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.77f), Vector2.zero, Vector2.zero);
+            var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
+            glg.cellSize = new Vector2(188f, 54f);
+            glg.spacing = new Vector2(8f, 6f);
+            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            glg.constraintCount = 4;
+
+            foreach (var ticket in _session.RackTickets.Take(8))
+            {
+                bool held = _selectedHeldIds.Contains(ticket.TicketId);
+                CreatePhysicalTicketSlip(gridRt, ticket, held, () =>
+                {
+                    _audio?.PlaySfx("sfx_paper_slide");
+                    if (held) _selectedHeldIds.Remove(ticket.TicketId);
+                    else _selectedHeldIds.Add(ticket.TicketId);
+                    Refresh();
+                });
+            }
+        }
+
+        private void BuildGhostBoatInspectionDesk(CustomerEncounter enc)
+        {
+            var mat = UIBuilder.CreatePixelBox("GhostMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DarkLedger);
+            string initNote = (_toolMode == InspectToolMode.UVLamp || _session.Relics.NegatesPowerOutage())
+                ? "Sprites/Props/money_ghost"
+                : "Sprites/Props/money_vnd";
+            var noteImg = UIBuilder.CreateSprite("EerieBill", mat.transform, new Vector2(0.03f, 0.28f), new Vector2(0.32f, 0.90f), initNote);
+
+            UIBuilder.CreatePixelButton("GhostUVBtn", mat.transform, "RỌI ĐÈN UV", PixelButtonStyle.Wood, UIPalette.OccultGlow, () =>
+            {
+                _audio?.PlaySfx("sfx_ghost_whisper");
+                _toolMode = InspectToolMode.UVLamp;
+                noteImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/money_ghost");
+            }, 16, new Vector2(0.05f, 0.05f), new Vector2(0.30f, 0.24f));
+
+            UIBuilder.CreateText("GhostTxt", mat.transform,
+                $"Tờ vé đặt trên bàn ướt sũng nước sông, in ngày mở thưởng của <b>Ngày {_session.Stats.CurrentDay + 1}</b>.\nNhận lời khấn này sẽ biết trước 2 số cuối Giải Đặc Biệt chiều mai...",
+                20, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.35f, 0.42f), anchorMax: new Vector2(0.97f, 0.94f));
+
+            UIBuilder.CreatePixelButton("TakePact", mat.transform, "NHẬN TỜ TIỀN & NGHE SỐ NGÀY MAI", PixelButtonStyle.RedLacquer, UIPalette.OccultGlow,
+                () => { _audio?.PlaySfx("sfx_ghost_whisper"); _session.ResolveGhostBoatEncounter(true); }, 16, new Vector2(0.35f, 0.06f), new Vector2(0.67f, 0.34f));
+
+            UIBuilder.CreatePixelButton("RefusePact", mat.transform, "CHẮP TAY KHẤN TỪ CHỐI", PixelButtonStyle.LeafGreen, Color.white,
+                () => { _audio?.PlaySfx("sfx_match_incense"); _session.ResolveGhostBoatEncounter(false); }, 16, new Vector2(0.69f, 0.06f), new Vector2(0.97f, 0.34f));
+        }
+
+        private void BuildStoryOrStreetEventMat(CustomerEncounter enc, bool bookOpen)
         {
             var ev = enc.StreetEvent;
             if (ev == null) return;
 
-            // Special tactile Event 1: Fake 500k Bill UV Inspection!
+            // Spatial UV Drag Inspection on the 500.000đ Banknote (NO spoiler text!)
             if (ev.Kind == StreetEventKind.FakeBill500kScam)
             {
-                _billUvChecked = _session.Relics.AutoDetectsCounterfeitAndFakeBill();
-                var left = UIBuilder.CreatePanel("BillInspectBox", _workspaceRoot, new Vector2(0.01f, 0.06f), new Vector2(0.46f, 0.96f), UIPalette.WoodDark);
-                string initSprite = (_billUvChecked && ev.BillIsFake500k) ? "Sprites/Props/money_500k_fake" : "Sprites/Props/money_500k_real";
-                _bill500kImg = UIBuilder.CreatePanel("BillImg", left.transform, new Vector2(0.06f, 0.30f), new Vector2(0.94f, 0.92f), Color.white, initSprite);
-                _bill500kImg.preserveAspect = true;
+                var mat = UIBuilder.CreatePixelBox("Bill500Mat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
+                bool autoReveal = _session.Relics.AutoDetectsCounterfeitAndFakeBill();
+                string startSprite = (autoReveal && ev.BillIsFake500k) ? "Sprites/Props/money_500k_fake" : "Sprites/Props/money_500k_real";
 
-                UIBuilder.CreateButton("UVBillBtn", left.transform, "CHIẾU ĐÈN UV SOI TỜ 500.000đ", UIPalette.UVPurple, Color.white, () =>
+                _bill500kImg = UIBuilder.CreateSprite("Bill500", mat.transform, new Vector2(0.04f, 0.24f), new Vector2(0.46f, 0.92f), startSprite, preserveAspect: false);
+
+                var lensRt = UIBuilder.CreateRect("BillUVCone", _bill500kImg.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-42f, -42f), new Vector2(42f, 42f));
+                var lensImg = lensRt.gameObject.AddComponent<Image>();
+                lensImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/tool_uv_lamp");
+                lensImg.preserveAspect = true;
+                lensImg.raycastTarget = false;
+                lensImg.gameObject.SetActive(_toolMode == InspectToolMode.UVLamp);
+
+                var drag = _bill500kImg.gameObject.AddComponent<DraggableInspectLens>();
+                drag.LensGraphic = lensRt;
+                drag.DocumentArea = _bill500kImg.rectTransform;
+                drag.OnLensMovedNormalized = normPos =>
                 {
-                    _audio?.PlaySfx("sfx_ui_click");
-                    _billUvChecked = true;
-                    _bill500kImg.sprite = AssetRegistry.LoadSprite(ev.BillIsFake500k ? "Sprites/Props/money_500k_fake" : "Sprites/Props/money_500k_real");
-                    if (_bill500kReadout != null)
-                        _bill500kReadout.text = ev.BillIsFake500k
-                            ? "<color=#FF4444><b>[ĐÈN UV] TIỀN GIẢ 100%!! Không có dây bảo hiểm vàng, cửa sổ polymer đục ngầu!</b></color>"
-                            : "<color=#88EE99><b>[ĐÈN UV] TIỀN POLYMER THẬT! Dây bảo hiểm phát sáng rõ nét!</b></color>";
-                }, 15, new Vector2(0.06f, 0.04f), new Vector2(0.94f, 0.26f));
+                    if (_toolMode == InspectToolMode.UVLamp && ev.BillIsFake500k && normPos.x > 0.35f)
+                        _bill500kImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/money_500k_fake");
+                };
 
-                var right = UIBuilder.CreatePanel("BillActions", _workspaceRoot, new Vector2(0.48f, 0.06f), new Vector2(0.99f, 0.96f), UIPalette.WoodDark);
-                string autoMsg = _billUvChecked
-                    ? (ev.BillIsFake500k ? "<color=#FF4444><b>[Kính Lúp Ba Tầng] PHÁT HIỆN NGAY TỜ 500K GIẢ!</b></color>" : "<color=#88EE99><b>[Kính Lúp Ba Tầng] Tờ 500k thật!</b></color>")
-                    : "Khách giục thối gấp 400.000đ! Hãy chiếu Đèn UV bên trái kiểm tra kỹ tờ 500k trước khi quyết định!";
-                _bill500kReadout = UIBuilder.CreateText("BillReadout", right.transform, autoMsg, 15, UIPalette.PaperLight, TextAnchor.UpperLeft, false, new Vector2(0.03f, 0.64f), new Vector2(0.97f, 0.96f));
+                UIBuilder.CreatePixelButton("ToggleBillUV", mat.transform, _toolMode == InspectToolMode.UVLamp ? "✓ ĐANG RỌI UV (KÉO TRÊN TIỀN)" : "BẬT ĐÈN UV RỌI TỜ 500K",
+                    _toolMode == InspectToolMode.UVLamp ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
+                    _toolMode == InspectToolMode.UVLamp ? UIPalette.Ink : UIPalette.GoldBright,
+                    () =>
+                    {
+                        _audio?.PlaySfx("sfx_ui_click");
+                        _toolMode = _toolMode == InspectToolMode.UVLamp ? InspectToolMode.None : InspectToolMode.UVLamp;
+                        Refresh();
+                    }, 16, new Vector2(0.04f, 0.04f), new Vector2(0.46f, 0.21f));
 
-                UIBuilder.CreateButton("BOpt0", right.transform, ev.OptionALabel, UIPalette.SafeGreen, Color.white, () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveStoryOrStreetEvent(0); }, 14, new Vector2(0.03f, 0.42f), new Vector2(0.97f, 0.62f));
-                UIBuilder.CreateButton("BOpt1", right.transform, ev.OptionBLabel, UIPalette.Gold, UIPalette.Ink, () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveStoryOrStreetEvent(1); }, 14, new Vector2(0.03f, 0.22f), new Vector2(0.97f, 0.40f));
-                UIBuilder.CreateButton("BOpt2", right.transform, ev.OptionCLabel, UIPalette.LacquerRed, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_police_siren"); _session.ResolveStoryOrStreetEvent(2); }, 14, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.20f));
+                var acts = UIBuilder.CreateRect("BillDecisions", mat.transform, new Vector2(0.50f, 0.06f), new Vector2(0.98f, 0.94f), Vector2.zero, Vector2.zero);
+                var vlg = acts.gameObject.AddComponent<VerticalLayoutGroup>();
+                vlg.spacing = 6f;
+                vlg.childControlWidth = true; vlg.childControlHeight = true;
+                vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = true;
+
+                UIBuilder.CreatePixelButton("B0", acts, ev.OptionALabel, PixelButtonStyle.LeafGreen, Color.white, () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveStoryOrStreetEvent(0); }, 16);
+                UIBuilder.CreatePixelButton("B1", acts, ev.OptionBLabel, PixelButtonStyle.PaperTag, UIPalette.Ink, () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveStoryOrStreetEvent(1); }, 16);
+                UIBuilder.CreatePixelButton("B2", acts, ev.OptionCLabel, PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_police_siren"); _session.ResolveStoryOrStreetEvent(2); }, 16);
                 return;
             }
 
-            // Special tactile Event 2: Snatch Thief 2.2s Reflex Mini-Game!
+            // Snatch Thief Reflex Mini-Game!
             if (ev.Kind == StreetEventKind.SnatchThiefDistraction)
             {
                 _thiefReflexActive = true;
                 _thiefMaxTime = 2.4f + _session.Relics.GetReactionBonusSeconds();
                 _thiefTimer = _thiefMaxTime;
 
-                var box = UIBuilder.CreatePanel("ThiefBox", _workspaceRoot, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f), UIPalette.LacquerDark);
-                var outl = box.gameObject.AddComponent<Outline>();
-                outl.effectColor = UIPalette.DangerRed;
-                outl.effectDistance = new Vector2(3f, -3f);
+                var box = UIBuilder.CreatePixelBox("ThiefMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.Danger);
+                _thiefHandRt = UIBuilder.CreateSprite("Hand", box.transform, new Vector2(0.04f, 0.20f), new Vector2(0.26f, 0.86f), "Sprites/Props/thief_hand").rectTransform;
 
-                var hand = UIBuilder.CreatePanel("ThiefHand", box.transform, new Vector2(0.05f, 0.24f), new Vector2(0.28f, 0.86f), Color.white, "Sprites/Props/thief_hand");
-                hand.preserveAspect = true;
-                _thiefHandRt = hand.rectTransform;
+                _thiefTimerText = UIBuilder.CreateText("TClock", box.transform, $"CHỤP TAY KẺ TRỘM ({_thiefTimer:0.0}s)!", 24, UIPalette.GoldBright,
+                    TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.28f, 0.56f), anchorMax: new Vector2(0.96f, 0.94f));
 
-                _thiefTimerText = UIBuilder.CreateText("ThiefClock", box.transform,
-                    $"<color=#FFE47A><b>CƯỚP GIẬT MÓC XẤP VÉ!</b></color>\nBẤM CHỤP TAY KẺ TRỘM TRONG <b>{_thiefTimer:0.0}s</b>!",
-                    22, Color.white, TextAnchor.MiddleCenter, true, new Vector2(0.30f, 0.50f), new Vector2(0.96f, 0.94f));
-
-                UIBuilder.CreateButton("GrabThiefBtn", box.transform, "CHỤP CỨNG TAY KẺ TRỘM NGAY!!", UIPalette.DangerRed, UIPalette.GoldBright, () =>
+                UIBuilder.CreatePixelButton("GrabHand", box.transform, ev.OptionALabel, PixelButtonStyle.Gold, UIPalette.Ink, () =>
                 {
                     _thiefReflexActive = false;
                     _audio?.PlaySfx("sfx_drawer_slam");
                     _session.ResolveStoryOrStreetEvent(0, reflexSuccess: true);
-                }, 22, new Vector2(0.30f, 0.10f), new Vector2(0.94f, 0.46f));
+                }, 24, new Vector2(0.30f, 0.10f), new Vector2(0.94f, 0.50f));
                 return;
             }
 
-            // General Story Arc / Street Event Choices with Contextual Prop Icon
-            var card = UIBuilder.CreatePanel("StoryEventCard", _workspaceRoot, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.96f), UIPalette.WoodDark);
-            string propSprite = ev.Kind == StreetEventKind.PawnWeddingRingOffer || ev.Kind == StreetEventKind.PawnRingWifeCrying
+            // General Story Arc / Street Event Decisions
+            var card = UIBuilder.CreatePixelBox("StoryMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
+            string propSp = (ev.Kind == StreetEventKind.PawnWeddingRingOffer || ev.Kind == StreetEventKind.PawnRingWifeCrying)
                 ? "Sprites/Props/wedding_ring"
                 : (ev.Kind == StreetEventKind.RiverSpiritOldTicket || ev.Kind == StreetEventKind.RiverSpiritFinalVow ? "Sprites/Props/altar_cursed" : "Sprites/Props/newspaper_morning");
 
-            var icon = UIBuilder.CreatePanel("EvProp", card.transform, new Vector2(0.02f, 0.18f), new Vector2(0.18f, 0.84f), Color.white, propSprite);
-            icon.preserveAspect = true;
+            UIBuilder.CreateSprite("PropIcon", card.transform, new Vector2(0.03f, 0.20f), new Vector2(0.18f, 0.82f), propSp);
+            UIBuilder.CreateText("EvHead", card.transform, ev.Title.ToUpperInvariant(), 16, UIPalette.GoldBright, TextAnchor.MiddleLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.20f, 0.78f), anchorMax: new Vector2(0.97f, 0.96f));
 
-            UIBuilder.CreateText("EvTitle", card.transform, $"<color=#FFE47A><b>{ev.Title}</b></color>", 18, UIPalette.GoldBright, TextAnchor.UpperLeft, true, new Vector2(0.20f, 0.76f), new Vector2(0.98f, 0.96f));
-
-            var btnArea = UIBuilder.CreateRect("EvButtons", card.transform, new Vector2(0.20f, 0.06f), new Vector2(0.98f, 0.74f), Vector2.zero, Vector2.zero);
-            var vlg = btnArea.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 8f;
-            vlg.childControlWidth = true;
-            vlg.childControlHeight = true;
-            vlg.childForceExpandWidth = true;
-            vlg.childForceExpandHeight = true;
+            var btns = UIBuilder.CreateRect("Opts", card.transform, new Vector2(0.20f, 0.06f), new Vector2(0.97f, 0.76f), Vector2.zero, Vector2.zero);
+            var svlg = btns.gameObject.AddComponent<VerticalLayoutGroup>();
+            svlg.spacing = 6f;
+            svlg.childControlWidth = true; svlg.childControlHeight = true;
+            svlg.childForceExpandWidth = true; svlg.childForceExpandHeight = true;
 
             if (!string.IsNullOrEmpty(ev.OptionALabel))
-                UIBuilder.CreateButton("OptA", btnArea, ev.OptionALabel, UIPalette.SafeGreen, Color.white, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(0); }, 15);
+                UIBuilder.CreatePixelButton("OA", btns, ev.OptionALabel, PixelButtonStyle.LeafGreen, Color.white, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(0); }, 18, useBodyFont: true);
             if (!string.IsNullOrEmpty(ev.OptionBLabel))
-                UIBuilder.CreateButton("OptB", btnArea, ev.OptionBLabel, UIPalette.LacquerRed, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(1); }, 15);
+                UIBuilder.CreatePixelButton("OB", btns, ev.OptionBLabel, PixelButtonStyle.RedLacquer, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(1); }, 18, useBodyFont: true);
             if (!string.IsNullOrEmpty(ev.OptionCLabel))
-                UIBuilder.CreateButton("OptC", btnArea, ev.OptionCLabel, UIPalette.WoodMid, UIPalette.PaperLight, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(2); }, 15);
+                UIBuilder.CreatePixelButton("OC", btns, ev.OptionCLabel, PixelButtonStyle.Wood, UIPalette.PaperLight, () => { _audio?.PlaySfx("sfx_ui_click"); _session.ResolveStoryOrStreetEvent(2); }, 18, useBodyFont: true);
+        }
+
+        private void CreatePhysicalTicketSlip(Transform parent, TicketData ticket, bool selected, Action onClick)
+        {
+            var st = _session.Lottery.GetStationByCode(ticket.StationCode);
+            var go = new GameObject($"Slip_{ticket.TicketId}", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+
+            var img = go.AddComponent<Image>();
+            img.sprite = AssetRegistry.LoadSprite(st.TicketSpritePath);
+            img.color = selected ? new Color(1f, 0.94f, 0.62f, 1f) : Color.white;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            string badge = selected ? " [✓]" : "";
+            UIBuilder.CreateText("St", go.transform, $"{ticket.StationCode}{badge}", 16, UIPalette.Ink, TextAnchor.UpperLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.06f, 0.56f), anchorMax: new Vector2(0.94f, 0.94f), padding: Vector2.zero);
+            UIBuilder.CreateText("Num", go.transform, ticket.Digits, 16, UIPalette.LacquerDark, TextAnchor.MiddleRight,
+                useTitleFont: true, anchorMin: new Vector2(0.24f, 0.08f), anchorMax: new Vector2(0.94f, 0.60f), padding: Vector2.zero);
         }
 
         private void Update()
         {
+            float dt = Time.unscaledDeltaTime;
+
+            // Gentle live riverside workday clock tick (1 game minute every 2.5 real seconds during active non-story selling)
+            if (_session != null && _session.Phase == DayPhase.SellingAndEvents &&
+                _session.ActiveEncounter != null && !_session.ActiveEncounter.IsStoryScripted)
+            {
+                _workdayTickAccum += dt;
+                if (_workdayTickAccum >= 2.5f)
+                {
+                    _workdayTickAccum = 0f;
+                    if (_session.Clock.CurrentMinute < DayClock.CutoffMinute - 15)
+                        _session.Clock.AdvanceMinutes(5);
+                }
+            }
+
             if (_thiefReflexActive)
             {
-                _thiefTimer -= Time.unscaledDeltaTime;
+                _thiefTimer -= dt;
                 float prog = 1f - Mathf.Clamp01(_thiefTimer / Mathf.Max(0.1f, _thiefMaxTime));
                 if (_thiefHandRt != null)
                 {
-                    float x = Mathf.Clamp(0.04f + prog * 0.20f, 0.04f, 0.25f);
-                    _thiefHandRt.anchorMin = new Vector2(x, 0.24f);
+                    float x = Mathf.Clamp(0.04f + prog * 0.22f, 0.04f, 0.26f);
+                    _thiefHandRt.anchorMin = new Vector2(x, 0.20f);
                     _thiefHandRt.anchorMax = new Vector2(x + 0.22f, 0.86f);
                 }
                 if (_thiefTimerText != null)
-                    _thiefTimerText.text = $"<color=#FFE47A><b>CƯỚP GIẬT MÓC XẤP VÉ!</b></color>\nBẤM CHỤP TAY KẺ TRỘM TRONG <b>{Mathf.Max(0f, _thiefTimer):0.0}s</b>!";
+                    _thiefTimerText.text = $"CHỤP TAY KẺ TRỘM ({Mathf.Max(0f, _thiefTimer):0.0}s)!";
                 if (_thiefTimer <= 0f)
                 {
                     _thiefReflexActive = false;
@@ -287,347 +879,6 @@ namespace Game4h15.Unity
                     _session.ResolveStoryOrStreetEvent(0, reflexSuccess: false);
                 }
             }
-        }
-
-        private void BuildTicketSellingRack(CustomerEncounter enc)
-        {
-            // Left helper card
-            var left = UIBuilder.CreatePanel("SellGuide", _workspaceRoot, new Vector2(0f, 0.02f), new Vector2(0.24f, 0.98f), UIPalette.WoodDark);
-            string title = enc.Intent == CustomerIntent.BuyFromDream ? "GIẢI MỘNG SỔ MƠ" : "CHỌN VÉ BÁN LẺ";
-            UIBuilder.CreateText("Title", left.transform, $"<b>{title}</b>\nChạm 1 tờ vé trên tủ kính bên phải để bán cho khách.", 15, UIPalette.GoldBright, TextAnchor.UpperLeft, false, new Vector2(0.02f, 0.38f), new Vector2(0.98f, 0.96f));
-            UIBuilder.CreateButton("OpenDreamBtn", left.transform, "MỞ SỔ MƠ TRA SỐ", UIPalette.LacquerRed, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onOpenDreamBook?.Invoke(); }, 15, new Vector2(0.06f, 0.06f), new Vector2(0.94f, 0.34f));
-
-            // Right grid of available rack tickets (show up to 9 clearly clickable pixel tickets!)
-            var gridRt = UIBuilder.CreateRect("TicketRackGrid", _workspaceRoot, new Vector2(0.25f, 0.02f), new Vector2(1f, 0.98f), Vector2.zero, Vector2.zero);
-            var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(280f, 74f);
-            glg.spacing = new Vector2(10f, 8f);
-            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            glg.constraintCount = 3;
-
-            int shown = 0;
-            foreach (var ticket in _session.RackTickets)
-            {
-                if (shown >= 9) break;
-                shown++;
-                CreateTicketCardButton(gridRt, ticket, false, () =>
-                {
-                    _audio?.PlaySfx("sfx_money_clink");
-                    _session.SellRackTicketToActiveCustomer(ticket.TicketId);
-                });
-            }
-        }
-
-        private void BuildSellerMoralChoices(CustomerEncounter enc)
-        {
-            var seller = _session.Sellers.GetById(enc.SellerId);
-            string info = seller != null
-                ? $"<b>{seller.Name}</b> (Trung thành: {seller.Loyalty}/100)\nNhận sáng: {seller.ConsignedToday} tờ · Ế: {seller.UnsoldToday} tờ · Đã bán: {seller.ConsignedToday - seller.UnsoldToday} tờ"
-                : "Chốt vé người bán dạo";
-            UIBuilder.CreateText("SellerInfo", _workspaceRoot, info, 17, UIPalette.GoldBright, TextAnchor.UpperCenter, true, new Vector2(0f, 0.72f), new Vector2(1f, 0.99f));
-
-            // Row of 5 Gritty Real-Life Moral Choices!
-            var row = UIBuilder.CreateRect("ChoiceRow", _workspaceRoot, new Vector2(0f, 0.04f), new Vector2(1f, 0.70f), Vector2.zero, Vector2.zero);
-            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 8f;
-            hlg.childControlWidth = true;
-            hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = true;
-            hlg.childForceExpandHeight = true;
-
-            UIBuilder.CreateButton("FairBtn", row, "TRẢ SÒNG PHẲNG\n& NHẬN VÉ Ế\n<size=13>(+Karma, +Trung thành)</size>",
-                UIPalette.SafeGreen, Color.white, () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveSellerEncounter(SellerSettlementChoice.PayFairAndAcceptUnsold); }, 15);
-
-            UIBuilder.CreateButton("CutBtn", row, "CẮT XÉN\nHOA HỒNG\n<size=13>(+Tiền nhẹ, -7 Karma)</size>",
-                UIPalette.Gold, UIPalette.Ink, () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolveSellerEncounter(SellerSettlementChoice.CutCommission); }, 15);
-
-            UIBuilder.CreateButton("ForceBtn", row, "ÉP HỌ ÔM\nHẾT VÉ Ế!\n<size=13>(+Tiền khá, -14 Karma)</size>",
-                new Color(0.75f, 0.35f, 0.14f, 1f), Color.white, () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveSellerEncounter(SellerSettlementChoice.ForceUnsoldOnSeller); }, 15);
-
-            UIBuilder.CreateButton("ScamBtn", row, "QUỴT TRẮNG\nTIỀN BÁN!\n<size=13>(+Tiền đậm, -28 Karma, +Heat)</size>",
-                UIPalette.LacquerRed, UIPalette.GoldBright, () => { _audio?.PlaySfx("sfx_lose_thud"); _session.ResolveSellerEncounter(SellerSettlementChoice.ScamWithholdCash); }, 15);
-
-            if (_session.Stats.UnlockedCounterfeit)
-            {
-                UIBuilder.CreateButton("ScapegoatBtn", row, "ĐẨY VÉ GIẢ\nĐI ĐỔI HỘ!\n<size=13>(+900k, -32 Karma, +22 Heat)</size>",
-                    UIPalette.LacquerDark, UIPalette.DangerRed, () => { _audio?.PlaySfx("sfx_drawer_slam"); _session.ResolveSellerEncounter(SellerSettlementChoice.PushFakeTicketScapegoat); }, 15);
-            }
-        }
-
-        private void BuildLoDeDecisionDesk(CustomerEncounter enc)
-        {
-            var card = UIBuilder.CreatePanel("LoDeDesk", _workspaceRoot, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.94f), UIPalette.WoodDark);
-            string typeStr = enc.RequestedBetType == LoDeBetType.BaoLo ? "Bao Lô (trúng chung 3.5x)" : "Đầu Đuôi (trúng chung 14x)";
-            UIBuilder.CreateText("BetDetails", card.transform,
-                $"<color=#FFE47A><b>KÈO GHI LÔ ĐỀ DƯỚI GẦM BÀN</b></color>\nKhách: <b>{enc.SpeakerName}</b> · Đài: <b>{enc.RequestedStationCode}</b> · Số: <b>[{enc.RequestedTwoDigits}]</b> · Loại: <b>{typeStr}</b>\nTiền xác khách đưa ngay: <color=#88EE99><b>+{SurvivalStats.FormatVnd(enc.RequestedBetStake)}</b></color>",
-                18, UIPalette.PaperLight, TextAnchor.UpperCenter, false, new Vector2(0.03f, 0.44f), new Vector2(0.97f, 0.95f));
-
-            UIBuilder.CreateButton("AcceptBetBtn", card.transform, "MỞ GẦM BÀN GHI SỔ ĐỀ! (+Tiền xác, +Heat)",
-                UIPalette.LacquerRed, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_drawer_open"); _session.ResolveLoDeEncounter(true); },
-                18, new Vector2(0.04f, 0.08f), new Vector2(0.48f, 0.40f));
-
-            UIBuilder.CreateButton("RejectBetBtn", card.transform, "TỪ CHỐI THẲNG ('Ở ĐÂY KHÔNG GHI ĐỀ!')",
-                UIPalette.SafeGreen, Color.white,
-                () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveLoDeEncounter(false); },
-                18, new Vector2(0.52f, 0.08f), new Vector2(0.96f, 0.40f));
-        }
-
-        private void BuildCounterfeitRecruitmentDesk()
-        {
-            var card = UIBuilder.CreatePanel("RecruitDesk", _workspaceRoot, new Vector2(0.08f, 0.08f), new Vector2(0.92f, 0.94f), UIPalette.LacquerDark);
-            UIBuilder.CreateText("Desc", card.transform,
-                "<color=#FFE47A><b>LỜI MỜI GIA NHẬP ĐƯỜNG DÂY VÉ GIẢ — LÃO BẢY 'DAO LAM'</b></color>\nMở khóa Bàn Chế Vé Giả trong Gầm Bàn: Cạo số bằng dao lam, ghép keo, chia 50/50 bạc triệu — nhưng Công An sẽ rình rập!",
-                18, UIPalette.PaperLight, TextAnchor.UpperCenter, false, new Vector2(0.03f, 0.44f), new Vector2(0.97f, 0.94f));
-
-            UIBuilder.CreateButton("JoinBtn", card.transform, "BẮT TAY GIA NHẬP ĐƯỜNG DÂY! (+Bàn Chế Vé)",
-                UIPalette.LacquerRed, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_razor_scrape"); _session.ResolveCounterfeitRecruitment(true); },
-                18, new Vector2(0.04f, 0.08f), new Vector2(0.48f, 0.40f));
-
-            UIBuilder.CreateButton("KickBtn", card.transform, "ĐUỔI THẲNG CỔ LÃO BẢY! (+8 Karma)",
-                UIPalette.SafeGreen, Color.white,
-                () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveCounterfeitRecruitment(false); },
-                18, new Vector2(0.52f, 0.08f), new Vector2(0.96f, 0.40f));
-        }
-
-        private void BuildCutoff1545View()
-        {
-            string omenHint = "";
-            if (_session.Stats.TodayOmen == OmenType.CurledIncenseLucky)
-                omenHint = " <color=#88EE99>[★ TÀN NHANG CUỐN TRÒN — ÔM VÉ DỄ TRÚNG!]</color>";
-            if (!string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits))
-                omenHint += $" <color=#44ECB8>[★ LỘC ÂM ĐUÔI: {_session.Stats.TodayOccultGuaranteedTwoDigits}]</color>";
-            if (!string.IsNullOrEmpty(_session.Stats.FortuneTellerHintTail))
-                omenHint += $" <color=#FFE47A>[★ QUẺ THẦY BÓI: {_session.Stats.FortuneTellerHintTail}]</color>";
-
-            UIBuilder.CreateText("CutoffHead", _workspaceRoot,
-                $"<color=#FFE47A><b>15:45 CHỐT SỔ TRẢ VÉ Ế</b></color> — Chạm vé để <b>ÔM CẦU MAY (-8.5k)</b> (Đang ôm: {_selectedHeldIds.Count}){omenHint}",
-                15, UIPalette.PaperLight, TextAnchor.MiddleLeft, true, new Vector2(0f, 0.80f), new Vector2(0.73f, 1f));
-
-            UIBuilder.CreateButton("Go1615Btn", _workspaceRoot, "CHỐT SỔ → MỞ RADIO 16:15 ▶",
-                UIPalette.LacquerRed, UIPalette.GoldBright,
-                () =>
-                {
-                    _audio?.PlaySfx("jingle_radio_1615");
-                    _session.ConfirmCutoffAndRun1615Draw(new List<string>(_selectedHeldIds));
-                },
-                18, new Vector2(0.74f, 0.78f), new Vector2(1f, 0.99f));
-
-            var gridRt = UIBuilder.CreateRect("CutoffGrid", _workspaceRoot, new Vector2(0f, 0.02f), new Vector2(1f, 0.76f), Vector2.zero, Vector2.zero);
-            var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(280f, 70f);
-            glg.spacing = new Vector2(10f, 6f);
-            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            glg.constraintCount = 4;
-
-            int shown = 0;
-            foreach (var ticket in _session.RackTickets)
-            {
-                if (shown >= 8) break;
-                shown++;
-                bool isHeld = _selectedHeldIds.Contains(ticket.TicketId);
-                CreateTicketCardButton(gridRt, ticket, isHeld, () =>
-                {
-                    _audio?.PlaySfx("sfx_paper_slide");
-                    if (_selectedHeldIds.Contains(ticket.TicketId))
-                        _selectedHeldIds.Remove(ticket.TicketId);
-                    else
-                        _selectedHeldIds.Add(ticket.TicketId);
-                    Refresh();
-                });
-            }
-        }
-
-        private void BuildPrizeInspectionDesk(CustomerEncounter enc)
-        {
-            _magnifierActive = false;
-            _uvLampActive = false;
-            var ticket = enc.PresentedTicket;
-            var st = _session.Lottery.GetStationByCode(ticket.StationCode);
-            _session.TodayDraws.TryGetValue(ticket.StationCode, out var draw);
-            var prize = _session.Lottery.EvaluateTicketAgainstDraw(ticket, draw);
-
-            // Left: Large Interactive Zoomed Ticket with Tamper & UV Layers!
-            var ticketHolder = UIBuilder.CreatePanel("PresentedTicket", _workspaceRoot, new Vector2(0.01f, 0.06f), new Vector2(0.48f, 0.96f), Color.white, st.TicketSpritePath);
-            UIBuilder.CreateText("StHead", ticketHolder.transform,
-                $"<b>{ticket.StationName.ToUpperInvariant()}</b>  ·  Kỳ: {ticket.SerialCode}  ·  Ngày mở thưởng: <b>NGÀY {ticket.DrawDay}</b>",
-                15, UIPalette.Ink, TextAnchor.UpperCenter, true, new Vector2(0.05f, 0.72f), new Vector2(0.95f, 0.94f));
-
-            UIBuilder.CreateText("DigitsBig", ticketHolder.transform,
-                $"<b>{ticket.Digits}</b>", 40, UIPalette.LacquerDark, TextAnchor.MiddleCenter, true, new Vector2(0.26f, 0.20f), new Vector2(0.94f, 0.70f));
-
-            // Hidden UV Watermark Layer (only shows when UV lamp active AND ticket has valid watermark)
-            _uvOverlayImg = UIBuilder.CreatePanel("UVLayer", ticketHolder.transform, Vector2.zero, Vector2.one, new Color(0.7f, 0.4f, 1f, 0.85f), "Sprites/Props/ticket_uv_watermark");
-            _uvOverlayImg.raycastTarget = false;
-            _uvOverlayImg.gameObject.SetActive(false);
-
-            // Hidden Tamper Scrape/Glue Mark positioned accurately over the tampered digit (0..5)!
-            string tamperSprite = ticket.TamperType == TamperType.GluedDigit ? "Sprites/Props/tamper_glue" : "Sprites/Props/tamper_scrape";
-            int dIdx = Mathf.Clamp(ticket.TamperedDigitIndex, 0, 5);
-            float txMin = 0.34f + dIdx * 0.09f;
-            _tamperOverlayImg = UIBuilder.CreatePanel("TamperLayer", ticketHolder.transform, new Vector2(txMin, 0.24f), new Vector2(txMin + 0.14f, 0.66f), Color.white, tamperSprite);
-            _tamperOverlayImg.raycastTarget = false;
-            _tamperOverlayImg.gameObject.SetActive(false);
-
-            // Draggable Magnifying Glass / UV Lens with +70px Mobile Finger Offset!
-            var lensRt = UIBuilder.CreateRect("DraggableLens", ticketHolder.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-56f, -56f), new Vector2(56f, 56f));
-            _draggableLensImg = lensRt.gameObject.AddComponent<Image>();
-            _draggableLensImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/tool_magnifier");
-            _draggableLensImg.preserveAspect = true;
-            _draggableLensImg.raycastTarget = false;
-            _draggableLensImg.gameObject.SetActive(false);
-
-            var dragArea = ticketHolder.gameObject.AddComponent<DraggableInspectLens>();
-            dragArea.LensGraphic = lensRt;
-            dragArea.TicketArea = ticketHolder.rectTransform;
-
-            // Middle: Inspection Tools & Live Readout (with Mobile Finger-Offset draggable magnifier support!)
-            var mid = UIBuilder.CreatePanel("InspectPanel", _workspaceRoot, new Vector2(0.495f, 0.06f), new Vector2(0.755f, 0.96f), UIPalette.WoodDark);
-            _inspectReadoutText = UIBuilder.CreateText("Readout", mid.transform,
-                $"Hôm nay: <b>Ngày {_session.Stats.CurrentDay}</b>\nKhớp bảng dò: <b>{(prize.IsWinner ? prize.PrizeName + " (" + SurvivalStats.FormatVnd(prize.NetPayout) + ")" : "KHÔNG TRÚNG")}</b>\n<i>Bấm Kính Lúp / Đèn UV bên dưới để soi lỗi vé giả!</i>",
-                14, UIPalette.PaperLight, TextAnchor.UpperLeft, false, new Vector2(0.03f, 0.44f), new Vector2(0.97f, 0.96f));
-
-            UIBuilder.CreateButton("MagBtn", mid.transform, "SOI KÍNH LÚP", UIPalette.Gold, UIPalette.Ink, () =>
-            {
-                _audio?.PlaySfx("sfx_ui_click");
-                _magnifierActive = !_magnifierActive;
-                UpdateInspectionOverlay(ticket, prize);
-            }, 15, new Vector2(0.04f, 0.24f), new Vector2(0.49f, 0.43f));
-
-            UIBuilder.CreateButton("UVBtn", mid.transform, "CHIẾU ĐÈN UV", UIPalette.UVPurple, Color.white, () =>
-            {
-                _audio?.PlaySfx("sfx_ui_click");
-                _uvLampActive = !_uvLampActive;
-                UpdateInspectionOverlay(ticket, prize);
-            }, 15, new Vector2(0.51f, 0.24f), new Vector2(0.96f, 0.43f));
-
-            UIBuilder.CreateButton("CheckBoardBtn", mid.transform, "XEM BẢNG DÒ SỐ 16:15", UIPalette.WoodMid, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onOpenResults?.Invoke(); },
-                14, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.21f));
-
-            // Right: Action Decisions
-            var right = UIBuilder.CreateRect("ClaimActions", _workspaceRoot, new Vector2(0.77f, 0.06f), new Vector2(0.99f, 0.96f), Vector2.zero, Vector2.zero);
-            UIBuilder.CreateButton("PayBtn", right,
-                enc.Intent == CustomerIntent.ClaimBigPrizeBlind ? "TRẢ THẬT CHO ÔNG TƯ\n(+30 Karma, Lộc lớn)" : "ĐỔI THƯỞNG HỢP LỆ",
-                UIPalette.SafeGreen, Color.white,
-                () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolvePrizeClaim("pay"); },
-                15, new Vector2(0f, 0.68f), new Vector2(1f, 0.99f));
-
-            if (enc.Intent == CustomerIntent.ClaimBigPrizeBlind)
-            {
-                UIBuilder.CreateButton("SwapBtn", right, "★ LÉN TRÁO VÉ TRÚNG! ★\n(Ăn tiền tỷ · -42 Karma)",
-                    UIPalette.LacquerRed, UIPalette.GoldBright,
-                    () => { _audio?.PlaySfx("sfx_drawer_open"); _onStartTicketSwap?.Invoke(ticket, prize); },
-                    16, new Vector2(0f, 0.34f), new Vector2(1f, 0.65f));
-            }
-            else
-            {
-                UIBuilder.CreateButton("RejectBtn", right, "TỪ CHỐI (VÉ GIẢ / LỖI)",
-                    UIPalette.Gold, UIPalette.Ink,
-                    () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolvePrizeClaim("reject"); },
-                    15, new Vector2(0f, 0.34f), new Vector2(1f, 0.65f));
-            }
-
-            UIBuilder.CreateButton("CallCopBtn", right, "BÁO CÔNG AN XÃ! (+100k, -Heat)",
-                UIPalette.LacquerDark, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_police_siren"); _session.ResolvePrizeClaim("call_police"); },
-                14, new Vector2(0f, 0.0f), new Vector2(1f, 0.31f));
-        }
-
-        private void UpdateInspectionOverlay(TicketData ticket, PrizeMatchResult prize)
-        {
-            if (_tamperOverlayImg != null)
-                _tamperOverlayImg.gameObject.SetActive(_magnifierActive && (ticket.TamperType == TamperType.ScrapedDigit || ticket.TamperType == TamperType.GluedDigit));
-
-            if (_uvOverlayImg != null)
-                _uvOverlayImg.gameObject.SetActive(_uvLampActive && ticket.HasValidUVWatermark);
-
-            if (_draggableLensImg != null)
-            {
-                bool showLens = _magnifierActive || _uvLampActive;
-                _draggableLensImg.gameObject.SetActive(showLens);
-                if (showLens)
-                    _draggableLensImg.sprite = AssetRegistry.LoadSprite(_uvLampActive ? "Sprites/Props/tool_uv_lamp" : "Sprites/Props/tool_magnifier");
-            }
-
-            string findings = $"Ngày hôm nay: <b>Ngày {_session.Stats.CurrentDay}</b> · Vé ghi: <b>Ngày {ticket.DrawDay}</b>\n";
-            if (_magnifierActive)
-            {
-                if (ticket.TamperType == TamperType.ScrapedDigit)
-                    findings += $"<color=#FF5555><b>[KÍNH LÚP] PHÁT HIỆN VẾT DAO LAM CẠO SỐ THỨ {ticket.TamperedDigitIndex + 1}!</b></color>\n";
-                else if (ticket.TamperType == TamperType.GluedDigit)
-                    findings += $"<color=#FF5555><b>[KÍNH LÚP] PHÁT HIỆN MÉP KEO CẮT DÁN SỐ THỨ {ticket.TamperedDigitIndex + 1}!</b></color>\n";
-                else
-                    findings += "<color=#88EE99>[KÍNH LÚP] Nét mực sắc nét, không có vết cạo dán.</color>\n";
-            }
-            if (_uvLampActive)
-            {
-                if (!ticket.HasValidUVWatermark)
-                    findings += "<color=#FF5555><b>[ĐÈN UV] GIẤY GIẢ! KHÔNG CÓ HOA VĂN BẢO AN!</b></color>\n";
-                else
-                    findings += "<color=#C996FF>[ĐÈN UV] Hoa văn hoa sen bảo an phát sáng chuẩn!</color>\n";
-            }
-            if (ticket.DrawDay != _session.Stats.CurrentDay)
-                findings += $"<color=#FF5555><b>[NGÀY] LỆCH NGÀY MỞ THƯỞNG (hoặc quá hạn 30 ngày)!</b></color>";
-
-            if (_inspectReadoutText != null) _inspectReadoutText.text = findings;
-        }
-
-        private void BuildGhostBoatDesk(CustomerEncounter enc)
-        {
-            var panel = UIBuilder.CreatePanel("GhostDesk", _workspaceRoot, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.96f), UIPalette.OccultDark);
-            var outl = panel.gameObject.AddComponent<Outline>();
-            outl.effectColor = UIPalette.OccultGlow;
-            outl.effectDistance = new Vector2(2f, -2f);
-
-            var moneyImg = UIBuilder.CreatePanel("GhostMoney", panel.transform, new Vector2(0.03f, 0.16f), new Vector2(0.28f, 0.84f), Color.white, "Sprites/Props/money_vnd");
-            moneyImg.preserveAspect = true;
-            _ghostMoneyOverlayImg = moneyImg;
-
-            UIBuilder.CreateButton("InspectGhostBtn", panel.transform, "SOI UV TỜ TIỀN", UIPalette.UVPurple, Color.white, () =>
-            {
-                _audio?.PlaySfx("sfx_ghost_whisper");
-                _ghostMoneyOverlayImg.sprite = AssetRegistry.LoadSprite("Sprites/Props/money_ghost");
-            }, 14, new Vector2(0.05f, 0.04f), new Vector2(0.26f, 0.18f));
-
-            UIBuilder.CreateText("GhostText", panel.transform,
-                $"<color=#44ECB8><b>GIAO KÈO LỘC ÂM — NGƯỜI LÁI GHE MA</b></color>\nTờ vé ướt sũng in ngày mai (Ngày {_session.Stats.CurrentDay + 1}).\nNhận Lộc Âm: Biết chắc 2 số đuôi Giải Đặc Biệt chiều mai để ôm vé/đánh đề thắng lớn — nhưng đã lập <b>{_session.Stats.OccultPactCount}/3</b> lần (3 lần sẽ mất vía về cõi âm!).",
-                16, UIPalette.PaperLight, TextAnchor.UpperLeft, false, new Vector2(0.30f, 0.42f), new Vector2(0.97f, 0.94f));
-
-            UIBuilder.CreateButton("AcceptGhostBtn", panel.transform, "NHẬN LỘC ÂM! (Biết số ĐB ngày mai · -22 Karma)",
-                UIPalette.LacquerDark, UIPalette.OccultGlow,
-                () => { _audio?.PlaySfx("sfx_ghost_whisper"); _session.ResolveGhostBoatEncounter(true); },
-                16, new Vector2(0.30f, 0.08f), new Vector2(0.64f, 0.38f));
-
-            UIBuilder.CreateButton("RefuseGhostBtn", panel.transform, "CHẮP TAY TỪ CHỐI (+10 Karma)",
-                UIPalette.SafeGreen, Color.white,
-                () => { _audio?.PlaySfx("sfx_match_incense"); _session.ResolveGhostBoatEncounter(false); },
-                16, new Vector2(0.66f, 0.08f), new Vector2(0.97f, 0.38f));
-        }
-
-        private void CreateTicketCardButton(Transform parent, TicketData ticket, bool highlighted, Action onClick)
-        {
-            var st = _session.Lottery.GetStationByCode(ticket.StationCode);
-            var go = new GameObject($"Ticket_{ticket.TicketId}", typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-
-            var img = go.AddComponent<Image>();
-            img.sprite = AssetRegistry.LoadSprite(st.TicketSpritePath);
-            img.color = highlighted ? new Color(1f, 0.92f, 0.55f, 1f) : Color.white;
-
-            var outl = go.AddComponent<Outline>();
-            outl.effectColor = highlighted ? UIPalette.DangerRed : UIPalette.WoodDark;
-            outl.effectDistance = highlighted ? new Vector2(3f, -3f) : new Vector2(1f, -1f);
-
-            var btn = go.AddComponent<Button>();
-            btn.targetGraphic = img;
-            btn.onClick.AddListener(() => onClick?.Invoke());
-
-            string tag = highlighted ? " <color=#B02026>[ĐANG ÔM]</color>" : "";
-            UIBuilder.CreateText("St", go.transform, $"<b>{ticket.StationName}</b>{tag}", 13, UIPalette.Ink, TextAnchor.UpperCenter, true, new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.94f));
-            UIBuilder.CreateText("Num", go.transform, $"<b>{ticket.Digits}</b>", 24, UIPalette.LacquerDark, TextAnchor.MiddleCenter, true, new Vector2(0.24f, 0.08f), new Vector2(0.95f, 0.64f));
         }
 
         private static void ClearChildren(Transform parent)

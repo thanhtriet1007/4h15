@@ -1,25 +1,24 @@
 using System;
-using System.Collections.Generic;
 
 namespace Game4h15.Domain
 {
     public enum StreetEventKind
     {
         None = 0,
-        CoBaHospitalPlea = 1,       // Tuyến 1 (Ngày 8): Cháu cô Ba sốt xuất huyết xin ứng 500k
-        CoBaGratefulReturn = 2,     // Tuyến 1 (Ngày 16): Cô Ba dẫn cả chợ nổi tới ủng hộ + tặng lộc
-        AnhHaiProtectionRacket = 3, // Tuyến 2 (Ngày 10 & định kỳ): Anh Hai đòi 300k tiền bảo kê tuần
-        AnhHaiGangVandalism = 4,    // Tuyến 2 (Ngày 13 nếu cứng đầu): Đàn em tới đập tủ kính!
-        PawnWeddingRingOffer = 5,   // Tuyến 3 (Ngày 9): Gã nghiện số gạ cầm nhẫn cưới -> mở Haggle!
-        PawnRingWifeCrying = 6,     // Tuyến 3 (Ngày 11 nếu đã cầm nhẫn): Vợ bế con ra quầy khóc xin chuộc!
-        RivalShopConflict = 7,      // Tuyến 4 (Ngày 15): Sạp Cô Sáu Mập bên kia sông tung tin đồn xấu
-        BayDaoLamScapegoat = 8,     // Tuyến 5 (Ngày 18 nếu theo Lão Bảy): Đàn em bị bắt, ép đổ tội cho người bán dạo!
-        RiverSpiritOldTicket = 9,   // Tuyến 6 Tâm Linh (Ngày 21): Tìm thấy tờ vé Độc Đắc ố vàng sau bàn thờ!
-        RiverSpiritFinalVow = 10,   // Tuyến 6 Tâm Linh (Ngày 27): Con cháu ông lái đò nghèo tới bến -> Giải Oan!
-        FakeBill500kScam = 11,      // Biến cố Đời: Khách đưa tờ 500k giả đòi thối 400k tiền lẻ!
-        SnatchThiefDistraction = 12,// Biến cố Đời: Dàn cảnh hỏi đường móc xấp vé -> 2.2s bấm Chụp Tay!
-        DrunkCustomerScene = 13,    // Biến cố Đời: Khách say thua số chửi bới đập bàn!
-        WanderingFortuneTeller = 14 // Biến cố Á Đông: Thầy bói dạo bán quẻ số (50% thật / 50% bịp!)
+        CoBaHospitalPlea = 1,
+        CoBaGratefulReturn = 2,
+        AnhHaiProtectionRacket = 3,
+        AnhHaiGangVandalism = 4,
+        PawnWeddingRingOffer = 5,
+        PawnRingWifeCrying = 6,
+        RivalShopConflict = 7,
+        BayDaoLamScapegoat = 8,
+        RiverSpiritOldTicket = 9,
+        RiverSpiritFinalVow = 10,
+        FakeBill500kScam = 11,
+        SnatchThiefDistraction = 12,
+        DrunkCustomerScene = 13,
+        WanderingFortuneTeller = 14
     }
 
     [Serializable]
@@ -30,16 +29,16 @@ namespace Game4h15.Domain
         public string SpeakerName;
         public string PortraitPath;
         public string NarrativeText;
-        public string HintText;
-        public bool BillIsFake500k;     // For FakeBill500kScam (sometimes it's REAL 500k so player must inspect!)
+        public string HintText;         // Diegetic visual observation only — never spoiler stats!
+        public bool BillIsFake500k;
         public string OptionALabel;
         public string OptionBLabel;
         public string OptionCLabel;
     }
 
     /// <summary>
-    /// Orchestrates 5 multi-day Mekong Delta story arcs and 14 authentic gritty street events
-    /// so Days 8..30+ escalate continuously without ever feeling repetitive.
+    /// 5 multi-day Mekong Delta story arcs and gritty street events written in natural Southern Vietnamese,
+    /// using diegetic character cues instead of immersion-breaking stat-spoiler tags.
     /// </summary>
     public class StoryArcEngine
     {
@@ -52,20 +51,19 @@ namespace Game4h15.Domain
 
         public StreetEventData PickDailyStoryOrStreetEvent(int day, SurvivalStats stats, StoryBlackboard bb, WeeklyModifierType mod)
         {
-            // --- PRIORITY 1: SCRIPTED MULTI-DAY STORY ARCS (Days 8..28) ---
             if (day == 8 && bb.CoBaArcStage == 0)
             {
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.CoBaHospitalPlea,
-                    Title = "CHUYỆN XÓM SÔNG · CHÁU CÔ BA NHẬP VIỆN",
+                    Title = "Cháu Cô Ba Nhập Viện",
                     SpeakerName = "Cô Ba Bán Dạo",
                     PortraitPath = "Sprites/NPC/npc_coba",
-                    NarrativeText = "Trời ơi cháu ơi, thằng cu Bi nhà cô sốt xuất huyết nằm ngoài trạm xá từ hôm qua tới giờ, còn thiếu đúng 500 ngàn đóng tiền truyền nước... Cháu cho cô ứng trước được hông, cô bán trả dần từng cọc!",
-                    HintText = "Giúp cô Ba (-500k) sẽ mở nhánh ân tình về sau; từ chối hoặc ép trả lãi cao sẽ để lại tiếng xấu cả bến.",
-                    OptionALabel = "CHO CÔ ỨNG 500K KHÔNG LÃI (+18 Karma, +Uy tín)",
-                    OptionBLabel = "ÉP CÔ CẦM CỌC VÉ, TÍNH LÃI CẮT CỔ (+200k ngay, -15 Karma)",
-                    OptionCLabel = "LẮC ĐẦU TỪ CHỐI ('Tui cũng đang nợ ngập đầu!')"
+                    NarrativeText = "Cháu ơi... thằng cu Bi nhà cô sốt xuất huyết nằm ngoài trạm xá từ hôm qua, còn thiếu đúng 500 ngàn đóng tiền truyền nước. Cho cô ứng trước được hông, cô đi bán trả góp lại từng cọc!",
+                    HintText = "*Tay cô Ba run run bám mép gỗ, chiếc nón lá ướt nhẹp nước mưa.*",
+                    OptionALabel = "Đưa cô 500 ngàn lo viện phí cho cháu",
+                    OptionBLabel = "Giữ cọc vé thế chấp, tính lời nóng",
+                    OptionCLabel = "Lắc đầu khất — sạp cũng đang kẹt nợ"
                 };
             }
 
@@ -74,13 +72,13 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.PawnWeddingRingOffer,
-                    Title = "CÁI ĐỜI BẾN PHÀ · CHIẾC NHẪN CƯỚI 18K",
+                    Title = "Chiếc Nhẫn Cưới 18K",
                     SpeakerName = "Anh Ba Ghiền Số",
                     PortraitPath = "Sprites/NPC/npc_villager_m",
-                    NarrativeText = "Chủ quầy coi giùm tui chiếc nhẫn cưới 1 chỉ vàng này! Thua thông 4 bữa rồi, chiều nay tui mơ thấy Thần Tài chắc chắn về 79! Cầm đỡ cho tui lấy tiền mua vé đi, chiều trúng tui chuộc liền!",
-                    HintText = "Có thể MẶC CẢ ép giá cầm nhẫn siêu rẻ (lời lớn nếu không chuộc — nhưng cẩn thận chuyện gia đình người ta!).",
-                    OptionALabel = "VÔ MẶC CẢ CẦM NHẪN CƯỚI! (Mini-Game Ép Giá)",
-                    OptionBLabel = "KHUYÊN VỀ VỚI VỢ CON, KHÔNG NHẬN CẦM (+12 Karma)",
+                    NarrativeText = "Coi giùm tui chỉ vàng cưới này đi chủ quầy! Thua bốn bữa liền rồi, nay tui chiêm bao thấy Thần Tài chắc cú về 79. Cầm đỡ cho tui lấy tiền gỡ lại, chiều xổ xong tui chuộc liền!",
+                    HintText = "*Mặt nhẫn vàng 18K còn khắc chữ kỷ niệm ngày cưới bên trong.*",
+                    OptionALabel = "Ngã giá cầm chiếc nhẫn",
+                    OptionBLabel = "Đẩy trả lại, khuyên anh đem về cho vợ",
                     OptionCLabel = ""
                 };
             }
@@ -90,14 +88,14 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.AnhHaiProtectionRacket,
-                    Title = "GIANG HỒ BẾN PHÀ · TIỀN BẢO KÊ TUẦN",
+                    Title = "Luật Ngầm Bến Phà",
                     SpeakerName = "Anh Hai Bến Phà",
                     PortraitPath = "Sprites/NPC/npc_anhhai",
-                    NarrativeText = "Hừm... Làm ăn khúc bến này mà hổng biết điều với anh em bến phà hả mày? Mấy bữa nay khách khứa đông vui, xấp đề dưới gầm bàn hơi dày rồi đó nghe. Mỗi tuần xì ra 300 ngàn tiền 'giữ yên bến bãi', chịu hông?",
-                    HintText = "Đóng bảo kê sẽ được giang hồ dẹp giùm khách quậy; cứng đầu sẽ bị đàn em tới phá; bắt tay làm Thư Ký Đề chia rủi ro bể hụi!",
-                    OptionALabel = "ĐÓNG 300K BẢO KÊ (Yên ổn, giang hồ dẹp quậy)",
-                    OptionBLabel = "BẮT TAY LÀM THƯ KÝ ĐỀ CẤP 2 (+500k vốn, +15 Heat, -10 Karma)",
-                    OptionCLabel = "CỨNG ĐẦU KHÔNG ĐÓNG! ('Đất nhà nước, tao hổng sợ!')"
+                    NarrativeText = "Làm ăn khúc bến này mà chưa thấy chào hỏi anh em tiếng nào ta? Khách khứa dạo này ra vô tấp nập đó. Mỗi tuần đóng 300 ngàn tiền trà nước giữ yên bến bãi, tính sao?",
+                    HintText = "*Hai gã đàn em đứng khoanh tay ngay cầu gỗ phía sau.*",
+                    OptionALabel = "Đóng 300 ngàn cho êm chuyện",
+                    OptionBLabel = "Xin làm chân rết ghi đề cấp dưới cho ổng",
+                    OptionCLabel = "Từ chối thẳng — sạp bán vé nhà nước!"
                 };
             }
 
@@ -106,14 +104,14 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.PawnRingWifeCrying,
-                    Title = "HỆ QUẢ · NGƯỜI VỢ BẾ CON TỚI QUẦY",
-                    SpeakerName = "Chị Tư (Vợ Anh Ba)",
+                    Title = "Người Vợ Bế Con Tìm Tới",
+                    SpeakerName = "Chị Tư",
                     PortraitPath = "Sprites/NPC/npc_villager_f",
-                    NarrativeText = "Anh ơi... chồng em nó lại mang chiếc nhẫn cưới ra đây cầm đánh số nữa hả anh?! Trong nhà còn đúng 400 ngàn mua hộp sữa cho con nhỏ... Em lạy anh cho em chuộc lại kỷ vật, đừng bán tiệm vàng tội nghiệp mẹ con em!",
-                    HintText = "Nhẫn bán tiệm vàng thu lời ~4.2 triệu! Trả lại cho chị hay lạnh lùng bán đứt lấy tiền trả nợ?",
-                    OptionALabel = "TRẢ LẠI NHẪN CHO CHỊ (+400k, +25 Karma, +15 Uy tín)",
-                    OptionBLabel = "LẠNH LÙNG ĐEM BÁN TIỆM VÀNG (+4.2 tr tiền mặt! -35 Karma, -15 Uy tín)",
-                    OptionCLabel = "CHO CHỊ TRẢ GÓP DẦN (+1.5 tr, +10 Karma)"
+                    NarrativeText = "Anh ơi... ổng lại đem nhẫn cưới ra đây cầm đánh số nữa phải hông anh? Trong nhà em vét sạch còn đúng 400 ngàn tiền sữa của con... Anh thương tình cho em chuộc lại, đừng đem bán tiệm vàng!",
+                    HintText = "*Đứa nhỏ ngủ gục trên vai mẹ, ngoài tiệm vàng trả chiếc nhẫn này hơn bốn triệu.*",
+                    OptionALabel = "Nhận 400 ngàn, trả nhẫn lại cho chị",
+                    OptionBLabel = "Đem ra tiệm vàng bán đứt lấy hơn bốn triệu",
+                    OptionCLabel = "Giữ giấy hẹn cho chị trả góp 1 triệu rưỡi"
                 };
             }
 
@@ -122,13 +120,13 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.AnhHaiGangVandalism,
-                    Title = "TRẢ ĐŨA · ĐÀN EM ANH HAI TỚI ĐẬP SẠP!",
+                    Title = "Đàn Em Tới Kiếm Chuyện",
                     SpeakerName = "Anh Hai Bến Phà",
                     PortraitPath = "Sprites/NPC/npc_anhhai",
-                    NarrativeText = "Hôm trước tao nói nhẹ mày không nghe! Tụi bây đâu, hất đổ tủ kính nó cho tao coi thằng này gan tới cỡ nào!",
-                    HintText = "Phải chọn: Cắn răng bồi thường 600k cho êm, hay gọi Trung Úy Hùng (giảm Heat nhưng mất sạch mối làm ăn ngầm hôm nay)!",
-                    OptionALabel = "GỌI CÔNG AN XÃ TỚI DẸP! (-12 Heat, mất 200k sửa tủ kính)",
-                    OptionBLabel = "XÌ 600K ĐỂ ÊM CHUYỆN (Mất 600k, thoát nạn)",
+                    NarrativeText = "Bữa trước nói ngọt mày hổng nghe! Tụi bây đâu, lật cái tủ kính sạp này coi nó cứng đầu được tới chiều không!",
+                    HintText = "*Cây tuýp sắt gõ cạch cạch lên mặt kính kẹp vé.*",
+                    OptionALabel = "Thổi còi gọi Công An xã xuống can thiệp",
+                    OptionBLabel = "Đưa 600 ngàn dàn xếp tại chỗ",
                     OptionCLabel = ""
                 };
             }
@@ -138,14 +136,14 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.RivalShopConflict,
-                    Title = "CẠNH TRANH BẨN · SẠP CÔ SÁU MẬP BÊN KIA SÔNG",
+                    Title = "Tin Đồn Từ Bên Kia Sông",
                     SpeakerName = "Thằng Tí",
                     PortraitPath = "Sprites/NPC/npc_ti",
-                    NarrativeText = "Chú ơi! Bà Sáu Mập mới mở đại lý bên kia bến phà, bả đi rêu rao khắp chợ là sạp mình toàn bán vé cạo sửa với tráo vé của khách! Bả còn dụ mấy người bán dạo bỏ qua bển nữa!",
-                    HintText = "Cạnh tranh sạch bằng uy tín hay chơi bẩn gài vé giả sang sạp bả rồi báo Công An?",
-                    OptionALabel = "CẠNH TRANH SẠCH: ĐÃI TRÀ ĐÁ & TREO BẢNG TRÚNG (-250k, +18 Uy tín, +10 Karma)",
-                    OptionBLabel = "CHƠI BẨN: GÀI VÉ GIẢ SANG SẠP BẢ RỒI BÁO CỚM! (+1.2 tr thu khách, -22 Karma, +18 Heat)",
-                    OptionCLabel = "KỆ BẢ, TẬP TRUNG BÁN HÀNG (Giảm -6 Uy tín)"
+                    NarrativeText = "Chú ơi! Bà Sáu Mập mới mở đại lý bên kia bến phà, bả đi rêu rao khắp chợ là sạp mình toàn bán vé cạo sửa với tráo vé của khách! Bả còn chèo kéo mấy cô chú bán dạo bỏ qua bển nữa!",
+                    HintText = "*Vài khách quen đi ngang đầu cầu cũng ngoái vô nhìn sạp với vẻ nghi ngại.*",
+                    OptionALabel = "Châm bình trà đá miễn phí & treo bảng trả thưởng minh bạch",
+                    OptionBLabel = "Thuê người tuồn vé giả sang sạp bả rồi mật báo Công An",
+                    OptionCLabel = "Mặc kệ lời đồn, cứ bán như bình thường"
                 };
             }
 
@@ -154,13 +152,13 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.CoBaGratefulReturn,
-                    Title = "Ở HIỀN GẶP LÀNH · CÔ BA DẪN CẢ CHỢ NỔI TỚI!",
+                    Title = "Ghe Chợ Nổi Tấp Vô Ủng Hộ",
                     SpeakerName = "Cô Ba Bán Dạo",
                     PortraitPath = "Sprites/NPC/npc_coba",
-                    NarrativeText = "Thằng cu Bi xuất viện khỏe re rồi cháu ơi! Cô trả đủ 500 ngàn bữa trước, còn rủ nguyên mấy ghe trái cây chợ nổi ghé mua ủng hộ sạp cháu đó! Cô còn mang tặng nải chuối xiêm ngon nhất vườn cúng Ông Địa nữa nè!",
-                    HintText = "Ân tình miền Tây trả về gấp bội!",
-                    OptionALabel = "NHẬN LẠI VỐN & CẢM ƠN CÔ BA (+1.4 tr doanh thu chợ nổi, +15 Uy tín, Tàn Nhang Đại Cát!)",
-                    OptionBLabel = "TẶNG LUÔN 500K CHO CU BI BỒI BỔ (+900k doanh thu, +25 Karma, +20 Uy tín!)",
+                    NarrativeText = "Thằng cu Bi khỏe re xuất viện rồi cháu ơi! Cô đem trả đủ 500 ngàn, còn rủ mấy chị ghe trái cây chợ nổi ghé mua ủng hộ sạp cháu nguyên buổi sáng. Nải chuối xiêm đầu mùa này cô biếu cúng Ông Địa nè!",
+                    HintText = "*Ba chiếc ghe đầy ắp xoài với chôm chôm đang neo chờ trước sạp.*",
+                    OptionALabel = "Nhận lại tiền vốn và nải chuối cô biếu",
+                    OptionBLabel = "Biếu luôn 500 ngàn đó cho cu Bi mua sữa uống",
                     OptionCLabel = ""
                 };
             }
@@ -170,14 +168,14 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.BayDaoLamScapegoat,
-                    Title = "CHÁY DÂY · ĐÀN EM LÃO BẢY BỊ CÔNG AN BẮT!",
+                    Title = "Đàn Em Lão Bảy Bị Bắt",
                     SpeakerName = "Lão Bảy 'Dao Lam'",
                     PortraitPath = "Sprites/NPC/npc_baydaolam",
-                    NarrativeText = "Chết mẹ rồi mày ơi! Thằng Đen đi đổi xấp vé cạo sửa bên thị trấn bị Công An tóm rồi! Trước khi nó khai tới tụi mình, mày chọn đi: đẩy 1 người bán dạo ra làm tốt thí, hay hùn 1.5 triệu lo chạy án?",
-                    HintText = "Cái giá thật sự khi bước chân vào đường dây làm giả!",
-                    OptionALabel = "HÙN 1.5 TRIỆU CHẠY ÁN ÊM THẤM (-1.5 tr, giữ sạch đường dây, -10 Heat)",
-                    OptionBLabel = "ĐỔ TỘI CHO NGƯỜI BÁN DẠO THẾ THÂN! (Không tốn tiền, -38 Karma, +12 Heat)",
-                    OptionCLabel = "CẮT ĐỨT ĐƯỜNG DÂY, RA TỰ THÚ BỚT TỘI (-800k phạt, đóng Bàn Chế Vé, +12 Karma, -25 Heat)"
+                    NarrativeText = "Nguy rồi mày ơi! Thằng Đen đi đổi xấp vé cạo sửa bên thị trấn bị giữ lại trên đồn rồi! Giờ một là hùn 1 triệu rưỡi lo lót êm chuyện, hai là đẩy lẹ dấu vết qua một đứa bán dạo gánh giùm!",
+                    HintText = "*Mồ hôi ướt đẫm cổ áo Lão Bảy, tay lão gõ liên hồi xuống bàn.*",
+                    OptionALabel = "Chi 1 triệu rưỡi chạy chọt bưng bít",
+                    OptionBLabel = "Đổ vấy sang người bán dạo để thoát thân",
+                    OptionCLabel = "Đốt hết đồ nghề, cắt đứt với Lão Bảy và nộp phạt"
                 };
             }
 
@@ -186,13 +184,13 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.RiverSpiritOldTicket,
-                    Title = "BÍ MẬT SAU BÀN THỜ · TỜ VÉ Ố VÀNG 10 NĂM TRƯỚC",
-                    SpeakerName = "Bàn Thờ Ông Địa",
+                    Title = "Tờ Vé Ố Vàng Sau Khám Thờ",
+                    SpeakerName = "Khám Thờ Ông Địa",
                     PortraitPath = "Sprites/Props/altar_cursed",
-                    NarrativeText = "Khi lau bụi phía sau khung gỗ bàn thờ Ông Địa, tay bạn chạm phải một tờ vé số ố vàng từ 10 năm trước — TRÚNG GIẢI ĐẶC BIỆT — kèm mẩu giấy viết vội của người chủ quầy cũ: 'Tôi đã tráo tờ vé của ông Chín lái đò... ông ấy nhảy sông đêm đó. Xin tha thứ...'",
-                    HintText = "Thì ra đó là lý do Ghe Ma vẫn lảng vảng ngã ba sông này! Tìm con cháu ông Chín trả nghiệp hay đốt đi phi tang?",
-                    OptionALabel = "GIỮ LẠI TỜ VÉ, TÌM CON CHÁU ÔNG CHÍN GIẢI OAN (+15 Karma, Mở nhánh Kết Cục Bí Mật!)",
-                    OptionBLabel = "ĐỐT PHI TANG CHUYỆN XƯA CHO YÊN THÂN (-15 Karma, Vía sông vẫn nặng)",
+                    NarrativeText = "Lúc dịch khám thờ Ông Địa lau mạng nhện, một tờ vé số ố vàng từ 10 năm trước rớt ra — trúng Độc Đắc — kẹp cùng mảnh giấy run rẩy: 'Tôi đã tráo tờ vé của ông Chín chèo đò... đêm đó ổng nhảy sông. Tội này biết chừng nào trả hết...'",
+                    HintText = "*Gió từ ngã ba sông thổi lạnh buốt qua khe ván gỗ.*",
+                    OptionALabel = "Cất kỹ tờ vé cũ, dò hỏi tung tích con cháu ông Chín",
+                    OptionBLabel = "Châm lửa đốt thành tro cho khuất mắt",
                     OptionCLabel = ""
                 };
             }
@@ -202,18 +200,17 @@ namespace Game4h15.Domain
                 return new StreetEventData
                 {
                     Kind = StreetEventKind.RiverSpiritFinalVow,
-                    Title = "GIẢI OAN KHÚC SÔNG · ĐỨA CHÁU GÁI ÔNG LÁI ĐÒ",
-                    SpeakerName = "Người Lái Ghe Ma",
+                    Title = "Đứa Cháu Gái Ông Lái Đò Năm Xưa",
+                    SpeakerName = "Cô Gái Bán Sen",
                     PortraitPath = "Sprites/NPC/npc_ghema",
-                    NarrativeText = "Sương chiều bỗng ấm lạ thường. Cô gái nghèo chèo xuồng bán bông sen cập bến — chính là cháu nội ông Chín năm xưa. Nếu bạn trích 3 triệu cúng giải oan và trao vốn cho cô ấy học tiếp đại học, lời nguyền bến đò sẽ hoàn toàn hóa giải...",
-                    HintText = "Hoàn tất Giải Oan sẽ mở khóa KẾT CỤC BÍ MẬT: GIẢI OAN KHÚC SÔNG khi qua Ngày 30!",
-                    OptionALabel = "TRAO 3 TRIỆU & THẮP NHANG GIẢI OAN! (-3 tr, +50 Karma, Xóa sạch lời nguyền Lộc Âm!)",
-                    OptionBLabel = "TỪ CHỐI — GIỮ TIỀN LO THÂN MÌNH TRƯỚC (-20 Karma)",
+                    NarrativeText = "Chiếc xuồng chở đầy bông sen trắng cặp bến chiều muộn — cô bé chèo xuồng chính là cháu nội mồ côi của ông Chín lái đò, sắp phải bỏ dở giấy báo nhập học trên thành phố vì thiếu ba triệu đóng học phí...",
+                    HintText = "*Khói nhang Ông Địa chiều nay bỗng bay vòng quanh tờ vé ố vàng trong ngăn kéo.*",
+                    OptionALabel = "Trao 3 triệu học phí và thắp nhang khấn tạ ông Chín",
+                    OptionBLabel = "Làm thinh nhìn chiếc xuồng bông sen rời bến",
                     OptionCLabel = ""
                 };
             }
 
-            // --- PRIORITY 2: DYNAMIC GRITTY STREET EVENTS (Keeps Days 4..30+ & Endless unpredictable!) ---
             if (day >= 4)
             {
                 double roll = _rng.NextDouble();
@@ -237,15 +234,15 @@ namespace Game4h15.Domain
             return new StreetEventData
             {
                 Kind = StreetEventKind.FakeBill500kScam,
-                Title = "BIẾN CỐ ĐỜI · TỜ 500 NGÀN ĐÒI THỐI LẸ!",
+                Title = "Tờ 500 Ngàn Giờ Phà Chạy",
                 SpeakerName = "Khách Vội Lên Phà",
                 PortraitPath = isFake ? "Sprites/NPC/npc_utmap" : "Sprites/NPC/npc_villager_m",
-                NarrativeText = "Bán lẹ giùm tui 10 tờ vé số đài nhà đi chủ quầy! Cầm tờ 500 ngàn này thối lại tui 400 ngàn lẹ lẹ, phà sắp nhổ neo rồi!",
-                HintText = "BẬT ĐÈN UV SOI TỜ 500K TRƯỚC KHI THỐI! Dính tiền giả mất trắng 400.000đ; đuổi nhầm tiền thật mất uy tín!",
+                NarrativeText = "Lấy lẹ giùm tui 10 tờ đài nhà đi chủ quầy! Cầm tờ 500 ngàn thối lẹ tui 400 ngàn nghen, còi phà hú ngoài bến rồi kìa!",
+                HintText = "*Tờ 500 ngàn đặt gấp đôi trên mặt bàn — đưa Đèn UV rọi qua cửa sổ polymer trước khi thối tiền!*",
                 BillIsFake500k = isFake,
-                OptionALabel = "THỐI 400K & GIAO VÉ (+30k nếu thật / -400k nếu giả!)",
-                OptionBLabel = "TRẢ LẠI TỜ TIỀN ('Tiền này có vấn đề!')",
-                OptionCLabel = "GIỮ TỜ TIỀN GIẢ & GỌI CÔNG AN! (+200k thưởng nếu đúng giả!)"
+                OptionALabel = "Nhận tiền & thối 400 ngàn tiền lẻ",
+                OptionBLabel = "Đẩy trả tờ tiền, không bán",
+                OptionCLabel = "Giữ chặt tờ tiền & hô Công An bến phà!"
             };
         }
 
@@ -254,12 +251,12 @@ namespace Game4h15.Domain
             return new StreetEventData
             {
                 Kind = StreetEventKind.SnatchThiefDistraction,
-                Title = "DÀN CẢNH CƯỚP GIẬT · MÓC XẤP VÉ!",
+                Title = "Dàn Cảnh Chôm Vé!",
                 SpeakerName = "Gã Hỏi Đường",
                 PortraitPath = "Sprites/NPC/npc_baydaolam",
-                NarrativeText = "Ê chủ quầy! Ngoài bến kia có ai làm rớt cái bóp kìa, nhìn ra coi giùm... — KHOAN! Có bàn tay lạ đang thò vô chôm xấp vé trên mặt bàn!!",
-                HintText = "PHẢN XẠ NHANH! Chụp tay kẻ trộm trước khi hết giờ kẻo mất 350.000đ tiền vé!",
-                OptionALabel = "CHỤP TAY KẺ TRỘM NGAY!!",
+                NarrativeText = "Ủa chủ quầy! Ngoài cầu tàu có ai làm rớt cái bóp da xuống sông kìa... — KÌA! Bàn tay đồng bọn đang thò vô rút cọc vé trên bàn!!",
+                HintText = "*Chộp ngay bàn tay đang rụt về trước khi nó nhảy lên xe máy!*",
+                OptionALabel = "CHỤP CỔ TAY NÓ!!",
                 OptionBLabel = "",
                 OptionCLabel = ""
             };
@@ -270,16 +267,14 @@ namespace Game4h15.Domain
             return new StreetEventData
             {
                 Kind = StreetEventKind.DrunkCustomerScene,
-                Title = "BIẾN BẾN SÔNG · KHÁCH SAY QUẬY QUẦY!",
-                SpeakerName = "Ông Bảy Xỉn Rượu",
+                Title = "Khách Xỉn Rượu Quậy Sạp",
+                SpeakerName = "Ông Bảy Xỉn",
                 PortraitPath = "Sprites/NPC/npc_chusau",
-                NarrativeText = "*Nồng nặc mùi rượu đế* Tụi bây bán vé kiểu gì mà tao mua 3 bữa trật sạch sành sanh hả?! Trả tiền lại đây hông tao lật cái bàn này bây giờ!!",
-                HintText = hasAnhHaiProtection
-                    ? "Bạn đang đóng tiền bảo kê cho Anh Hai Bến Phà — có thể gọi đàn em ra dẹp miễn phí!"
-                    : "Xử lý khéo để khỏi mất khách quanh bến!",
-                OptionALabel = "DỖ NGỌT MỜI LY TRÀ ĐÁ + TẶNG 2 TỜ VÉ (-20k, +5 Karma, +4 Uy tín)",
-                OptionBLabel = hasAnhHaiProtection ? "NHÁY MẮT GỌI ĐÀN EM ANH HAI DẸP! (Miễn phí!)" : "GỌI CÔNG AN XÃ XUỐNG DẸP (-4 Heat, mất khách buổi đó)",
-                OptionCLabel = "ĐUỔI THẲNG CỔ (-6 Uy tín, rủi ro vỡ tủ kính -150k)"
+                NarrativeText = "*Nồng nặc mùi đế Gò Đen* Sạp mày bán số xui tận mạng! Tao mua ba chiều trật cả ba, nay không đền tao đập bể cái tủ kính này!",
+                HintText = "*Bà con đi ngang đứng lại coi đông nghẹt trước cửa sạp.*",
+                OptionALabel = "Rót ly trà đá mát, biếu 2 tờ vé dỗ ổng về",
+                OptionBLabel = hasAnhHaiProtection ? "Nháy mắt gọi mấy thằng đệ Anh Hai ra dắt đi" : "Nhờ dân phòng xã xuống giải tán",
+                OptionCLabel = "Quát đuổi thẳng ra khỏi bến"
             };
         }
 
@@ -288,13 +283,13 @@ namespace Game4h15.Domain
             return new StreetEventData
             {
                 Kind = StreetEventKind.WanderingFortuneTeller,
-                Title = "DUYÊN Á ĐÔNG · THẦY BÓI DẠO GHÉ XIN TRÀ",
+                Title = "Ông Thầy Quẻ Xăm Dạo",
                 SpeakerName = "Thầy Tư Quẻ Xăm",
                 PortraitPath = "Sprites/NPC/npc_ongtu",
-                NarrativeText = "Thí chủ cho lão xin ngụm trà đá đỡ khát... Lão coi sắc mặt thấy quầy này chiều nay có vận động. Gửi lão 100 ngàn mua nhang đèn, lão bấm quẻ chỉ trước cho 2 số đuôi có thể nổ!",
-                HintText = "55% thầy bấm đúng quẻ linh (cho biết số đuôi Giải 8 hôm nay!), 45% thầy bói dạo nói đại!",
-                OptionALabel = "GỬI 100K XIN QUẺ SỐ CHIỀU NAY",
-                OptionBLabel = "MỜI TRÀ MIỄN PHÍ NHƯNG KHÔNG MUA QUẺ (+4 Karma)",
+                NarrativeText = "Cho lão xin ngụm nước mưa đỡ khát... Lão ngó bàn thờ thấy chiều nay sạp có vận động. Gửi lão trăm bạc tiền nhang đèn, lão gieo quẻ chỉ cho con số sáng chiều 4h15!",
+                HintText = "*Ống xăm tre cũ mòn bóng nước thời gian, chẳng rõ thầy linh thiệt hay thầy dạo.*",
+                OptionALabel = "Gửi 100 ngàn xin một quẻ số chiều nay",
+                OptionBLabel = "Rót ly trà mời thầy uống rồi thôi",
                 OptionCLabel = ""
             };
         }

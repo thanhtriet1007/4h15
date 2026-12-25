@@ -61,9 +61,9 @@ Bạn tiếp quản sạp vé số ven sông cùng món nợ **25.000.000 đ** p
 │   │       ├── Unity/                      # UI 16:9 Mobile/WebGL, Mini-Games, Audio, SaveBridge
 │   │       └── Editor/                     # ProjectSetupTool (auto-config Pixel Art & Mobile)
 │   └── Resources/
-│       ├── Sprites/                        # 64 Pixel Art sprites + TextureImporter .meta chuẩn Point
+│       ├── Sprites/                        # 73 Pixel Art & 9-Slice UI sprites + Point-filter .meta
 │       ├── Audio/                          # 18 WAV files (Sông nước, Mưa mái tôn, Ngũ cung, Radio 16:15, SFX)
-│       └── Fonts/                          # Be Vietnam Pro & Chakra Petch (SIL OFL — full dấu tiếng Việt)
+│       └── Fonts/                          # Tiny5 & VT323 (True Pixel Fonts + HintedRaster — full tiếng Việt)
 ├── Docs/
 │   ├── Art/                                # Banner 16:9 & App Icon 1:1 cho itch.io / Mobile Store
 │   ├── GDD_4h15.md                         # Game Design Document đầy đủ
@@ -104,4 +104,4 @@ dotnet run --project Tools/Verification/Game4h15.Tests/Game4h15.Tests.csproj
 
 ## Giấy Phép (License)
 - Mã nguồn & Asset dự án phát hành theo giấy phép **MIT** ([LICENSE](LICENSE)).
-- Font chữ tiếng Việt **Be Vietnam Pro** & **Chakra Petch** theo giấy phép mở **SIL Open Font License 1.1** ([OFL_LICENSE.txt](Assets/Resources/Fonts/OFL_LICENSE.txt)).
+- Font chữ Pixel tiếng Việt **Tiny5** & **VT323** theo giấy phép mở **SIL Open Font License 1.1** ([OFL_LICENSE.txt](Assets/Resources/Fonts/OFL_LICENSE.txt)).

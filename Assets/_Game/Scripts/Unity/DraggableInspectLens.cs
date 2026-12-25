@@ -1,18 +1,21 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI;
 
 namespace Game4h15.Unity
 {
     /// <summary>
-    /// Draggable Magnifier / UV Flashlight overlay for ticket inspection.
-    /// Applies a +70px vertical finger offset on Mobile touch so the player's thumb never hides the digits.
+    /// Spatial Draggable Magnifier / UV Flashlight over a document on the wooden desk.
+    /// Reports normalized UV position (0..1, 0..1) inside the document so hidden flaws,
+    /// scrapes, watermarks, or fake-bill security strips ONLY reveal when physically under the lens!
+    /// Includes +60px vertical finger offset on Mobile touch.
     /// </summary>
     public class DraggableInspectLens : MonoBehaviour, IPointerDownHandler, IDragHandler
     {
         public RectTransform LensGraphic;
-        public RectTransform TicketArea;
-        public float MobileFingerOffsetY = 70f;
+        public RectTransform DocumentArea;
+        public float MobileFingerOffsetY = 60f;
+        public Action<Vector2> OnLensMovedNormalized;
 
         public void OnPointerDown(PointerEventData eventData)
         {
@@ -26,17 +29,19 @@ namespace Game4h15.Unity
 
         private void MoveLens(PointerEventData eventData)
         {
-            if (LensGraphic == null || TicketArea == null) return;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(TicketArea, eventData.position, eventData.pressEventCamera, out var localPt))
+            if (LensGraphic == null || DocumentArea == null) return;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(DocumentArea, eventData.position, eventData.pressEventCamera, out var localPt))
             {
-                // In Unity EventSystems, mouse pointerId is negative (-1, -2, -3) while touch fingerId is >= 0.
-                // Works identically under Legacy Input, New Input System, and Both without touching UnityEngine.Input!
                 bool isTouch = eventData.pointerId >= 0;
                 float offsetY = isTouch ? MobileFingerOffsetY : 0f;
-                var rect = TicketArea.rect;
-                localPt.x = Mathf.Clamp(localPt.x, rect.xMin + 24f, rect.xMax - 24f);
-                localPt.y = Mathf.Clamp(localPt.y + offsetY, rect.yMin + 24f, rect.yMax - 24f);
+                var rect = DocumentArea.rect;
+                localPt.x = Mathf.Clamp(localPt.x, rect.xMin + 16f, rect.xMax - 16f);
+                localPt.y = Mathf.Clamp(localPt.y + offsetY, rect.yMin + 16f, rect.yMax - 16f);
                 LensGraphic.anchoredPosition = localPt;
+
+                float nx = rect.width > 1f ? Mathf.Clamp01((localPt.x - rect.xMin) / rect.width) : 0.5f;
+                float ny = rect.height > 1f ? Mathf.Clamp01((localPt.y - rect.yMin) / rect.height) : 0.5f;
+                OnLensMovedNormalized?.Invoke(new Vector2(nx, ny));
             }
         }
     }

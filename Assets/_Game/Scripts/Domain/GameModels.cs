@@ -267,7 +267,10 @@ namespace Game4h15.Domain
         public string RequestedTwoDigits;
         public TicketData PresentedTicket;      // For prize claims / swaps / ghost
         public bool PaysWithGhostMoney;         // Occult trap!
-        public long CashOffered;
+        public long CashOffered;                // Physical bill placed by customer (20k, 50k, 100k, 200k)
+        public int TicketsRequestedCount = 1;   // 1..3 tickets (10k..30k price)
+        public long TotalTicketPrice => Math.Max(1, TicketsRequestedCount) * SurvivalStats.TicketRetailPrice;
+        public long ExpectedChange => Math.Max(0, CashOffered - TotalTicketPrice);
         public LoDeBetType RequestedBetType;
         public long RequestedBetStake;
         public string SellerId;

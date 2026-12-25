@@ -41,6 +41,7 @@ namespace Game4h15.Tests
             RunTest("22. Playthrough Simulation: Ending 7 (SpiritAppeasedTrueGood)", TestEnding7_SpiritAppeased);
             RunTest("23. Playthrough Simulation: Ending 8 (Endless Tier 1 Mekong Master)", TestEnding8_EndlessTier1);
             RunTest("24. Persistent Meta-Album & Ascension Unlock Progression", TestMetaProgression);
+            RunTest("25. Tactile Cash/Change Counting & Anti-Slop Diegetic Text Audit", TestTactileChangeAndAntiSlopAudit);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -404,6 +405,7 @@ namespace Game4h15.Tests
                 foreach (Match m in rx.Matches(txt))
                 {
                     string rel = m.Groups[1].Value;
+                    if (rel.EndsWith("_") || rel.EndsWith("/")) continue; // Prefix match helper, not an asset path
                     checkedRefs++;
                     string basePath = Path.Combine(resRoot, rel.Replace('/', Path.DirectorySeparatorChar));
                     bool exists = File.Exists(basePath + ".png") || File.Exists(basePath + ".wav") || File.Exists(basePath + ".ttf");
@@ -591,6 +593,36 @@ namespace Game4h15.Tests
             Assert(meta.SolvedDreamIds.Count == 1, "Dream deduplication failed");
             Assert(meta.DiscoveredRelicIds.Count == 1, "Relic record failed");
             Assert(meta.UnlockedEndingIds.Count == 1 && meta.MaxAscensionUnlocked == 1, "Winning run must unlock Ascension 1 (Tháng Cô Hồn 1)!");
+        }
+
+        private static void TestTactileChangeAndAntiSlopAudit()
+        {
+            var g = new GameSessionController(415);
+            g.StartNewGame(415);
+            g.OpenKioskForDay();
+
+            var enc = g.ActiveEncounter;
+            Assert(enc != null && enc.CashOffered >= 20000, "Customer should place a real banknote >= 20k on counter");
+
+            // Test brazen short-changing (-50k short!) -> caught & reputation drops!
+            int repBefore = g.Stats.Reputation;
+            string tid = g.RackTickets[0].TicketId;
+            long expected = enc.CashOffered - SurvivalStats.TicketRetailPrice;
+            g.SellTicketsWithChange(new List<string> { tid }, Math.Max(0, expected - 50000));
+            Assert(g.Stats.Reputation < repBefore, "Brazenly short-changing by 50k must hurt Reputation!");
+
+            // Audit StoryArcEngine option labels to ensure ZERO "(+18 Karma" / "(-22 Heat" AI-slop stat spoilers remain!
+            var arc = new StoryArcEngine(415);
+            var bb = new StoryBlackboard();
+            var st = new SurvivalStats { UnlockedCounterfeit = true };
+            foreach (int day in new[] { 8, 9, 10, 15, 18, 21 })
+            {
+                var ev = arc.PickDailyStoryOrStreetEvent(day, st, bb, WeeklyModifierType.None);
+                if (ev == null) continue;
+                string combined = $"{ev.OptionALabel} {ev.OptionBLabel} {ev.OptionCLabel} {ev.HintText}";
+                Assert(!combined.Contains("Karma") && !combined.Contains("Heat") && !combined.Contains("Uy tín"),
+                    $"Found AI-slop stat spoiler in Day {day} event text: {combined}");
+            }
         }
     }
 }
