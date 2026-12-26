@@ -334,6 +334,48 @@ namespace Game4h15.Unity
             return false;
         }
 
+        /// <summary>
+        /// Reads mouse scroll-wheel vertical delta and cursor position safely across Unity 6 New Input System ONLY (1),
+        /// Both (2), and Legacy (0), normalized to -1 / 0 / +1 page steps so Windows mouse wheels are never hyper-sensitive!
+        /// </summary>
+        public static int ReadMouseWheelDirection(out Vector2 screenPos)
+        {
+            screenPos = Vector2.zero;
+#if ENABLE_LEGACY_INPUT_MANAGER
+            screenPos = Input.mousePosition;
+            float legacyY = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(legacyY) > 0.05f) return legacyY > 0f ? -1 : 1;
+#endif
+#if ENABLE_INPUT_SYSTEM
+            try
+            {
+                var mouseType = Type.GetType("UnityEngine.InputSystem.Mouse, Unity.InputSystem");
+                if (mouseType != null)
+                {
+                    var curMouse = mouseType.GetProperty("current")?.GetValue(null, null);
+                    if (curMouse != null)
+                    {
+                        var posCtrl = mouseType.GetProperty("position")?.GetValue(curMouse, null);
+                        if (posCtrl != null)
+                        {
+                            var readPos = posCtrl.GetType().GetMethod("ReadValue", Type.EmptyTypes)?.Invoke(posCtrl, null);
+                            if (readPos is Vector2 p) screenPos = p;
+                        }
+                        var scrollCtrl = mouseType.GetProperty("scroll")?.GetValue(curMouse, null);
+                        if (scrollCtrl != null)
+                        {
+                            var readScroll = scrollCtrl.GetType().GetMethod("ReadValue", Type.EmptyTypes)?.Invoke(scrollCtrl, null);
+                            if (readScroll is Vector2 s && Mathf.Abs(s.y) > 0.05f)
+                                return s.y > 0f ? -1 : 1;
+                        }
+                    }
+                }
+            }
+            catch { /* safe fallback */ }
+#endif
+            return 0;
+        }
+
         private void HandleStateChanged()
         {
             _riverView.Refresh();

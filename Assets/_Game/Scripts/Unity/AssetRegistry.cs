@@ -12,8 +12,6 @@ namespace Game4h15.Unity
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
         private static readonly Dictionary<string, AudioClip> AudioCache = new Dictionary<string, AudioClip>();
         private static Font _bodyFont;
-        private static Font _headingFont;
-        private static Font _titleFont;
         private static Sprite _fallbackSprite;
         private static Texture2D _fallbackTex;
         private static readonly List<Sprite> OwnedRuntimeSprites = new List<Sprite>();
@@ -38,54 +36,24 @@ namespace Game4h15.Unity
             SpriteCache.Clear();
             AudioCache.Clear();
             _bodyFont = null;
-            _headingFont = null;
-            _titleFont = null;
             _fallbackSprite = null;
             _fallbackTex = null;
         }
 
         /// <summary>
-        /// Pure ASCII / Lottery Digit Stamp font (Silkscreen-Regular, exact 8px multiples: 16/24/32/48).
+        /// Unified Vietnamese 12px Pixel Font (FusionPixel-12px) used at strict integer multiples (12px / 24px / 48px)
+        /// across titles, headings, lottery numbers, buttons, and dialogues for 100% visual consistency.
         /// </summary>
-        public static Font TitleFont
-        {
-            get
-            {
-                EnsureFontRebuildHook();
-                if (_titleFont == null)
-                {
-                    _titleFont = Resources.Load<Font>("Fonts/Silkscreen-Regular");
-                    if (_titleFont == null)
-                        _titleFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    EnforcePointFilter(_titleFont);
-                }
-                return _titleFont;
-            }
-        }
+        public static Font TitleFont => BodyFont;
 
         /// <summary>
-        /// Crisp Vietnamese Heading Pixel Font (FusionPixel-10px @ 20px, exact 2x).
-        /// Distinct Vietnamese tone marks (hỏi vs huyền) and strong visual hierarchy over body text.
+        /// Unified Vietnamese Heading Pixel Font (FusionPixel-12px @ 24px, exact 2x integer scale).
         /// </summary>
-        public static Font HeadingFont
-        {
-            get
-            {
-                EnsureFontRebuildHook();
-                if (_headingFont == null)
-                {
-                    _headingFont = Resources.Load<Font>("Fonts/FusionPixel-10px");
-                    if (_headingFont == null)
-                        _headingFont = BodyFont;
-                    EnforcePointFilter(_headingFont);
-                }
-                return _headingFont;
-            }
-        }
+        public static Font HeadingFont => BodyFont;
 
         /// <summary>
-        /// Crisp Vietnamese Body Pixel Font (FusionPixel-12px @ 12px native, 48px for logo).
-        /// Every stacked Vietnamese diacritic (Ổ/Ồ, Ở/Ờ, Ử/Ừ, Ể/Ề, Ả/À) is 100% distinct!
+        /// Crisp Vietnamese Body Pixel Font (FusionPixel-12px @ 12px native, 24px heading/digits, 48px logo).
+        /// Every stacked Vietnamese diacritic (Ổ/Ồ, Ở/Ờ, Ử/Ừ, Ể/Ề, Ả/À) is 100% distinct and consistent!
         /// </summary>
         public static Font BodyFont
         {
@@ -96,7 +64,9 @@ namespace Game4h15.Unity
                 {
                     _bodyFont = Resources.Load<Font>("Fonts/FusionPixel-12px");
                     if (_bodyFont == null)
-                        _bodyFont = TitleFont;
+                        _bodyFont = Resources.Load<Font>("Fonts/Silkscreen-Regular");
+                    if (_bodyFont == null)
+                        _bodyFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                     EnforcePointFilter(_bodyFont);
                 }
                 return _bodyFont;

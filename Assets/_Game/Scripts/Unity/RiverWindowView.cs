@@ -125,13 +125,13 @@ namespace Game4h15.Unity
             skipBtn.transition = Selectable.Transition.None;
             skipBtn.onClick.AddListener(CompleteTypewriter);
 
-            // Strictly non-overlapping vertical bands inside SpeechBubble (safe across 16:9, iPhone 15 Pro & iPad 4:3!):
-            // Name (0.785..0.960) | Dialogue (0.345..0.780) | Cue (0.105..0.340) | Patience (0.048..0.088)
-            _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.03f, 0.785f), anchorMax: new Vector2(0.97f, 0.960f), padding: new Vector2(8f, 0f), allowVerticalOverflow: true);
-            _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
+            // Strictly non-overlapping vertical bands inside SpeechBubble (safe across 16:9, 4:3, iPhone 15 Pro & iPad!):
+            // Name (0.790..0.935 — clear of top 5px border!) | Dialogue (0.345..0.780) | Cue (0.105..0.340) | Patience (0.048..0.088)
+            _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 12, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
+                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.790f), anchorMax: new Vector2(0.97f, 0.935f), padding: new Vector2(8f, 0f), allowVerticalOverflow: false);
+            _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 12, UIPalette.Ink, TextAnchor.UpperLeft,
                 useTitleFont: false, anchorMin: new Vector2(0.03f, 0.345f), anchorMax: new Vector2(0.97f, 0.780f), padding: new Vector2(8f, 2f), allowVerticalOverflow: false);
-            _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.UpperLeft,
+            _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 12, UIPalette.InkSoft, TextAnchor.UpperLeft,
                 useTitleFont: false, anchorMin: new Vector2(0.03f, 0.105f), anchorMax: new Vector2(0.97f, 0.340f), padding: new Vector2(8f, 0f), allowVerticalOverflow: false);
 
             // Diegetic Customer Patience Bar inside lower rim with clear separation below NpcCue
@@ -149,39 +149,39 @@ namespace Game4h15.Unity
             var frameImg = UIBuilder.CreateSprite("KioskWoodenFrame", root, Vector2.zero, Vector2.one, "Sprites/Props/kiosk_frame", preserveAspect: false);
             frameImg.raycastTarget = false;
 
-            // --- LAYER 3: DIEGETIC ROOF SIGNBOARD & WOODEN PLAQUES (Top 91%..100%) ---
-            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.278f, 0.994f), PixelBoxStyle.Wood);
-            _plaqueTimeText = UIBuilder.CreateText("TimeTxt", leftPlaque.transform, "Ngày 1 · Thứ Hai · 07:00", 16, UIPalette.PaperLight,
-                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
+            // --- LAYER 3: 100% SYMMETRIC DIEGETIC ROOF SIGNBOARD & WOODEN PLAQUES (Top 91.2%..99.4%) ---
+            // Left Wing (0.006..0.312 = 0.306w) | 0.008 gap | Center Signboard (0.320..0.680, center=0.500!) | 0.008 gap | Right Wing (0.688..0.994 = 0.306w)
+            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.006f, 0.912f), new Vector2(0.312f, 0.994f), PixelBoxStyle.Wood);
+            _plaqueTimeText = UIBuilder.CreateText("TimeTxt", leftPlaque.transform, "Ngày 1 · Thứ Hai · 07:00", 12, UIPalette.PaperLight,
+                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(6f, 0f), allowVerticalOverflow: false);
             _plaqueTimeText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 20, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.292f, 0.910f), anchorMax: new Vector2(0.672f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
+            var signPlaque = UIBuilder.CreatePixelBox("SignboardPlaque", root, new Vector2(0.320f, 0.910f), new Vector2(0.680f, 0.995f), PixelBoxStyle.Signboard);
+            signPlaque.raycastTarget = false;
+            _signTitleText = UIBuilder.CreateText("SignboardTitle", signPlaque.transform, "ĐẠI LÝ VÉ SỐ 4h15", 24, UIPalette.GoldBright,
+                TextAnchor.MiddleCenter, useTitleFont: true, pixelShadow: true, padding: new Vector2(8f, 0f), allowVerticalOverflow: false);
+            _signTitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.676f, 0.912f), new Vector2(0.790f, 0.994f), PixelBoxStyle.Wood);
-            cashPlaque.pixelsPerUnitMultiplier = 2f;
-            _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.200.000 đ", 16, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
+            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.688f, 0.912f), new Vector2(0.796f, 0.994f), PixelBoxStyle.Wood);
+            _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.200.000 đ", 12, UIPalette.GoldBright,
+                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(6f, 0f), allowVerticalOverflow: false);
             _plaqueCashText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, GameLocalization.T("SỔ TAY", "NOTES"), PixelButtonStyle.Gold, UIPalette.Ink,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.794f, 0.912f), new Vector2(0.864f, 0.994f));
-            ledgerBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 12, new Vector2(0.801f, 0.912f), new Vector2(0.881f, 0.994f));
             _ledgerBtnLabel = ledgerBtn.GetComponentInChildren<Text>();
             if (_ledgerBtnLabel != null) _ledgerBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIBuilder.EnsureMinTouchTarget(ledgerBtn.GetComponent<RectTransform>(), 44f);
 
             var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, GameLocalization.T("LOA", "SFX"), PixelButtonStyle.Wood, UIPalette.GoldBright,
-                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.868f, 0.912f), new Vector2(0.926f, 0.994f));
-            audioBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                () => _onMuteClicked?.Invoke(), 12, new Vector2(0.886f, 0.912f), new Vector2(0.938f, 0.994f));
             _muteBtnImg = audioBtn.GetComponent<Image>();
             _muteBtnLabel = audioBtn.GetComponentInChildren<Text>();
             if (_muteBtnLabel != null) _muteBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIBuilder.EnsureMinTouchTarget(audioBtn.GetComponent<RectTransform>(), 44f);
 
             var menuBtn = UIBuilder.CreatePixelButton("MenuBtn", root, "MENU", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 16, new Vector2(0.930f, 0.912f), new Vector2(0.993f, 0.994f));
-            menuBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 12, new Vector2(0.943f, 0.912f), new Vector2(0.994f, 0.994f));
             var menuLbl = menuBtn.GetComponentInChildren<Text>();
             if (menuLbl != null) menuLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIBuilder.EnsureMinTouchTarget(menuBtn.GetComponent<RectTransform>(), 44f);
@@ -358,11 +358,13 @@ namespace Game4h15.Unity
             var st = _session.Stats;
             string dow = _session.Lottery.GetVietnameseDayOfWeek(st.CurrentDay);
 
-            _signTitleText.text = st.IsEndlessMode
+            string rawTitle = st.IsEndlessMode
                 ? MorningNewspaperEngine.GetAgencyTierName(st.CurrentAgencyTier).ToUpperInvariant()
                 : (st.IsDailyChallenge
-                    ? GameLocalization.T("THỬ THÁCH BẾN SÔNG 4h15", "4h15 DAILY CHALLENGE")
+                    ? GameLocalization.T("THỬ THÁCH NGÀY · 4h15", "4h15 DAILY CHALLENGE")
                     : GameLocalization.T("ĐẠI LÝ VÉ SỐ 4h15", "4h15 LOTTERY STALL"));
+            _signTitleText.text = rawTitle;
+            _signTitleText.fontSize = rawTitle.Length > 23 ? 12 : 24;
             _plaqueTimeText.text = GameLocalization.IsEnglish
                 ? $"Day {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}"
                 : $"Ngày {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
@@ -371,7 +373,7 @@ namespace Game4h15.Unity
                 ? SurvivalStats.FormatVnd(st.Money)
                 : (GameLocalization.IsEnglish ? $"{st.Money:N0} VND" : $"{st.Money:N0} đ");
             _calendarDayText.text = st.CurrentDay.ToString();
-            _calendarDayText.fontSize = st.CurrentDay >= 100 ? 16 : 24;
+            _calendarDayText.fontSize = st.CurrentDay >= 100 ? 12 : 24;
 
             if (_ledgerBtnLabel != null)
             {

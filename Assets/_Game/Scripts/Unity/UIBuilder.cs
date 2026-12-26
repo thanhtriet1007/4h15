@@ -11,7 +11,8 @@ namespace Game4h15.Unity
         Paper = 2,
         SpeechBubble = 3,
         DarkLedger = 4,
-        Danger = 5
+        Danger = 5,
+        Signboard = 6
     }
 
     public enum PixelButtonStyle
@@ -88,13 +89,15 @@ namespace Game4h15.Unity
                 case PixelBoxStyle.SpeechBubble: path = "Sprites/UI/ui_panel_bubble"; break;
                 case PixelBoxStyle.DarkLedger: path = "Sprites/UI/ui_panel_dark"; break;
                 case PixelBoxStyle.Danger: path = "Sprites/UI/ui_panel_danger"; break;
+                case PixelBoxStyle.Signboard: path = "Sprites/UI/ui_button_red"; break;
                 default: path = "Sprites/UI/ui_panel_wood"; break;
             }
             var rt = CreateRect(name, parent, anchorMin, anchorMax, Vector2.zero, Vector2.zero);
             var img = rt.gameObject.AddComponent<Image>();
             img.sprite = AssetRegistry.LoadSprite(path);
             img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = 1f; // CanvasScaler.referencePixelsPerUnit=32 / 16 PPU = exact 2x integer 9-slice borders!
+            // Uniform 1:1 crisp 5px 9-slice borders across all panels, plaques & buttons!
+            img.pixelsPerUnitMultiplier = 2f;
             img.color = tint ?? Color.white;
             return img;
         }
@@ -118,36 +121,25 @@ namespace Game4h15.Unity
             var txt = rt.gameObject.AddComponent<Text>();
             txt.text = EnhanceBoldVisibility(content, color);
 
-            // Exact integer pixel font routing (960x540 canvas):
-            // 1. Uppercase/digit stamps (ticket 6-digits, calendar day, station codes, "?"): Silkscreen @ 8/16/24/32/48
-            // 2. Big logo (useTitleFont && >= 40): FusionPixel-12px @ 48 (4x)
-            // 3. Modal titles (useTitleFont && >= 20): FusionPixel-10px @ 20 (2x)
-            // 4. Everything else (body, dialogue, buttons): FusionPixel-12px @ 12 (1x native, same footprint as old VT323 16-18)
-            bool useDigitFont = forceDigitFont || (useTitleFont && IsDigitStamp(content));
-
-            if (useDigitFont)
+            // 100% Unified Vietnamese Pixel Typography (FusionPixel-12px ONLY at strict integer multiples 12 / 24 / 48):
+            // - 48px (4x): Main "4h15" Title Logo
+            // - 24px (2x): Signboard title, Modal headings, Calendar day, 6-digit lottery numbers, "?" icon
+            // - 12px (1x): All body text, dialogue, sub-headers, buttons, plaques, and tags
+            txt.font = AssetRegistry.BodyFont;
+            if (fontSize >= 40)
             {
-                txt.font = AssetRegistry.TitleFont;
-                txt.fontSize = SnapDigitFontSize(fontSize);
-                txt.lineSpacing = 1.05f;
-            }
-            else if (useTitleFont && fontSize >= 40)
-            {
-                txt.font = AssetRegistry.BodyFont;
                 txt.fontSize = 48;
                 txt.lineSpacing = 1f;
             }
-            else if (useTitleFont && fontSize >= 20)
+            else if ((useTitleFont && fontSize >= 20) || (forceDigitFont && fontSize >= 16))
             {
-                txt.font = AssetRegistry.HeadingFont;
-                txt.fontSize = 20;
-                txt.lineSpacing = 1f;
+                txt.fontSize = 24;
+                txt.lineSpacing = 1.05f;
             }
             else
             {
-                txt.font = AssetRegistry.BodyFont;
                 txt.fontSize = 12;
-                txt.lineSpacing = 1.05f;
+                txt.lineSpacing = 1.12f;
             }
 
             txt.color = color;
@@ -167,7 +159,7 @@ namespace Game4h15.Unity
         }
 
         /// <summary>
-        /// Dynamically updates a Text component while applying automatic high-contrast bold highlighting.
+        /// Dynamically updates a Text component while applying unified pixel-art rich-text color emphasis.
         /// </summary>
         public static void SetStyledText(Text txt, string content)
         {
@@ -176,23 +168,27 @@ namespace Game4h15.Unity
         }
 
         /// <summary>
-        /// Pixel bitmap fonts have no separate heavy Bold face, so raw Unity faux-bold barely shifts 1px.
-        /// This wraps uncolored &lt;b&gt;...&lt;/b&gt; spans in high-contrast ink (crimson on parchment, bright gold on dark wood,
-        /// or crisp white when base ink is already bright gold) so emphasized numbers, names, and warnings pop instantly!
+        /// Bitmap pixel fonts lack separate Bold/Italic .ttf faces: Unity's procedural &lt;b&gt; smears 1px strokes into
+        /// blotchy double-stamped bricks, and procedural &lt;i&gt; shears pixel glyphs diagonally into jagged stairs.
+        /// This converts &lt;b&gt;...&lt;/b&gt; and &lt;i&gt;...&lt;/i&gt; into crisp 16-bit ink color accents while stripping the raw
+        /// smear/shear tags so 100% of text stays razor-sharp and consistent on the pixel grid!
         /// </summary>
         public static string EnhanceBoldVisibility(string content, Color baseColor)
         {
-            if (string.IsNullOrEmpty(content) || content.IndexOf("<b>", StringComparison.Ordinal) < 0)
-                return content;
+            if (string.IsNullOrEmpty(content)) return content ?? "";
+            if (content.IndexOf('<') < 0) return content;
 
             float lum = baseColor.r * 0.299f + baseColor.g * 0.587f + baseColor.b * 0.114f;
             bool darkInkOnLightBg = lum < 0.45f;
             bool alreadyWarmGold = !darkInkOnLightBg && baseColor.r > 0.88f && baseColor.g > 0.72f && baseColor.b < 0.65f;
-            string accentHex = darkInkOnLightBg ? "#96141A" : (alreadyWarmGold ? "#FFFFFF" : "#FFE67A");
+            string boldHex = darkInkOnLightBg ? "#96141A" : (alreadyWarmGold ? "#FFFFFF" : "#FFE67A");
+            string italicHex = darkInkOnLightBg ? "#5C4433" : "#DFD2B2";
 
             var sb = new System.Text.StringBuilder(content.Length + 48);
             int idx = 0;
             int colorDepth = 0;
+            var tagColorInserted = new System.Collections.Generic.Stack<bool>();
+
             while (idx < content.Length)
             {
                 if (content[idx] == '<')
@@ -211,63 +207,65 @@ namespace Game4h15.Unity
                     else if (string.Compare(content, idx, "</color>", 0, 8, StringComparison.OrdinalIgnoreCase) == 0)
                     {
                         if (colorDepth > 0) colorDepth--;
-                        sb.Append(content, idx, 8);
+                        sb.Append("</color>");
                         idx += 8;
                         continue;
                     }
-                    else if (string.Compare(content, idx, "<b>", 0, 3, StringComparison.Ordinal) == 0)
+                    else if (string.Compare(content, idx, "<b>", 0, 3, StringComparison.OrdinalIgnoreCase) == 0)
                     {
-                        int bEnd = content.IndexOf("</b>", idx + 3, StringComparison.Ordinal);
-                        if (bEnd > idx)
+                        int bEnd = content.IndexOf("</b>", idx + 3, StringComparison.OrdinalIgnoreCase);
+                        bool hasInnerColor = bEnd > idx && content.IndexOf("<color=", idx + 3, bEnd - (idx + 3), StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (colorDepth == 0 && !hasInnerColor)
                         {
-                            string inner = content.Substring(idx + 3, bEnd - (idx + 3));
-                            bool hasInnerColor = inner.IndexOf("<color=", StringComparison.OrdinalIgnoreCase) >= 0;
-                            if (colorDepth > 0 || hasInnerColor)
-                                sb.Append("<b>").Append(inner).Append("</b>");
-                            else
-                                sb.Append("<color=").Append(accentHex).Append("><b>").Append(inner).Append("</b></color>");
-                            idx = bEnd + 4;
-                            continue;
+                            sb.Append("<color=").Append(boldHex).Append(">");
+                            tagColorInserted.Push(true);
                         }
+                        else
+                        {
+                            tagColorInserted.Push(false);
+                        }
+                        idx += 3;
+                        continue;
+                    }
+                    else if (string.Compare(content, idx, "</b>", 0, 4, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        if (tagColorInserted.Count > 0 && tagColorInserted.Pop())
+                            sb.Append("</color>");
+                        idx += 4;
+                        continue;
+                    }
+                    else if (string.Compare(content, idx, "<i>", 0, 3, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        int iEnd = content.IndexOf("</i>", idx + 3, StringComparison.OrdinalIgnoreCase);
+                        bool hasInnerColor = iEnd > idx && content.IndexOf("<color=", idx + 3, iEnd - (idx + 3), StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (colorDepth == 0 && !hasInnerColor)
+                        {
+                            sb.Append("<color=").Append(italicHex).Append(">");
+                            tagColorInserted.Push(true);
+                        }
+                        else
+                        {
+                            tagColorInserted.Push(false);
+                        }
+                        idx += 3;
+                        continue;
+                    }
+                    else if (string.Compare(content, idx, "</i>", 0, 4, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        if (tagColorInserted.Count > 0 && tagColorInserted.Pop())
+                            sb.Append("</color>");
+                        idx += 4;
+                        continue;
                     }
                 }
                 sb.Append(content[idx]);
                 idx++;
             }
-            return sb.ToString();
-        }
-
-        private static int SnapDigitFontSize(int requested)
-        {
-            if (requested >= 40) return 48;
-            if (requested >= 28) return 32;
-            if (requested >= 20) return 24;
-            if (requested <= 10) return 8;
-            return 16;
-        }
-
-        /// <summary>
-        /// Route ONLY compact numeric / ticket-code / symbol stamps ("793868", "TD", "15", "?", "TD [OK]")
-        /// to Silkscreen-Regular so multi-word English uppercase headings ("NIGHT LEDGER", "TROPHY CABINET")
-        /// cleanly use HeadingFont (FusionPixel-10px @ 20px) with identical width &amp; rhythm as Vietnamese!
-        /// </summary>
-        private static bool IsDigitStamp(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return false;
-            string t = s.Trim();
-            if (t == "?") return true;
-            if (t.Length > 8) return false;
-            bool hasDigitOrCode = false;
-            for (int i = 0; i < t.Length; i++)
+            while (tagColorInserted.Count > 0)
             {
-                char c = t[i];
-                if (c > 127) return false;
-                if (c >= 'a' && c <= 'z') return false;
-                if (c >= '0' && c <= '9') hasDigitOrCode = true;
+                if (tagColorInserted.Pop()) sb.Append("</color>");
             }
-            // Pure short station code like "TD", "XD", "TD [OK]", "TD [*]" or any 1..8 char number
-            if (hasDigitOrCode) return true;
-            return t.Length <= 2 || t.EndsWith("[OK]") || t.EndsWith("[*]");
+            return sb.ToString();
         }
 
         public static Button CreatePixelButton(
@@ -288,7 +286,7 @@ namespace Game4h15.Unity
             var img = rt.gameObject.AddComponent<Image>();
             img.sprite = AssetRegistry.LoadSprite(path);
             img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = 1f;
+            img.pixelsPerUnitMultiplier = 2f;
 
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -303,13 +301,10 @@ namespace Game4h15.Unity
                 btn.onClick.AddListener(() => onClick());
 
             bool darkText = (textColor.r + textColor.g + textColor.b) < 1.1f;
-            // Default to crisp Vietnamese pixel body font (12px FusionPixel-12px) so pure-ASCII labels
-            // like "MENU" or "XÓA" never jump to oversized Silkscreen or wrap unexpectedly!
-            // Pass useDigitStamp: true explicitly only for icon/digit stamps like "?".
-            bool routeTitleFont = useDigitStamp || (!useBodyFont && fontSize >= 24 && IsDigitStamp(label));
-            int btnFont = useDigitStamp ? fontSize : (fontSize >= 24 ? fontSize : 16);
+            bool routeTitleFont = useDigitStamp;
+            int btnFont = useDigitStamp ? 24 : 12;
             var txt = CreateText("Label", rt, label, btnFont, textColor, TextAnchor.MiddleCenter,
-                useTitleFont: routeTitleFont, pixelShadow: !darkText, padding: new Vector2(6f, 2f));
+                useTitleFont: routeTitleFont, pixelShadow: !darkText, padding: new Vector2(6f, 2f), forceDigitFont: useDigitStamp);
             // GUARANTEE: Single-word buttons NEVER wrap onto 2 lines!
             if (!string.IsNullOrEmpty(label) && !label.Contains(" ") && !label.Contains("\n"))
                 txt.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -317,58 +312,48 @@ namespace Game4h15.Unity
             return btn;
         }
 
-        public static RectTransform CreateScrollContainer(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, out Transform contentRoot, bool transparentBg = false)
+        /// <summary>
+        /// Tactile diegetic page-turn bar (&lt; Page X/Y &gt;) + debounced Windows mouse-wheel page turner.
+        /// Replaces web-style scrollbars across books, ledgers, and catalogs!
+        /// </summary>
+        public static RectTransform CreatePagerBar(
+            string name, Transform hostForHover, Transform barParent,
+            int pageIndex, int totalPages, string pageFormat, Color labelColor,
+            Vector2 anchorMin, Vector2 anchorMax, Action<int> onStep, bool requireHover = false, bool blockWhenModalOpen = false)
         {
-            var root = CreateRect(name, parent, anchorMin, anchorMax, Vector2.zero, Vector2.zero);
-            var bg = root.gameObject.AddComponent<Image>();
-            bg.color = transparentBg ? new Color(0f, 0f, 0f, 0f) : new Color(0.08f, 0.05f, 0.04f, 0.22f);
+            var bar = CreateRect(name, barParent, anchorMin, anchorMax, Vector2.zero, Vector2.zero);
+            int safeTotal = Mathf.Max(1, totalPages);
+            int safePage = Mathf.Clamp(pageIndex, 0, safeTotal - 1);
 
-            var scroll = root.gameObject.AddComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.scrollSensitivity = 24f;
-            scroll.movementType = ScrollRect.MovementType.Elastic;
-            scroll.inertia = true;
-            scroll.decelerationRate = 0.135f;
+            var prevBtn = CreatePixelButton("PrevPageBtn", bar, "<", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                () => onStep?.Invoke(-1), 16, new Vector2(0.00f, 0.0f), new Vector2(0.20f, 1.0f));
+            prevBtn.interactable = safePage > 0;
+            EnsureMinTouchTarget(prevBtn.GetComponent<RectTransform>(), 40f, 32f);
 
-            // Reserve 10px right lane for slim diegetic vertical scrollbar
-            var viewport = CreateRect("Viewport", root, Vector2.zero, Vector2.one, new Vector2(4, 4), new Vector2(-12, -4));
-            viewport.gameObject.AddComponent<RectMask2D>();
+            var lbl = CreateText("PageLbl", bar, string.Format(pageFormat, safePage + 1, safeTotal),
+                12, labelColor, TextAnchor.MiddleCenter,
+                anchorMin: new Vector2(0.21f, 0.0f), anchorMax: new Vector2(0.79f, 1.0f), padding: Vector2.zero, allowVerticalOverflow: false);
+            lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            var content = CreateRect("Content", viewport, new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero);
-            content.pivot = new Vector2(0.5f, 1f);
-            var vlg = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 6f;
-            vlg.padding = new RectOffset(6, 6, 6, 6);
-            vlg.childControlWidth = true;
-            vlg.childControlHeight = true;
-            vlg.childForceExpandWidth = true;
-            vlg.childForceExpandHeight = false;
+            var nextBtn = CreatePixelButton("NextPageBtn", bar, ">", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                () => onStep?.Invoke(1), 16, new Vector2(0.80f, 0.0f), new Vector2(1.00f, 1.0f));
+            nextBtn.interactable = safePage < safeTotal - 1;
+            EnsureMinTouchTarget(nextBtn.GetComponent<RectTransform>(), 40f, 32f);
 
-            var csf = content.gameObject.AddComponent<ContentSizeFitter>();
-            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            // Slim pixel-art scrollbar track & gold thumb (gives clear mobile + desktop scroll cue!)
-            var sbRt = CreateRect("VScrollbar", root, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-9f, 4f), new Vector2(-2f, -4f));
-            var trackImg = sbRt.gameObject.AddComponent<Image>();
-            trackImg.color = new Color(0.14f, 0.09f, 0.07f, 0.32f);
-
-            var slideArea = CreateRect("SlidingArea", sbRt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var handleRt = CreateRect("Handle", slideArea, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var handleImg = handleRt.gameObject.AddComponent<Image>();
-            handleImg.color = new Color(0.84f, 0.64f, 0.24f, 0.85f);
-
-            var sb = sbRt.gameObject.AddComponent<Scrollbar>();
-            sb.direction = Scrollbar.Direction.BottomToTop;
-            sb.handleRect = handleRt;
-            sb.targetGraphic = handleImg;
-
-            scroll.viewport = viewport;
-            scroll.content = content;
-            scroll.verticalScrollbar = sb;
-            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-            contentRoot = content;
-            return root;
+            if (safeTotal > 1 && hostForHover != null)
+            {
+                var pager = hostForHover.gameObject.GetComponent<MouseWheelPager>();
+                if (pager == null) pager = hostForHover.gameObject.AddComponent<MouseWheelPager>();
+                pager.RequirePointerHover = requireHover;
+                pager.BlockWhenModalOpen = blockWhenModalOpen;
+                pager.OnPageStep = step =>
+                {
+                    int target = safePage + step;
+                    if (target >= 0 && target < safeTotal)
+                        onStep?.Invoke(step);
+                };
+            }
+            return bar;
         }
 
         /// <summary>
@@ -490,6 +475,45 @@ namespace Game4h15.Unity
             _rt.anchorMax = max;
             _rt.offsetMin = Vector2.zero;
             _rt.offsetMax = Vector2.zero;
+        }
+    }
+
+    /// <summary>
+    /// Debounced Windows/Desktop mouse-wheel page flipper (1 wheel gesture = 1 page turn, 0.18s cooldown).
+    /// Eliminates hyper-sensitive ScrollRect jumping and removes the need for click-and-drag scrolling!
+    /// </summary>
+    public class MouseWheelPager : MonoBehaviour
+    {
+        public Action<int> OnPageStep;
+        public bool RequirePointerHover;
+        public bool BlockWhenModalOpen;
+        private float _cooldown;
+        private RectTransform _rt;
+
+        private void Awake() => _rt = GetComponent<RectTransform>();
+
+        private void Update()
+        {
+            if (_cooldown > 0f)
+            {
+                _cooldown -= Time.unscaledDeltaTime;
+                return;
+            }
+            if (OnPageStep == null) return;
+            if (BlockWhenModalOpen && DrawersAndMiniGamesUI.IsAnyModalOpen) return;
+
+            int dir = GameBootstrap.ReadMouseWheelDirection(out Vector2 screenPos);
+            if (dir == 0) return;
+
+            if (RequirePointerHover)
+            {
+                if (_rt == null) _rt = GetComponent<RectTransform>();
+                if (_rt != null && !RectTransformUtility.RectangleContainsScreenPoint(_rt, screenPos, null))
+                    return;
+            }
+
+            _cooldown = 0.18f;
+            OnPageStep.Invoke(dir);
         }
     }
 }

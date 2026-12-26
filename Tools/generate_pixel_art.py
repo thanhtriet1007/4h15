@@ -373,17 +373,13 @@ def generate_kiosk_and_props():
     # 1. Kiosk Frame & Wooden Counter (480x270)
     img = Image.new("RGBA", (480, 270), P["trans"])
     d = ImageDraw.Draw(img)
-    # Corrugated tin roof overhang at very top (0..22)
+    # Corrugated tin roof overhang at very top (0..22) — clean full-width roof beam
+    # (The red-and-gold signboard plaque is rendered as a symmetric 9-slice UI element so it never overlaps HUD plaques!)
     d.rectangle([0, 0, 480, 18], fill=P["wood_dark"])
     for x in range(0, 480, 12):
         d.rectangle([x, 0, x + 5, 16], fill=P["gray_d"])
         d.rectangle([x + 6, 0, x + 10, 15], fill=P["wood_dark"])
-    # Red-and-gold signboard strip (top center)
-    d.rectangle([136, 2, 344, 24], fill=P["lacquer_red"], outline=P["gold"])
-    d.rectangle([138, 4, 342, 22], outline=P["lacquer_dark"])
-    # Decorative gold corner motifs on signboard
-    for cx, cy in [(141, 6), (336, 6), (141, 18), (336, 18)]:
-        d.rectangle([cx, cy, cx + 3, cy + 2], fill=P["gold_hi"])
+    d.line([(0, 18), (480, 18)], fill=P["outline"])
 
     # Side wooden pillars framing the river window (y: 18..146)
     for x0, x1 in [(0, 24), (456, 480)]:
@@ -1444,6 +1440,10 @@ def generate_ui_and_cover():
 
     # Crisp bold pixel title "4h15" on the red signboard + numbers on cover ticket & calendar
     d = ImageDraw.Draw(canvas)
+    d.rectangle([136, 2, 344, 24], fill=P["lacquer_red"], outline=P["gold"])
+    d.rectangle([138, 4, 342, 22], outline=P["lacquer_dark"])
+    for cx, cy in [(141, 6), (336, 6), (141, 18), (336, 18)]:
+        d.rectangle([cx, cy, cx + 3, cy + 2], fill=P["gold_hi"])
     glyphs = {
         "0": ["111", "101", "101", "101", "111"],
         "1": ["010", "110", "010", "010", "111"],

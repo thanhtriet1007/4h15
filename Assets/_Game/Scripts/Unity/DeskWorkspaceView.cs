@@ -44,6 +44,8 @@ namespace Game4h15.Unity
         private string _selectedStationTab = "";
         private string _cutoffStationTab = "";
         private string _dreamFilterElement = "";
+        private int _dreamBookPage = 0;
+        private string _resultsBookStationTab = "";
 
         // Tactile customer handover state (Ticket selection + Physical Change counting with Undo & in-place UI updates!)
         private string _lastSetupEncounterId = "";
@@ -222,6 +224,8 @@ namespace Game4h15.Unity
                      _session.ActiveEncounter.Intent == CustomerIntent.ClaimBigPrizeBlind))
                 {
                     _sideBook = SideBookMode.ResultsSheet;
+                    if (_session.ActiveEncounter.PresentedTicket != null)
+                        _resultsBookStationTab = _session.ActiveEncounter.PresentedTicket.StationCode;
                 }
                 else
                 {
@@ -260,21 +264,20 @@ namespace Game4h15.Unity
             }
         }
 
-        // --- HALF-DESK SIDE-BY-SIDE OPEN BOOKS (SỔ MƠ & TỜ DÒ 16:15) ---
+        // --- HALF-DESK SIDE-BY-SIDE OPEN BOOKS (SỔ MƠ & TỜ DÒ 16:15 — ZERO SCROLLBARS!) ---
         private void BuildHalfDeskBook(Transform host)
         {
             var page = UIBuilder.CreatePixelBox("OpenBookSpread", host, Vector2.zero, Vector2.one, PixelBoxStyle.Paper);
 
             if (_sideBook == SideBookMode.DreamBook)
             {
-                UIBuilder.CreateText("Head", page.transform, GameLocalization.T("SỔ MƠ DÂN GIAN", "FOLKLORE DREAM BOOK"), 16, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
-                    useTitleFont: true, anchorMin: new Vector2(0.02f, 0.84f), anchorMax: new Vector2(0.73f, 0.98f));
+                UIBuilder.CreateText("Head", page.transform, GameLocalization.T("SỔ MƠ DÂN GIAN", "FOLKLORE DREAM BOOK"), 12, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
+                    useTitleFont: false, anchorMin: new Vector2(0.03f, 0.835f), anchorMax: new Vector2(0.73f, 0.945f), padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
                 var closeBtn = UIBuilder.CreatePixelButton("CloseBook", page.transform, GameLocalization.T("GẤP SỔ", "CLOSE"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
-                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.74f, 0.84f), new Vector2(0.98f, 0.98f));
-                closeBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                    () => ToggleSideBook(SideBookMode.None), 12, new Vector2(0.74f, 0.835f), new Vector2(0.975f, 0.950f));
                 UIBuilder.EnsureMinTouchTarget(closeBtn.GetComponent<RectTransform>(), 44f, 32f);
 
-                var fRow = UIBuilder.CreateRect("ElementTabs", page.transform, new Vector2(0.02f, 0.70f), new Vector2(0.98f, 0.83f), Vector2.zero, Vector2.zero);
+                var fRow = UIBuilder.CreateRect("ElementTabs", page.transform, new Vector2(0.025f, 0.700f), new Vector2(0.975f, 0.820f), Vector2.zero, Vector2.zero);
                 var hlg = fRow.gameObject.AddComponent<HorizontalLayoutGroup>();
                 hlg.spacing = 3f;
                 hlg.childControlWidth = true;
@@ -292,117 +295,187 @@ namespace Game4h15.Unity
                 {
                     string val = el.Item2;
                     bool sel = _dreamFilterElement == val;
-                    var elBtn = UIBuilder.CreatePixelButton($"El_{el.Item1}", fRow, el.Item1,
+                    UIBuilder.CreatePixelButton($"El_{el.Item1}", fRow, el.Item1,
                         sel ? PixelButtonStyle.RedLacquer : PixelButtonStyle.Wood,
                         sel ? UIPalette.GoldBright : UIPalette.PaperLight,
-                        () => { _dreamFilterElement = val; Refresh(); }, 16);
-                    elBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                        () => { _audio?.PlaySfx("sfx_paper_slide"); _dreamFilterElement = val; _dreamBookPage = 0; Refresh(); }, 12);
                 }
 
-                UIBuilder.CreateScrollContainer("DreamScroll", page.transform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.68f), out var content, transparentBg: true);
-                foreach (var e in _session.DreamBook.Search(_dreamFilterElement))
+                var matched = _session.DreamBook.Search(_dreamFilterElement);
+                bool needsPaging = matched.Count > 6;
+                int perPage = needsPaging ? 5 : 6;
+                int totalPages = Mathf.Max(1, Mathf.CeilToInt(matched.Count / (float)perPage));
+                _dreamBookPage = Mathf.Clamp(_dreamBookPage, 0, totalPages - 1);
+
+                var listArea = UIBuilder.CreateRect("DreamPageRows", page.transform,
+                    new Vector2(0.025f, needsPaging ? 0.165f : 0.035f), new Vector2(0.975f, 0.685f), Vector2.zero, Vector2.zero);
+                var vlg = listArea.gameObject.AddComponent<VerticalLayoutGroup>();
+                vlg.spacing = 2f;
+                vlg.childControlWidth = true;
+                vlg.childControlHeight = true;
+                vlg.childForceExpandWidth = true;
+                vlg.childForceExpandHeight = true;
+
+                var pageEntries = matched.Skip(_dreamBookPage * perPage).Take(perPage).ToList();
+                for (int i = 0; i < pageEntries.Count; i++)
                 {
+                    var e = pageEntries[i];
                     var row = new GameObject($"D_{e.Id}", typeof(RectTransform));
-                    row.transform.SetParent(content, false);
-                    row.AddComponent<LayoutElement>().minHeight = 46f;
-                    row.AddComponent<Image>().color = e.Id % 2 == 0 ? new Color(1f, 1f, 1f, 0.35f) : new Color(0f, 0f, 0f, 0.05f);
+                    row.transform.SetParent(listArea, false);
+                    row.AddComponent<Image>().color = i % 2 == 0 ? new Color(1f, 1f, 1f, 0.36f) : new Color(0f, 0f, 0f, 0.05f);
                     string nums = string.Join(", ", e.LuckyNumbers);
                     var dLoc = GameLocalization.GetDreamLocalized(e);
                     UIBuilder.CreateText("T", row.transform,
-                        $"<b>{dLoc.title}</b> -> <color=#9E1B22><b>{nums}</b></color> ({e.PreferredStation}·{GameLocalization.ElementLabel(e.Element)})",
-                        16, UIPalette.Ink, TextAnchor.MiddleLeft, useTitleFont: false, padding: new Vector2(6f, 2f));
+                        $"<b>{dLoc.title}</b> -> <color=#9E1B22>{nums}</color> ({e.PreferredStation}·{GameLocalization.ElementLabel(e.Element)})",
+                        12, UIPalette.Ink, TextAnchor.MiddleLeft, useTitleFont: false, padding: new Vector2(5f, 0f), allowVerticalOverflow: false);
+                }
+
+                if (needsPaging)
+                {
+                    UIBuilder.CreatePagerBar("DreamPager", page.transform, page.transform,
+                        _dreamBookPage, totalPages, GameLocalization.T("Trang {0}/{1}", "Page {0}/{1}"), UIPalette.Ink,
+                        new Vector2(0.16f, 0.025f), new Vector2(0.84f, 0.148f),
+                        step =>
+                        {
+                            _audio?.PlaySfx("sfx_paper_slide");
+                            _dreamBookPage = Mathf.Clamp(_dreamBookPage + step, 0, totalPages - 1);
+                            Refresh();
+                        }, requireHover: true, blockWhenModalOpen: true);
                 }
             }
             else
             {
                 var draws = _session.TodayDraws.Count > 0 ? _session.TodayDraws : _session.YesterdayDraws;
                 int shownDay = draws != null && draws.Count > 0 ? draws.Values.First().DrawDay : 0;
-                UIBuilder.CreateText("Head", page.transform, GameLocalization.T($"TỜ KẾT QUẢ · NGÀY {shownDay}", $"DRAW RESULTS · DAY {shownDay}"), 16, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
-                    useTitleFont: true, anchorMin: new Vector2(0.02f, 0.84f), anchorMax: new Vector2(0.73f, 0.98f));
+                UIBuilder.CreateText("Head", page.transform, GameLocalization.T($"TỜ KẾT QUẢ · NGÀY {shownDay}", $"DRAW RESULTS · DAY {shownDay}"), 12, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
+                    useTitleFont: false, anchorMin: new Vector2(0.03f, 0.835f), anchorMax: new Vector2(0.73f, 0.945f), padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
                 var closeBtn = UIBuilder.CreatePixelButton("CloseSheet", page.transform, GameLocalization.T("CẤT TỜ", "CLOSE"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
-                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.74f, 0.84f), new Vector2(0.98f, 0.98f));
-                closeBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                    () => ToggleSideBook(SideBookMode.None), 12, new Vector2(0.74f, 0.835f), new Vector2(0.975f, 0.950f));
                 UIBuilder.EnsureMinTouchTarget(closeBtn.GetComponent<RectTransform>(), 44f, 32f);
 
                 if (draws == null || draws.Count == 0 || shownDay <= 0)
                 {
-                    UIBuilder.CreateText("Empty", page.transform, GameLocalization.T("Chưa tới 16:15 hôm nay.", "Waiting for today's 16:15 draw."), 18, UIPalette.InkSoft, TextAnchor.MiddleCenter);
+                    UIBuilder.CreateText("Empty", page.transform, GameLocalization.T("Chưa tới 16:15 hôm nay.", "Waiting for today's 16:15 draw."), 12, UIPalette.InkSoft, TextAnchor.MiddleCenter);
                     return;
                 }
 
-                UIBuilder.CreateScrollContainer("DrawScroll", page.transform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.82f), out var dContent, transparentBg: true);
-                foreach (var kv in draws)
-                {
-                    var d = kv.Value;
-                    var block = new GameObject($"St_{d.StationCode}", typeof(RectTransform));
-                    block.transform.SetParent(dContent, false);
-                    block.AddComponent<LayoutElement>().minHeight = 148f;
-                    block.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.42f);
+                var drawList = draws.Values.ToList();
+                if (string.IsNullOrEmpty(_resultsBookStationTab) || !drawList.Any(x => x.StationCode == _resultsBookStationTab))
+                    _resultsBookStationTab = drawList[0].StationCode;
 
-                    string g4Line1 = string.Join(" · ", d.Prize4.Take(4));
-                    string g4Line2 = string.Join(" · ", d.Prize4.Skip(4));
-                    string stDisp = GameLocalization.StationName(d.StationCode, d.StationName).ToUpperInvariant();
-                    string dayLbl = GameLocalization.T($"Ngày {d.DrawDay}", $"Day {d.DrawDay}");
-                    string jpLbl = GameLocalization.T("ĐB", "JP");
-                    string txt =
-                        $"<color=#9E1B22><b>[{d.StationCode}] {stDisp} ({dayLbl})</b></color>\n" +
-                        $"G8: <b>{d.Prize8}</b> | G7: <b>{d.Prize7}</b> | G5: <b>{d.Prize5}</b>\n" +
-                        $"G6: {string.Join(" · ", d.Prize6)}\n" +
-                        $"G4: {g4Line1}\n    {g4Line2}\n" +
-                        $"G3: {string.Join(" · ", d.Prize3)} | G2: {d.Prize2}\n" +
-                        $"G1: <b>{d.Prize1}</b> | <color=#9E1B22><b>{jpLbl}: {d.SpecialPrize}</b></color>";
-                    UIBuilder.CreateText("Body", block.transform, txt, 16, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
+                var stTabs = UIBuilder.CreateRect("DrawStationTabs", page.transform, new Vector2(0.025f, 0.700f), new Vector2(0.975f, 0.820f), Vector2.zero, Vector2.zero);
+                var shlg = stTabs.gameObject.AddComponent<HorizontalLayoutGroup>();
+                shlg.spacing = 4f;
+                shlg.childControlWidth = true;
+                shlg.childControlHeight = true;
+                shlg.childForceExpandWidth = true;
+                shlg.childForceExpandHeight = true;
+
+                int activeIdx = 0;
+                for (int i = 0; i < drawList.Count; i++)
+                {
+                    var dItem = drawList[i];
+                    string code = dItem.StationCode;
+                    bool sel = code == _resultsBookStationTab;
+                    if (sel) activeIdx = i;
+                    string shortName = GameLocalization.StationName(code, dItem.StationName);
+                    UIBuilder.CreatePixelButton($"DTab_{code}", stTabs, $"[{code}] {shortName}",
+                        sel ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
+                        sel ? UIPalette.Ink : UIPalette.PaperLight,
+                        () => { _audio?.PlaySfx("sfx_paper_slide"); _resultsBookStationTab = code; Refresh(); }, 12);
                 }
+
+                if (drawList.Count > 1)
+                {
+                    var wheel = page.gameObject.AddComponent<MouseWheelPager>();
+                    wheel.RequirePointerHover = true;
+                    wheel.BlockWhenModalOpen = true;
+                    wheel.OnPageStep = step =>
+                    {
+                        int next = Mathf.Clamp(activeIdx + step, 0, drawList.Count - 1);
+                        if (next != activeIdx)
+                        {
+                            _audio?.PlaySfx("sfx_paper_slide");
+                            _resultsBookStationTab = drawList[next].StationCode;
+                            Refresh();
+                        }
+                    };
+                }
+
+                var d = drawList[activeIdx];
+                var card = UIBuilder.CreateRect("StationSlip", page.transform, new Vector2(0.03f, 0.04f), new Vector2(0.97f, 0.680f), Vector2.zero, Vector2.zero);
+                card.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.44f);
+
+                string g4Line1 = string.Join(" · ", d.Prize4.Take(4));
+                string g4Line2 = string.Join(" · ", d.Prize4.Skip(4));
+                string stDisp = GameLocalization.StationName(d.StationCode, d.StationName).ToUpperInvariant();
+                string dayLbl = GameLocalization.T($"Ngày {d.DrawDay}", $"Day {d.DrawDay}");
+                string jpLbl = GameLocalization.T("ĐB", "JP");
+                string txt =
+                    $"<color=#9E1B22>[{d.StationCode}] {stDisp} ({dayLbl})</color>\n" +
+                    $"G8: <b>{d.Prize8}</b>   |   G7: <b>{d.Prize7}</b>   |   G5: <b>{d.Prize5}</b>\n" +
+                    $"G6: {string.Join(" · ", d.Prize6)}\n" +
+                    $"G4: {g4Line1}\n    {g4Line2}\n" +
+                    $"G3: {string.Join(" · ", d.Prize3)}   |   G2: {d.Prize2}\n" +
+                    $"G1: <b>{d.Prize1}</b>   |   <color=#9E1B22>{jpLbl}: {d.SpecialPrize}</color>";
+                UIBuilder.CreateText("Body", card, txt, 12, UIPalette.Ink, TextAnchor.MiddleLeft, padding: new Vector2(8f, 4f), allowVerticalOverflow: false);
             }
         }
 
-        // --- DIEGETIC MORNING PREP DESK ---
+        // --- DIEGETIC MORNING PREP DESK (SINGLE PRINTED NEWSPAPER SHEET — ZERO SCROLLBAR!) ---
         private void BuildDiegeticMorningDesk(bool bookOpen)
         {
             var paper = _session.TodayPaper;
             var news = UIBuilder.CreatePixelBox("MorningNewspaper", _mainMatRoot,
                 new Vector2(0.0f, 0.02f), new Vector2(bookOpen ? 1.0f : 0.68f, 0.98f), PixelBoxStyle.Paper);
 
+            // Clean masthead well below the 5px top paper border so Vietnamese diacritics (Ố, Ó, Ô, ế) NEVER touch the frame!
             UIBuilder.CreateText("PaperHead", news.transform,
                 $"{paper.IssueTitle}  ·  {MorningNewspaperEngine.GetModifierLabel(paper.ActiveModifier)}",
-                16, UIPalette.LacquerRed, TextAnchor.UpperLeft, useTitleFont: true,
-                anchorMin: new Vector2(0.02f, 0.76f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(6f, 2f), allowVerticalOverflow: false);
+                12, UIPalette.LacquerRed, TextAnchor.MiddleLeft, useTitleFont: false,
+                anchorMin: new Vector2(0.025f, 0.815f), anchorMax: new Vector2(0.975f, 0.935f), padding: new Vector2(6f, 0f), allowVerticalOverflow: false);
+
+            var rule = UIBuilder.CreateRect("MastheadRule", news.transform, new Vector2(0.03f, 0.800f), new Vector2(0.97f, 0.806f), Vector2.zero, Vector2.zero);
+            rule.gameObject.AddComponent<Image>().color = new Color(0.55f, 0.38f, 0.24f, 0.38f);
 
             string occultNote = !string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits)
                 ? GameLocalization.T(
-                    $"\n<color=#0B5E4A><b>[!] Đêm qua Ghe Ma thì thầm chiều nay ĐB về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</b></color>",
-                    $"\n<color=#0B5E4A><b>[!] The Ghost Boat whispered today's draw ends in [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</b></color>")
+                    $"\n<color=#0B5E4A>[!] Đêm qua Ghe Ma thì thầm chiều nay ĐB về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</color>",
+                    $"\n<color=#0B5E4A>[!] The Ghost Boat whispered today's draw ends in [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</color>")
                 : "";
             string altarHeading = GameLocalization.T("Khám thờ Ông Địa:", "Earth-God Altar:");
-            string newsBody =
-                $"<b>{paper.LeadHeadline}</b>\n" +
-                $"{paper.ConsequenceBlurb}\n" +
-                $"<i>• {paper.TodayForecastHint}</i>\n" +
-                $"<b>{altarHeading}</b> {_session.Altar.DescribeOmen(_session.Stats.TodayOmen, _session.Stats.ClueDigitHint)}" + occultNote;
+            string newsBody = bookOpen
+                ? $"<b>{paper.LeadHeadline}</b>\n" +
+                  $"<i>• {paper.TodayForecastHint}</i>\n" +
+                  $"<b>{altarHeading}</b> {_session.Altar.DescribeOmen(_session.Stats.TodayOmen, _session.Stats.ClueDigitHint)}" + occultNote
+                : $"<b>{paper.LeadHeadline}</b>\n" +
+                  $"{paper.ConsequenceBlurb}\n" +
+                  $"<i>• {paper.TodayForecastHint}</i>\n" +
+                  $"<b>{altarHeading}</b> {_session.Altar.DescribeOmen(_session.Stats.TodayOmen, _session.Stats.ClueDigitHint)}" + occultNote;
 
-            UIBuilder.CreateScrollContainer("NewsScroll", news.transform, new Vector2(0.02f, bookOpen ? 0.22f : 0.04f), new Vector2(0.98f, 0.75f), out var newsContent, transparentBg: true);
-            var bodyTxt = UIBuilder.CreateText("PaperBody", newsContent, newsBody, 16, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(4f, 2f));
-            bodyTxt.gameObject.AddComponent<LayoutElement>().minHeight = 140f;
+            UIBuilder.CreateText("PaperBody", news.transform, newsBody, 12, UIPalette.Ink, TextAnchor.UpperLeft,
+                anchorMin: new Vector2(0.025f, bookOpen ? 0.215f : 0.045f), anchorMax: new Vector2(0.975f, 0.785f),
+                padding: new Vector2(6f, 2f), allowVerticalOverflow: false);
 
             if (bookOpen)
             {
                 var quickOpen = UIBuilder.CreatePixelButton("QuickOpenShopBtn", news.transform, GameLocalization.T("MỞ SẠP ĐÓN KHÁCH >>", "OPEN STALL >>"), PixelButtonStyle.LeafGreen, Color.white,
                     () => { _audio?.PlaySfx("sfx_ui_click"); _session.OpenKioskForDay(); },
-                    16, new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.20f));
-                UIBuilder.EnsureMinTouchTarget(quickOpen.GetComponent<RectTransform>(), 44f);
+                    12, new Vector2(0.04f, 0.035f), new Vector2(0.96f, 0.195f));
+                UIBuilder.EnsureMinTouchTarget(quickOpen.GetComponent<RectTransform>(), 44f, 34f);
                 return;
             }
 
             var side = UIBuilder.CreatePixelBox("MorningChecklist", _mainMatRoot, new Vector2(0.695f, 0.02f), new Vector2(1.0f, 0.98f), PixelBoxStyle.Wood);
-            UIBuilder.CreateText("H", side.transform, GameLocalization.T("VIỆC ĐẦU NGÀY", "MORNING TASKS"), 16, UIPalette.GoldBright, TextAnchor.UpperCenter,
-                useTitleFont: true, anchorMin: new Vector2(0.04f, 0.80f), anchorMax: new Vector2(0.96f, 0.96f), pixelShadow: true);
+            UIBuilder.CreateText("H", side.transform, GameLocalization.T("VIỆC ĐẦU NGÀY", "MORNING TASKS"), 12, UIPalette.GoldBright, TextAnchor.MiddleCenter,
+                useTitleFont: false, anchorMin: new Vector2(0.04f, 0.815f), anchorMax: new Vector2(0.96f, 0.935f), pixelShadow: true, padding: Vector2.zero, allowVerticalOverflow: false);
 
             var tearBtn = UIBuilder.CreatePixelButton("TearCalBtn", side.transform,
                 _session.Stats.HasTornCalendarToday ? GameLocalization.T("[OK] ĐÃ XÉ TỜ LỊCH", "[OK] CALENDAR TORN") : GameLocalization.T("XÉ LỊCH NGÀY MỚI", "TEAR CALENDAR"),
                 _session.Stats.HasTornCalendarToday ? PixelButtonStyle.Wood : PixelButtonStyle.PaperTag,
                 _session.Stats.HasTornCalendarToday ? UIPalette.MutedGold : UIPalette.Ink,
                 () => { _audio?.PlaySfx("sfx_calendar_tear"); _session.TearCalendar(); },
-                16, new Vector2(0.06f, 0.56f), new Vector2(0.94f, 0.76f));
+                12, new Vector2(0.06f, 0.56f), new Vector2(0.94f, 0.76f));
             tearBtn.interactable = !_session.Stats.HasTornCalendarToday;
 
             var incBtn = UIBuilder.CreatePixelButton("IncenseBtn", side.transform,
@@ -410,12 +483,12 @@ namespace Game4h15.Unity
                 _session.Stats.HasOfferedIncenseToday ? PixelButtonStyle.Wood : PixelButtonStyle.Gold,
                 _session.Stats.HasOfferedIncenseToday ? UIPalette.MutedGold : UIPalette.Ink,
                 () => { _audio?.PlaySfx("sfx_match_incense"); _session.PerformAltarOffering("incense"); },
-                16, new Vector2(0.06f, 0.33f), new Vector2(0.94f, 0.53f));
+                12, new Vector2(0.06f, 0.33f), new Vector2(0.94f, 0.53f));
             incBtn.interactable = !_session.Stats.HasOfferedIncenseToday;
 
             UIBuilder.CreatePixelButton("OpenShopBtn", side.transform, GameLocalization.T("MỞ SẠP ĐÓN KHÁCH >>", "OPEN STALL >>"), PixelButtonStyle.LeafGreen, Color.white,
                 () => { _audio?.PlaySfx("sfx_ui_click"); _session.OpenKioskForDay(); },
-                16, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.28f));
+                12, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.28f));
         }
 
         private void BuildActiveEncounterDesk(bool bookOpen)
@@ -547,7 +620,7 @@ namespace Game4h15.Unity
             UIBuilder.CreateSprite("CustBill", cashZone.transform, new Vector2(0.04f, 0.68f), new Vector2(0.32f, 0.95f), billSprite);
 
             _cashSummaryText = UIBuilder.CreateText("CashSummary", cashZone.transform, "",
-                16, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.34f, 0.64f), anchorMax: new Vector2(0.98f, 0.97f));
+                12, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.34f, 0.64f), anchorMax: new Vector2(0.98f, 0.945f), allowVerticalOverflow: false);
 
             var denomRow = UIBuilder.CreateRect("DenomBills", cashZone.transform, new Vector2(0.03f, 0.31f), new Vector2(0.97f, 0.62f), Vector2.zero, Vector2.zero);
             var dhlg = denomRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -1032,8 +1105,8 @@ namespace Game4h15.Unity
                     $"Sổ giao vé: <b>{sName}</b>  ·  Sáng lấy {seller.ConsignedToday} tờ  ·  Bán được {seller.ConsignedToday - seller.UnsoldToday} tờ  ·  Còn ế <b>{seller.UnsoldToday} tờ</b>",
                     $"Consignment: <b>{sName}</b>  ·  Took {seller.ConsignedToday}  ·  Sold {seller.ConsignedToday - seller.UnsoldToday}  ·  Unsold: <b>{seller.UnsoldToday}</b>")
                 : GameLocalization.T("Chốt sổ người bán dạo", "Street Seller Settlement");
-            UIBuilder.CreateText("Head", mat.transform, header, 18, UIPalette.GoldBright, TextAnchor.MiddleLeft,
-                anchorMin: new Vector2(0.03f, 0.72f), anchorMax: new Vector2(0.97f, 0.96f));
+            UIBuilder.CreateText("Head", mat.transform, header, 12, UIPalette.GoldBright, TextAnchor.MiddleLeft,
+                anchorMin: new Vector2(0.03f, 0.73f), anchorMax: new Vector2(0.97f, 0.940f), allowVerticalOverflow: false);
 
             var grid = UIBuilder.CreateRect("SellerChoices", mat.transform, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.70f), Vector2.zero, Vector2.zero);
             var hlg = grid.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -1074,7 +1147,7 @@ namespace Game4h15.Unity
                 GameLocalization.T(
                     $"<color=#9E1B22><b>TỜ PHƠI GHI SỐ MẬT</b></color>\nĐài: <b>{enc.RequestedStationCode}</b>   ·   Con số: <color=#9E1B22><b>[{enc.RequestedTwoDigits}]</b></color>   ·   Kiểu đánh: <b>{kind}</b>\nTiền xác đặt trên bàn: <b>{SurvivalStats.FormatVnd(enc.RequestedBetStake)}</b>",
                     $"<color=#9E1B22><b>UNDERGROUND BETTING SLIP</b></color>\nStation: <b>{enc.RequestedStationCode}</b>   ·   Digits: <color=#9E1B22><b>[{enc.RequestedTwoDigits}]</b></color>   ·   Type: <b>{kind}</b>\nStake on desk: <b>{SurvivalStats.FormatVnd(enc.RequestedBetStake)}</b>"),
-                18, UIPalette.Ink, TextAnchor.UpperLeft, anchorMin: new Vector2(0.04f, 0.42f), anchorMax: new Vector2(0.96f, 0.95f));
+                12, UIPalette.Ink, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.04f, 0.42f), anchorMax: new Vector2(0.96f, 0.935f), allowVerticalOverflow: false);
 
             UIBuilder.CreatePixelButton("WriteBet", slip.transform, GameLocalization.T("KÉO GẦM BÀN GHI PHƠI & THU TIỀN", "RECORD SECRET BET & TAKE STAKE"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                 () => { _audio?.PlaySfx("sfx_drawer_open"); _session.ResolveLoDeEncounter(true); }, 16, new Vector2(0.04f, 0.08f), new Vector2(0.50f, 0.36f));
@@ -1116,7 +1189,7 @@ namespace Game4h15.Unity
                 GameLocalization.T(
                     $"<color=#FFE47A><b>15:45 TRẢ VÉ Ế</b></color> · Giữ tối đa {GameSessionController.MaxHeldUnsoldTicketsPerDay} tờ (<b>{_selectedHeldIds.Count}/{GameSessionController.MaxHeldUnsoldTicketsPerDay}</b> · {SurvivalStats.FormatVnd(totalHoldCost)}){clueStr}",
                     $"<color=#FFE47A><b>15:45 UNSOLD CUTOFF</b></color> · Keep max {GameSessionController.MaxHeldUnsoldTicketsPerDay} (<b>{_selectedHeldIds.Count}/{GameSessionController.MaxHeldUnsoldTicketsPerDay}</b> · {SurvivalStats.FormatVnd(totalHoldCost)}){clueStr}"),
-                16, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.02f, 0.80f), anchorMax: new Vector2(0.71f, 0.98f));
+                12, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.025f, 0.80f), anchorMax: new Vector2(0.705f, 0.945f), allowVerticalOverflow: false);
 
             var start1615Btn = UIBuilder.CreatePixelButton("Start1615Btn", mat.transform, GameLocalization.T("BẬT ĐÀI 16:15 >>", "START 16:15 RADIO >>"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                 () =>
@@ -1365,8 +1438,8 @@ namespace Game4h15.Unity
                 : (ev.Kind == StreetEventKind.RiverSpiritOldTicket || ev.Kind == StreetEventKind.RiverSpiritFinalVow ? "Sprites/Props/altar_cursed" : "Sprites/Props/newspaper_morning");
 
             UIBuilder.CreateSprite("PropIcon", card.transform, new Vector2(0.03f, 0.20f), new Vector2(0.18f, 0.82f), propSp);
-            UIBuilder.CreateText("EvHead", card.transform, ev.Title.ToUpperInvariant(), 16, UIPalette.GoldBright, TextAnchor.MiddleLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.20f, 0.78f), anchorMax: new Vector2(0.97f, 0.96f));
+            UIBuilder.CreateText("EvHead", card.transform, ev.Title.ToUpperInvariant(), 12, UIPalette.GoldBright, TextAnchor.MiddleLeft,
+                useTitleFont: false, anchorMin: new Vector2(0.20f, 0.79f), anchorMax: new Vector2(0.97f, 0.940f), allowVerticalOverflow: false);
 
             var btns = UIBuilder.CreateRect("Opts", card.transform, new Vector2(0.20f, 0.06f), new Vector2(0.97f, 0.76f), Vector2.zero, Vector2.zero);
             var svlg = btns.gameObject.AddComponent<VerticalLayoutGroup>();

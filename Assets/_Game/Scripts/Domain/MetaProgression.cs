@@ -105,10 +105,12 @@ namespace Game4h15.Domain
             if (GameLocalization.IsEnglish)
             {
                 string scorePart = BestCampaignScore > 0 ? $" · Best Score: {BestCampaignScore:N0}" : "";
-                return $"Endings: {UnlockedEndingIds.Count}/8 · Dreams: {SolvedDreamIds.Count}/30 · Relics: {DiscoveredRelicIds.Count}/15 · VIPs: {MetCameoIds.Count}/15 · Best Day: {HighestDayReached}{scorePart}";
+                return $"Endings: {UnlockedEndingIds.Count}/8 · Dreams: {SolvedDreamIds.Count}/30 · Relics: {DiscoveredRelicIds.Count}/15\n" +
+                       $"VIP Guests: {MetCameoIds.Count}/15 · Best Day: Day {HighestDayReached}{scorePart}";
             }
             string scorePartVi = BestCampaignScore > 0 ? $" · Điểm cao nhất: {BestCampaignScore:N0}" : "";
-            return $"Kết cục: {UnlockedEndingIds.Count}/8 · Sổ Mơ: {SolvedDreamIds.Count}/30 · Vía Quán: {DiscoveredRelicIds.Count}/15 · Khách VIP: {MetCameoIds.Count}/15 · Kỷ lục: Ngày {HighestDayReached}{scorePartVi}";
+            return $"Kết cục: {UnlockedEndingIds.Count}/8 · Sổ Mơ: {SolvedDreamIds.Count}/30 · Vía Quán: {DiscoveredRelicIds.Count}/15\n" +
+                   $"Khách VIP: {MetCameoIds.Count}/15 · Kỷ lục: Ngày {HighestDayReached}{scorePartVi}";
         }
     }
 }

@@ -57,6 +57,7 @@ namespace Game4h15.Tests
             RunTest("37. Bilingual VI/EN Localization Coverage (30 Dreams, 15 Relics, 15 VIPs, 6 Upgrades, 8 Endings)", TestEnglishLocalizationCoverage);
             RunTest("38. Notification Hygiene: Zero Duplicate Startup Toasts, Toast Length Caps & SpeechBubble Bounds", TestNotificationQueueAndLengthGuards);
             RunTest("39. Change-Counting Forensics, Rack Seeding, Relics, Radio 16:15 & Save/Load Integrity", TestChangeCountingAndFinalAuditRegressions);
+            RunTest("40. Unified 12/24/48 Pixel Font, Zero Scrollbars, Symmetric Top Plaques & Quit Guard", TestUnifiedTypographyZeroScrollbarsAndTopSymmetry);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -1312,6 +1313,51 @@ namespace Game4h15.Tests
             g6Loaded.OnRunEndedClearSave += () => cleared = true;
             g6Loaded.TriggerEnding(EndingType.GoodRiverHonor);
             Assert(cleared, "TriggerEnding must fire OnRunEndedClearSave to prevent retry exploits!");
+        }
+
+        private static void TestUnifiedTypographyZeroScrollbarsAndTopSymmetry()
+        {
+            string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
+            string unityDir = Path.Combine(root, "Assets", "_Game", "Scripts", "Unity");
+
+            // 1. Zero ScrollRect / Scrollbar / CreateScrollContainer across all Unity UI scripts!
+            foreach (string file in Directory.GetFiles(unityDir, "*.cs", SearchOption.AllDirectories))
+            {
+                string[] lines = File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string trimmed = lines[i].Trim();
+                    if (trimmed.StartsWith("//")) continue;
+                    Assert(!trimmed.Contains("ScrollRect") && !trimmed.Contains("Scrollbar") && !trimmed.Contains("CreateScrollContainer"),
+                        $"Banned scrollbar component found in {Path.GetFileName(file)}:{i + 1}: {trimmed}");
+                }
+            }
+
+            // 2. AssetRegistry unifies TitleFont, HeadingFont, and BodyFont onto FusionPixel-12px!
+            string assetReg = File.ReadAllText(Path.Combine(unityDir, "AssetRegistry.cs"));
+            Assert(assetReg.Contains("TitleFont => BodyFont") && assetReg.Contains("HeadingFont => BodyFont") && assetReg.Contains("Fonts/FusionPixel-12px"),
+                "AssetRegistry must unify TitleFont, HeadingFont, and BodyFont onto FusionPixel-12px!");
+
+            // 3. UIBuilder strips faux-bold <b> and faux-italic <i> tags cleanly into pixel-crisp <color> spans!
+            string uiBuilder = File.ReadAllText(Path.Combine(unityDir, "UIBuilder.cs"));
+            Assert(uiBuilder.Contains("txt.fontSize = 48;") && uiBuilder.Contains("txt.fontSize = 24;") && uiBuilder.Contains("txt.fontSize = 12;"),
+                "UIBuilder.CreateText must snap strictly to 12 / 24 / 48 integer pixel sizes!");
+
+            // 4. Quit button enabled on UNITY_EDITOR || (!UNITY_WEBGL && !UNITY_IOS) in both Title & Pause Menu!
+            string drawers = File.ReadAllText(Path.Combine(unityDir, "DrawersAndMiniGamesUI.cs"));
+            int quitGuardCount = System.Text.RegularExpressions.Regex.Matches(drawers, @"#if UNITY_EDITOR \|\| \(!UNITY_WEBGL && !UNITY_IOS\)").Count;
+            Assert(quitGuardCount >= 2, $"Expected >= 2 Editor/Desktop Quit button guards in DrawersAndMiniGamesUI.cs, found {quitGuardCount}");
+
+            // 5. Top Roof Bar mirror symmetry & non-overlapping SignboardPlaque / CashPlaque / wide SỔ TAY!
+            string river = File.ReadAllText(Path.Combine(unityDir, "RiverWindowView.cs"));
+            Assert(river.Contains("\"TimePlaque\", root, new Vector2(0.006f, 0.912f), new Vector2(0.312f, 0.994f)"),
+                "TimePlaque must occupy symmetric left wing 0.006..0.312!");
+            Assert(river.Contains("\"SignboardPlaque\", root, new Vector2(0.320f, 0.910f), new Vector2(0.680f, 0.995f)"),
+                "SignboardPlaque must be dead-centered at 0.320..0.680 (center=0.500)!");
+            Assert(river.Contains("\"CashPlaque\", root, new Vector2(0.688f, 0.912f), new Vector2(0.796f, 0.994f)"),
+                "CashPlaque must start at 0.688 (0.008 symmetric gap clear of SignboardPlaque)!");
+            Assert(river.Contains("new Vector2(0.801f, 0.912f), new Vector2(0.881f, 0.994f)"),
+                "LedgerBtn (SỔ TAY) must be 0.080 wide (76.8px) so text never touches borders!");
         }
     }
 }
