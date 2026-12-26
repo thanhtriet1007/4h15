@@ -111,6 +111,10 @@ namespace UnityEngine
 
     public class Behaviour : Component { public bool enabled; }
     public class MonoBehaviour : Behaviour { }
+    public class ScriptableObject : Object
+    {
+        public static ScriptableObject CreateInstance(Type type) => new ScriptableObject();
+    }
 
     public class Transform : Component
     {
@@ -497,5 +501,19 @@ namespace UnityEditor
     {
         public static string[] FindAssets(string filter, string[] folders) => Array.Empty<string>();
         public static string GUIDToAssetPath(string guid) => "";
+        public static bool IsValidFolder(string path) => true;
+        public static string CreateFolder(string parentFolder, string newFolderName) => "";
+        public static T LoadAssetAtPath<T>(string path) where T : Object => default;
+        public static void CreateAsset(Object asset, string path) { }
+        public static void SaveAssets() { }
+    }
+}
+
+namespace UnityEngine.Rendering
+{
+    public class RenderPipelineAsset : ScriptableObject { }
+    public static class GraphicsSettings
+    {
+        public static RenderPipelineAsset defaultRenderPipeline { get; set; }
     }
 }

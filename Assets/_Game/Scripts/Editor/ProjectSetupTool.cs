@@ -1,14 +1,19 @@
 #if UNITY_EDITOR
 using System;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Game4h15.Editor
 {
     [InitializeOnLoad]
     public static class ProjectSetupTool
     {
-        private const string SetupDoneKey = "Game4h15_AutoSetupV3_PixelFonts";
+        private const string SetupDoneKey = "Game4h15_AutoSetupV4_URP2D";
+        private const string UrpSettingsDir = "Assets/_Game/Settings";
+        private const string UrpAssetPath = "Assets/_Game/Settings/URP2D_4h15.asset";
+        private const string UrpRendererPath = "Assets/_Game/Settings/URP2D_4h15_Renderer.asset";
 
         static ProjectSetupTool()
         {
@@ -18,6 +23,7 @@ namespace Game4h15.Editor
                 EditorApplication.delayCall += () =>
                 {
                     ConfigureProjectDefaults();
+                    ConfigureURP2DPipeline();
                     ConfigurePixelFonts();
                     ConfigureAllPixelArtSprites();
                 };
@@ -100,6 +106,83 @@ namespace Game4h15.Editor
                 }
             }
             Debug.Log($"[4h15] Pixel Art & 9-Slice Sprite check complete: updated {updated}/{guids.Length} sprites.");
+        }
+
+        [MenuItem("4h15/4. Enable URP 2D Render Pipeline (Fix Built-In Deprecation)")]
+        public static void ConfigureURP2DPipeline()
+        {
+            if (GraphicsSettings.defaultRenderPipeline != null)
+                return;
+
+            try
+            {
+                if (!AssetDatabase.IsValidFolder(UrpSettingsDir))
+                    AssetDatabase.CreateFolder("Assets/_Game", "Settings");
+
+                var urpAsset = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(UrpAssetPath);
+                if (urpAsset == null)
+                {
+                    Type renderer2DType = FindTypeAcrossAssemblies("UnityEngine.Rendering.Universal.Renderer2DData");
+                    Type urpAssetType = FindTypeAcrossAssemblies("UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset");
+                    Type scriptableRendererDataType = FindTypeAcrossAssemblies("UnityEngine.Rendering.Universal.ScriptableRendererData");
+                    if (renderer2DType == null || urpAssetType == null || scriptableRendererDataType == null)
+                    {
+                        Debug.LogWarning("[4h15] URP 2D package types not loaded yet; skipping URP asset creation.");
+                        return;
+                    }
+
+                    UnityEngine.Object rendererData = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(UrpRendererPath);
+                    if (rendererData == null)
+                    {
+                        rendererData = ScriptableObject.CreateInstance(renderer2DType);
+                        Type ppType = FindTypeAcrossAssemblies("UnityEngine.Rendering.Universal.PostProcessData");
+                        MethodInfo getDefaultPp = ppType?.GetMethod("GetDefaultPostProcessData", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                        if (getDefaultPp != null)
+                        {
+                            object ppData = getDefaultPp.Invoke(null, null);
+                            FieldInfo ppField = renderer2DType.GetField("postProcessData", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                            PropertyInfo ppProp = renderer2DType.GetProperty("postProcessData", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                            if (ppProp != null && ppProp.CanWrite) ppProp.SetValue(rendererData, ppData, null);
+                            else ppField?.SetValue(rendererData, ppData);
+                        }
+
+                        AssetDatabase.CreateAsset(rendererData, UrpRendererPath);
+
+                        Type reloaderType = FindTypeAcrossAssemblies("UnityEngine.Rendering.ResourceReloader");
+                        MethodInfo reloadMethod = reloaderType?.GetMethod("ReloadAllNullIn", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(UnityEngine.Object), typeof(string) }, null);
+                        reloadMethod?.Invoke(null, new object[] { rendererData, "Packages/com.unity.render-pipelines.universal" });
+                    }
+
+                    MethodInfo createMethod = urpAssetType.GetMethod("Create", BindingFlags.Static | BindingFlags.Public, null, new[] { scriptableRendererDataType }, null);
+                    if (createMethod != null)
+                    {
+                        urpAsset = createMethod.Invoke(null, new object[] { rendererData }) as RenderPipelineAsset;
+                        if (urpAsset != null)
+                            AssetDatabase.CreateAsset(urpAsset, UrpAssetPath);
+                    }
+                }
+
+                if (urpAsset != null)
+                {
+                    GraphicsSettings.defaultRenderPipeline = urpAsset;
+                    AssetDatabase.SaveAssets();
+                    Debug.Log($"[4h15] Assigned URP 2D Render Pipeline ({UrpAssetPath}) to GraphicsSettings.defaultRenderPipeline.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[4h15] Could not auto-configure URP 2D pipeline: {ex.Message}");
+            }
+        }
+
+        private static Type FindTypeAcrossAssemblies(string fullTypeName)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType(fullTypeName, throwOnError: false);
+                if (t != null) return t;
+            }
+            return null;
         }
     }
 }
