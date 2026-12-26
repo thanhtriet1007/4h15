@@ -1,3 +1,4 @@
+#pragma warning disable UAL0010, UAL0013 // Pure C# Domain assembly (noEngineReferences: true); Catalog is immutable read-only data.
 using System;
 using System.Collections.Generic;
 using System.Linq;

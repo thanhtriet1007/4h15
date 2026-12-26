@@ -176,12 +176,15 @@ namespace Game4h15.Editor
 
         private static Type FindTypeAcrossAssemblies(string fullTypeName)
         {
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            // Use Unity TypeCache & explicit assembly names instead of AppDomain.GetAssemblies() (fixes Unity 6.7 UAC0005!)
+            foreach (var t in TypeCache.GetTypesDerivedFrom<ScriptableObject>())
             {
-                var t = asm.GetType(fullTypeName, throwOnError: false);
-                if (t != null) return t;
+                if (t.FullName == fullTypeName) return t;
             }
-            return null;
+            return Type.GetType($"{fullTypeName}, Unity.RenderPipelines.Core.Runtime", throwOnError: false)
+                ?? Type.GetType($"{fullTypeName}, Unity.RenderPipelines.Universal.Runtime", throwOnError: false)
+                ?? Type.GetType($"{fullTypeName}, Unity.RenderPipelines.Universal.2D.Runtime", throwOnError: false)
+                ?? Type.GetType(fullTypeName, throwOnError: false);
         }
     }
 }

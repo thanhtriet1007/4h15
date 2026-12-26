@@ -30,6 +30,9 @@ namespace Game4h15.Unity
         }
     }
 
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public class DrawersAndMiniGamesUI : MonoBehaviour
     {
         public static bool IsAnyModalOpen { get; private set; }
@@ -395,7 +398,22 @@ namespace Game4h15.Unity
             UIBuilder.CreateSprite("Icon", card.transform, new Vector2(0.04f, 0.34f), new Vector2(0.34f, 0.89f), "Sprites/UI/title_emblem_pixel");
 
             UIBuilder.CreateText("Logo", card.transform, "4h15", 48, UIPalette.GoldBright, TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.37f, 0.72f), anchorMax: new Vector2(0.84f, 0.95f), pixelShadow: true);
+                useTitleFont: true, anchorMin: new Vector2(0.37f, 0.72f), anchorMax: new Vector2(0.73f, 0.95f), pixelShadow: true);
+
+            // Crisp 1-tap Audio Mute toggle right next to Bilingual Switcher in top-right of Title Board!
+            bool isMuted = _audio != null && _audio.IsMuted;
+            var titleAudioBtn = UIBuilder.CreatePixelButton("TitleAudioBtn", card.transform,
+                isMuted ? GameLocalization.T("IM", "MUTE") : GameLocalization.T("LOA", "SFX"),
+                PixelButtonStyle.Wood, isMuted ? UIPalette.Paper : UIPalette.GoldBright, () =>
+                {
+                    _audio?.ToggleMute();
+                    _onAudioToggled?.Invoke();
+                    OpenTitleScreen();
+                }, 16, new Vector2(0.745f, 0.82f), new Vector2(0.850f, 0.93f));
+            titleAudioBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+            var taLbl = titleAudioBtn.GetComponentInChildren<Text>();
+            if (taLbl != null) taLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UIBuilder.EnsureMinTouchTarget(titleAudioBtn.GetComponent<RectTransform>(), 44f);
 
             // Crisp 1-tap Bilingual Switcher (VI <-> EN) right in top-right of Title Board!
             var langBtn = UIBuilder.CreatePixelButton("TitleLangBtn", card.transform, GameLocalization.IsEnglish ? "VI" : "EN",
@@ -406,6 +424,7 @@ namespace Game4h15.Unity
                     UnitySaveBridge.SaveMeta(_session.Meta);
                     OpenTitleScreen();
                 }, 16, new Vector2(0.86f, 0.82f), new Vector2(0.96f, 0.93f));
+            langBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
             UIBuilder.EnsureMinTouchTarget(langBtn.GetComponent<RectTransform>(), 44f);
 
             UIBuilder.CreateText("SubLogo", card.transform, GameLocalization.T("LỘC ĐỜI BẾN SÔNG", "MEKONG RIVER LOTTERY"), 24, new Color(0.96f, 0.44f, 0.34f, 1f), TextAnchor.UpperLeft,

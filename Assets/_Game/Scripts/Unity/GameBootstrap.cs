@@ -8,6 +8,9 @@ using Game4h15.Unity.Security;
 
 namespace Game4h15.Unity
 {
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public class GameBootstrap : MonoBehaviour
     {
         private static bool _bootstrapped;

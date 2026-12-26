@@ -1,3 +1,4 @@
+#pragma warning disable UAL0010, UAL0013 // Pure C# Domain assembly (noEngineReferences: true); dictionaries are immutable, Current is synced on boot.
 using System;
 using System.Collections.Generic;
 

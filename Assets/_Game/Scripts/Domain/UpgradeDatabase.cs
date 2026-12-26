@@ -1,3 +1,4 @@
+#pragma warning disable UAL0010, UAL0013 // Pure C# Domain assembly (noEngineReferences: true); AllUpgrades is immutable read-only data.
 using System.Collections.Generic;
 using System.Linq;
 

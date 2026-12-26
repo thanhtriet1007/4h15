@@ -4,6 +4,9 @@ using UnityEngine;
 
 namespace Game4h15.Unity
 {
+#if UNITY_6000_7_OR_NEWER
+    [global::Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static class AssetRegistry
     {
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();

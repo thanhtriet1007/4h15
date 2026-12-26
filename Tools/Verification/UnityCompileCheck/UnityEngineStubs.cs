@@ -515,6 +515,10 @@ namespace UnityEditor
         public static void CreateAsset(Object asset, string path) { }
         public static void SaveAssets() { }
     }
+    public static class TypeCache
+    {
+        public static IList<Type> GetTypesDerivedFrom<T>() => Array.Empty<Type>();
+    }
 }
 
 namespace UnityEngine.Rendering

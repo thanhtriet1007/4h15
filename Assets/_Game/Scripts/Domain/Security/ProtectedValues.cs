@@ -1,3 +1,4 @@
+#pragma warning disable UAL0010, UAL0013 // Pure C# Domain assembly (noEngineReferences: true); SecurityTamperBus is reset via GameBootstrap.SubsystemRegistration.
 using System;
 using System.IO;
 using System.Security.Cryptography;
