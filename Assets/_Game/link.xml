@@ -21,6 +21,7 @@
     <type fullname="Game4h15.Unity.DrawersAndMiniGamesUI" preserve="all" />
     <type fullname="Game4h15.Unity.AudioController" preserve="all" />
     <type fullname="Game4h15.Unity.DraggableInspectLens" preserve="all" />
+    <type fullname="Game4h15.Unity.RazorScrubPad" preserve="all" />
     <type fullname="Game4h15.Unity.MobileSafeAreaFitter" preserve="all" />
     <type fullname="Game4h15.Unity.ResponsiveGridFitter" preserve="all" />
   </assembly>
@@ -30,6 +31,7 @@
     <type fullname="UnityEngine.InputSystem.Controls.KeyControl" preserve="all" />
     <type fullname="UnityEngine.InputSystem.UI.InputSystemUIInputModule" preserve="all" />
     <type fullname="UnityEngine.InputSystem.UI.UIPointerBehavior" preserve="all" />
+    <type fullname="UnityEngine.InputSystem.UI.UIPointerType" preserve="all" />
     <type fullname="UnityEngine.InputSystem.UI.ExtendedPointerEventData" preserve="all" />
   </assembly>
 </linker>

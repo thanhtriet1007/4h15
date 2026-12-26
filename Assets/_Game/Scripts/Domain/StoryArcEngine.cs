@@ -238,15 +238,19 @@ namespace Game4h15.Domain
             return new StreetEventData
             {
                 Kind = StreetEventKind.FakeBill500kScam,
-                Title = "Tờ 500 Ngàn Giờ Phà Chạy",
-                SpeakerName = "Khách Vội Lên Phà",
+                Title = GameLocalization.T("Tờ 500 Ngàn Giờ Phà Chạy", "Rushed 500k Bill at Ferry Boarding"),
+                SpeakerName = GameLocalization.T("Khách Vội Lên Phà", "Rushed Ferry Passenger"),
                 PortraitPath = portrait,
-                NarrativeText = "Lấy lẹ giùm tui 10 tờ đài nhà đi chủ quầy! Cầm tờ 500 ngàn thối lẹ tui 400 ngàn nghen, còi phà hú ngoài bến rồi kìa!",
-                HintText = "<i>Tờ 500k đặt gấp đôi trên bàn — rọi Đèn UV soi dây bảo hiểm trước khi thối!</i>",
+                NarrativeText = GameLocalization.T(
+                    "Lấy lẹ giùm tui 10 tờ đài nhà đi chủ quầy! Cầm tờ 500 ngàn thối lẹ tui 400 ngàn nghen, còi phà hú ngoài bến rồi kìa!",
+                    "Quick, grab me 10 home-station tickets! Here's a 500k bill — hurry with my 400k change, the ferry horn is blowing!"),
+                HintText = GameLocalization.T(
+                    "<i>Tờ 500k đặt gấp đôi trên bàn — rọi Đèn UV soi dây bảo hiểm trước khi thối!</i>",
+                    "<i>A folded 500k bill sits on the desk — sweep UV Lamp over the thread before giving change!</i>"),
                 BillIsFake500k = isFake,
-                OptionALabel = "Nhận tiền & thối 400 ngàn tiền lẻ",
-                OptionBLabel = "Đẩy trả tờ tiền, không bán",
-                OptionCLabel = "Giữ chặt tờ tiền & hô Công An bến phà!"
+                OptionALabel = GameLocalization.T("Nhận tiền & thối 400 ngàn tiền lẻ", "Accept bill & give 400k change"),
+                OptionBLabel = GameLocalization.T("Đẩy trả tờ tiền, không bán", "Push bill back & refuse"),
+                OptionCLabel = GameLocalization.T("Giữ chặt tờ tiền & hô Công An bến phà!", "Hold bill & call pier police!")
             };
         }
 

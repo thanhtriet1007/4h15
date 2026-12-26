@@ -57,7 +57,7 @@ namespace Game4h15.Domain
                 for (int i = 0; i < ticketsPerStation; i++)
                 {
                     string digits;
-                    if (seededEndings != null && seedIdx < seededEndings.Count && i < 2)
+                    if (seededEndings != null && seedIdx < seededEndings.Count && i < 3)
                     {
                         string tail = seededEndings[seedIdx++];
                         digits = $"{_rng.Next(0, 10000):0000}{tail}";

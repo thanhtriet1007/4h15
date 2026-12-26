@@ -34,6 +34,7 @@ namespace Game4h15.Domain
 
         public List<TicketData> RackTickets { get; private set; } = new List<TicketData>();
         public List<TicketData> PlayerHeldTickets { get; private set; } = new List<TicketData>();
+        public Dictionary<string, PrizeMatchResult> TodayHeldTicketResults { get; private set; } = new Dictionary<string, PrizeMatchResult>();
         public Dictionary<string, StationDrawResult> TodayDraws { get; private set; } = new Dictionary<string, StationDrawResult>();
         public Dictionary<string, StationDrawResult> YesterdayDraws { get; private set; } = new Dictionary<string, StationDrawResult>();
 
@@ -69,6 +70,7 @@ namespace Game4h15.Domain
         public event Action<List<RelicDefinition>> OnRelicDraftOffered;
         public event Action<EndingType> OnEndingTriggered;
         public event Action OnAutoSaveRequested;
+        public event Action OnRunEndedClearSave;
 
         public GameSessionController(int seed = 415)
         {
@@ -182,23 +184,22 @@ namespace Game4h15.Domain
             int daySeed = unchecked(Stats.RunSeed * 73856093 ^ day * 19349663 ^ (Stats.AscensionLevel + 1) * 83492791);
             _rng = new Random(daySeed);
 
-            Stats.HasOfferedIncenseToday = false;
-            Stats.HasOfferedFruitToday = false;
-            Stats.HasOfferedCoffeeToday = false;
-            Stats.HasTornCalendarToday = false;
-            Stats.HasCraftedFakeToday = false;
-            Stats.HasRolledMorningOmenToday = false;
-            Stats.DailyExactChangeStreak = 0;
-            Stats.DayMistakeCount = 0;
-            Stats.DayPerfectServiceCount = 0;
-            Stats.FortuneTellerHintTail = "";
-
             if (!isRestoredFromSave)
             {
+                Stats.HasOfferedIncenseToday = false;
+                Stats.HasOfferedFruitToday = false;
+                Stats.HasOfferedCoffeeToday = false;
+                Stats.HasTornCalendarToday = false;
+                Stats.HasRolledMorningOmenToday = false;
                 Stats.TodayOccultGuaranteedTwoDigits = Stats.NextDayOccultGuaranteedTwoDigits;
                 Stats.NextDayOccultGuaranteedTwoDigits = "";
                 Underworld.DecayWashedStolenTickets(day);
             }
+            Stats.HasCraftedFakeToday = false;
+            Stats.DailyExactChangeStreak = 0;
+            Stats.DayMistakeCount = 0;
+            Stats.DayPerfectServiceCount = 0;
+            Stats.FortuneTellerHintTail = "";
 
             Clock.ResetToMorning();
             Phase = DayPhase.MorningPrep;
@@ -206,7 +207,10 @@ namespace Game4h15.Domain
             _borrowedSharkTonight = false;
             ActiveEncounter = null;
             PlayerHeldTickets.Clear();
+            TodayHeldTicketResults.Clear();
             TodayDraws.Clear();
+            if (isRestoredFromSave && day > 1 && YesterdayDraws.Count == 0)
+                YesterdayDraws = Lottery.RunDailyDraw(day - 1);
 
             _dayStartMoney = Stats.Money;
             _dayStartKarma = Stats.Karma;
@@ -274,18 +278,19 @@ namespace Game4h15.Domain
             Stats.ClueStationCode = stationsToday[_rng.Next(stationsToday.Count)].Code;
             Stats.ClueDigitHint = $"{_rng.Next(0, 100):00}";
 
-            // Roll daily omen ONCE per morning (offerings boost tomorrow's luck instead of rerolling today!)
-            Altar.EvaluateDailyOmen(Stats, boostBlessing: Relics.Has("bienhoa_altar"));
+            // Roll daily omen ONCE per morning (preserve restored omen & altar state on reload!)
+            if (!isRestoredFromSave || !Stats.HasRolledMorningOmenToday)
+                Altar.EvaluateDailyOmen(Stats, boostBlessing: Relics.Has("bienhoa_altar"));
             Sellers.PrepareMorningConsignment(Weather);
 
             // Generate Morning Newspaper reacting to player's past choices + Rival Market Share + clue!
             TodayPaper = MorningNewspaperEngine.GenerateMorningPaper(day, Stats, Stats.Blackboard, ActiveWeeklyModifier, IsPowerOutageToday);
             Stats.Blackboard.YesterdayMajorEvent = "";
 
+            // Note: ClueDigitHint is seeded onto the LAST slot of ClueStationCode below so it NEVER overwrites Occult/Dream/VIP slots!
             var seededTails = new List<string>();
             if (!string.IsNullOrEmpty(Stats.TodayOccultGuaranteedTwoDigits))
                 seededTails.Add(Stats.TodayOccultGuaranteedTwoDigits);
-            seededTails.Add(Stats.ClueDigitHint);
 
             var dream1 = DreamBook.Entries[(day * 3 + _rng.Next(0, 4)) % DreamBook.Entries.Count];
             var dream2 = DreamBook.Entries[(day * 5 + 7 + _rng.Next(0, 4)) % DreamBook.Entries.Count];
@@ -302,8 +307,8 @@ namespace Game4h15.Domain
 
             int perStation = Stats.HasUpgrade("glass_cabinet") ? 6 : 5;
             RackTickets = Lottery.GenerateDailyRack(day, perStation, seededTails);
-            // Guarantee the advertised ClueStationCode carries today's ClueDigitHint!
-            var clueSlot = RackTickets.FirstOrDefault(t => t.StationCode == Stats.ClueStationCode);
+            // Guarantee the advertised ClueStationCode carries today's ClueDigitHint on its LAST (unseeded) slot!
+            var clueSlot = RackTickets.LastOrDefault(t => t.StationCode == Stats.ClueStationCode);
             if (clueSlot != null && !string.IsNullOrEmpty(Stats.ClueDigitHint) && Stats.ClueDigitHint.Length == 2 && clueSlot.Digits.Length == 6)
                 clueSlot.Digits = clueSlot.Digits.Substring(0, 4) + Stats.ClueDigitHint;
 
@@ -318,7 +323,7 @@ namespace Game4h15.Domain
             float baseSec = isRushHour ? 18f : 28f;
             if (Weather == WeatherType.TropicalRain || IsPowerOutageToday) baseSec -= 2f;
             float ascScale = Math.Max(0.70f, 1.0f - Stats.AscensionLevel * 0.06f);
-            return Math.Max(12f, baseSec * ascScale);
+            return Math.Max(12f, baseSec * ascScale + Relics.GetCustomerPatienceBonusSeconds());
         }
 
         private void BuildDayEncounterQueue(int day, DreamEntry dream1, DreamEntry dream2, ViralCameoDefinition todayCameo = null)
@@ -858,7 +863,9 @@ namespace Game4h15.Domain
                 Stats.Blackboard.YesterdayMajorEvent = timedCameo.BadNewsHeadline;
             }
 
-            string msg = $"{ActiveEncounter.SpeakerName} chờ lâu sốt ruột bỏ sang Sạp Bà Sáu Mập bên kia cầu mua mất rồi!";
+            string msg = GameLocalization.T(
+                $"{ActiveEncounter.SpeakerName} chờ lâu sốt ruột bỏ sang Sạp Bà Sáu Mập bên kia cầu mất rồi!",
+                $"{ActiveEncounter.SpeakerName} lost patience and walked across the bridge to Auntie Sau's stall!");
             _todayHighlights.Add(msg);
             NotifyToast(msg);
             AdvanceToNextDayEncounter();
@@ -1171,8 +1178,12 @@ namespace Game4h15.Domain
                             _todayFraudLoss += 400000;
                             Stats.DayMistakeCount++;
                             Stats.AddMarketShare(-3);
-                            string debtStr = em > 0 ? $" (Nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!)" : "";
-                            msg = $"DÍNH TIỀN GIẢ 500K! Mất trắng 400k tiền thối cho kẻ gian!{debtStr}";
+                            string debtStr = em > 0
+                                ? GameLocalization.T($" (Nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!)", $" (Loan shark +{SurvivalStats.FormatVnd(em)}!)")
+                                : "";
+                            msg = GameLocalization.T(
+                                $"DÍNH TIỀN GIẢ 500K! Mất trắng 400k tiền thối cho kẻ gian!{debtStr}",
+                                $"FAKE 500K BILL! You lost 400k in real change to a scammer!{debtStr}");
                         }
                         else
                         {
@@ -1181,7 +1192,9 @@ namespace Game4h15.Domain
                             Stats.AddReputation(2);
                             Stats.AddMarketShare(2);
                             Stats.DayPerfectServiceCount++;
-                            msg = "Tiền 500k polymer thật! Bán gọn 10 tờ vé & thối tiền chuẩn chỉnh (+35.000đ).";
+                            msg = GameLocalization.T(
+                                "Tiền 500k polymer thật! Bán gọn 10 tờ vé & thối tiền chuẩn chỉnh (+35k).",
+                                "Genuine 500k bill! Sold 10 tickets & gave exact change (+35k).");
                         }
                     }
                     else if (optionIndex == 1)
@@ -1191,14 +1204,18 @@ namespace Game4h15.Domain
                             Stats.AddReputation(4);
                             Stats.AddMarketShare(2);
                             Stats.DayPerfectServiceCount++;
-                            msg = "Tỉnh đòn! Gã cầm tiền giả 500k giật mình chộp lại tờ tiền chạy biến ra bến phà!";
+                            msg = GameLocalization.T(
+                                "Tỉnh đòn! Gã cầm tiền giả 500k giật mình chộp lại tờ tiền chạy biến!",
+                                "Sharp eye! The fake-500k scammer snatched the bill and bolted!");
                         }
                         else
                         {
                             Stats.AddReputation(-6);
                             Stats.AddMarketShare(-4);
                             Stats.DayMistakeCount++;
-                            msg = "Đó là tiền thật! Khách bực bội bỏ sang Sạp Bà Sáu vì bị nghi cầm tiền giả.";
+                            msg = GameLocalization.T(
+                                "Đó là tiền thật! Khách bực bội bỏ sang Sạp Bà Sáu vì bị nghi cầm tiền giả.",
+                                "That bill was real! The insulted customer walked over to Auntie Sau's.");
                         }
                     }
                     else
@@ -1211,7 +1228,9 @@ namespace Game4h15.Domain
                             Stats.AddKarma(6);
                             Stats.AddMarketShare(3);
                             Stats.DayPerfectServiceCount++;
-                            msg = "BẮT TẠI TRẬN TIỀN GIẢ 500K! Công an xã khen ngợi và thưởng nóng 100.000đ!";
+                            msg = GameLocalization.T(
+                                "BẮT TẠI TRẬN TIỀN GIẢ 500K! Công an xã thưởng nóng 100k!",
+                                "CAUGHT A FAKE-500K SCAMMER! Pier police awarded a 100k bounty!");
                         }
                         else
                         {
@@ -1220,7 +1239,12 @@ namespace Game4h15.Domain
                             Stats.AddReputation(-12);
                             Stats.AddMarketShare(-6);
                             Stats.DayMistakeCount++;
-                            msg = "Báo nhầm tiền thật thành tiền giả! Khách làm ầm lên đòi bồi thường 80.000đ danh dự, mất sạch mặt mũi trước bến đò.";
+                            string debtStr = em > 0
+                                ? GameLocalization.T($" (Nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!)", $" (Loan shark +{SurvivalStats.FormatVnd(em)}!)")
+                                : "";
+                            msg = GameLocalization.T(
+                                $"Báo nhầm tiền thật! Phải bồi thường 80k danh dự, mất mặt trước bến đò.{debtStr}",
+                                $"False alarm on a real bill! Paid 80k damages and lost face.{debtStr}");
                         }
                     }
                     break;
@@ -1369,17 +1393,22 @@ namespace Game4h15.Domain
 
         public string SellRackTicketToActiveCustomer(string ticketId)
         {
-            if (ActiveEncounter == null) return "Không có khách đang chờ.";
-            return SellTicketsWithChange(new List<string> { ticketId }, ActiveEncounter.ExpectedChange, elapsedSeconds: 5f);
+            if (ActiveEncounter == null) return GameLocalization.T("Không có khách đang chờ.", "No customer waiting.");
+            long singleTicketChange = Math.Max(0, ActiveEncounter.CashOffered - SurvivalStats.TicketRetailPrice);
+            return SellTicketsWithChange(new List<string> { ticketId }, singleTicketChange, elapsedSeconds: 5f);
         }
 
         public string SellTicketsWithChange(List<string> ticketIds, long changeGiven, float elapsedSeconds = 8f)
         {
             if (ActiveEncounter == null || ActiveEncounter.IsResolved ||
                 (ActiveEncounter.Intent != CustomerIntent.BuyNormalTicket && ActiveEncounter.Intent != CustomerIntent.BuyFromDream))
-                return "Khách hiện tại không mua vé lẻ.";
+                return GameLocalization.T("Khách hiện tại không mua vé lẻ.", "Current customer is not buying tickets.");
             if (ticketIds == null || ticketIds.Count == 0)
-                return "Hãy rút vé từ kẹp đài đặt lên bàn trước khi giao!";
+            {
+                string warn = GameLocalization.T("Hãy rút vé từ kẹp đài đặt lên bàn trước khi giao!", "Pick tickets from the rack before handing over!");
+                NotifyToast(warn);
+                return warn;
+            }
 
             var pickedTickets = new List<TicketData>();
             foreach (var id in ticketIds)
@@ -1388,13 +1417,21 @@ namespace Game4h15.Domain
                 if (found != null && !pickedTickets.Contains(found))
                     pickedTickets.Add(found);
             }
-            if (pickedTickets.Count == 0) return "Không tìm thấy tờ vé trên kệ.";
+            if (pickedTickets.Count == 0)
+            {
+                string warn = GameLocalization.T("Không tìm thấy tờ vé trên kệ.", "Selected ticket no longer on rack.");
+                NotifyToast(warn);
+                OnStateChanged?.Invoke();
+                return warn;
+            }
 
-            foreach (var pt in pickedTickets) RackTickets.Remove(pt);
+            int availableRequestedStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode)
+                ? pickedTickets.Count
+                : RackTickets.Count(t => t.StationCode == ActiveEncounter.RequestedStationCode);
 
-            // Check if ANY picked ticket matches the dream/station (fair when buying 2-3 tickets!)
             int requestedCount = Math.Max(1, ActiveEncounter.TicketsRequestedCount);
-            bool exactTicketCount = pickedTickets.Count == requestedCount;
+            int maxPossiblePick = Math.Min(requestedCount, RackTickets.Count);
+            bool exactTicketCount = pickedTickets.Count == requestedCount || pickedTickets.Count >= maxPossiblePick;
 
             long baseProfit = SurvivalStats.TicketRetailPrice - SurvivalStats.TicketWholesaleCost; // 1,500đ
             if (Stats.HasUpgrade("glass_cabinet")) baseProfit += 450;
@@ -1404,15 +1441,24 @@ namespace Game4h15.Domain
             if (Stats.IsEndlessMode) packProfit = (long)(packProfit * 1.40);
 
             long tip = 0;
-            string msg;
+            string msg = "";
             bool goodMatch = false;
+            bool mistakeRecorded = false;
+            void RecordMistakeOnce()
+            {
+                if (!mistakeRecorded)
+                {
+                    mistakeRecorded = true;
+                    Stats.DayMistakeCount++;
+                }
+            }
 
-            // Evaluate tactile change-counting accuracy / short-changing FIRST so short-changing a VIP Cameo
-            // never accidentally awards their viral praise!
+            // Evaluate tactile change-counting accuracy / short-changing FIRST!
             long expectedChange = Math.Max(0, ActiveEncounter.CashOffered - pickedTickets.Count * SurvivalStats.TicketRetailPrice);
             long clampedChange = Math.Max(0, Math.Min(changeGiven, ActiveEncounter.CashOffered));
             long changeDiff = clampedChange - expectedChange;
             long extraChangeDelta = 0;
+            long stolenChangeProfit = 0;
             bool saleCancelled = false;
             bool shortChangeCaught = false;
             string changeSuffix = "";
@@ -1420,185 +1466,231 @@ namespace Game4h15.Domain
             if (changeDiff < 0)
             {
                 long shorted = Math.Abs(changeDiff);
-                double caughtChance = shorted <= 20000 ? 0.65 : 0.95;
+                // Brazen short-change (>=50k or giving 0 change on a >=20k expected change) is ALWAYS caught!
+                double caughtChance = (shorted >= 50000 || (clampedChange == 0 && expectedChange >= 20000))
+                    ? 1.0
+                    : (shorted > 20000 ? 0.92 : 0.65);
                 shortChangeCaught = _rng.NextDouble() < caughtChance;
                 if (!shortChangeCaught)
                 {
-                    extraChangeDelta = shorted;
+                    stolenChangeProfit = shorted;
                     Stats.DailyExactChangeStreak = 0;
                     Stats.AddKarma(-5);
-                    changeSuffix = $" (Ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!)";
+                    changeSuffix = GameLocalization.T(
+                        $" (Ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!)",
+                        $" (Pocketed {SurvivalStats.FormatVnd(shorted)} short-change!)");
                 }
                 else
                 {
                     saleCancelled = true;
                     Stats.DailyExactChangeStreak = 0;
-                    Stats.DayMistakeCount++;
+                    RecordMistakeOnce();
                     Stats.AddReputation(-12);
                     Stats.AddKarma(-6);
                     Stats.AddMarketShare(-5);
                     long em = Stats.ApplyMandatoryDeduction(50000);
                     _todayFinesAndExpenses += 50000;
-                    changeSuffix = $"BỊ BẮT THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách bỏ sang Sạp Bà Sáu (-50k).";
-                    if (em > 0) changeSuffix += $" (Nợ nóng {SurvivalStats.FormatVnd(em)}!)";
+                    changeSuffix = GameLocalization.T(
+                        $"BỊ BẮT THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách bỏ sang Sạp Bà Sáu (-50k).",
+                        $"CAUGHT SHORT-CHANGING {SurvivalStats.FormatVnd(shorted)}! Customer left for Auntie Sau (-50k).");
+                    if (em > 0)
+                        changeSuffix += GameLocalization.T($" (Nợ nóng {SurvivalStats.FormatVnd(em)}!)", $" (Loan shark +{SurvivalStats.FormatVnd(em)}!)");
                 }
             }
             else if (changeDiff > 0)
             {
+                // Accidental over-change costs cash and breaks streak — NEVER awards Karma!
                 extraChangeDelta = -changeDiff;
                 Stats.DailyExactChangeStreak = 0;
-                Stats.DayMistakeCount++;
-                Stats.AddKarma(1);
-                changeSuffix = $" Bạn thối dư mất {SurvivalStats.FormatVnd(changeDiff)}!";
+                RecordMistakeOnce();
+                changeSuffix = GameLocalization.T(
+                    $" Bạn thối dư mất {SurvivalStats.FormatVnd(changeDiff)}!",
+                    $" You over-changed by {SurvivalStats.FormatVnd(changeDiff)}!");
             }
 
-            if (ActiveEncounter.Intent == CustomerIntent.BuyFromDream)
+            if (saleCancelled)
             {
-                var bestTicket = pickedTickets[0];
-                var bestEval = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, bestTicket);
-                foreach (var pt in pickedTickets.Skip(1))
+                // Cancelled sale: do NOT remove tickets from RackTickets, do NOT award Dream/Normal bonuses!
+                var cancelledCameo = ViralCameoEngine.GetById(ActiveEncounter.CameoId);
+                if (cancelledCameo != null)
                 {
-                    var ev2 = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, pt);
-                    if ((ev2.matchedNumber && ev2.matchedStation && !(bestEval.matchedNumber && bestEval.matchedStation)) ||
-                        (ev2.matchedNumber && !bestEval.matchedNumber))
-                    {
-                        bestTicket = pt;
-                        bestEval = ev2;
-                    }
+                    var locC = GameLocalization.GetCameoLocalized(cancelledCameo);
+                    Meta.RecordCameo(cancelledCameo.Id);
+                    Stats.Blackboard.YesterdayMajorEvent = locC.badNews;
+                    _todayHighlights.Add(locC.badNews);
                 }
-
-                long rawTip = bestEval.matchedNumber && bestEval.matchedStation ? 75000 : (bestEval.matchedNumber ? 35000 : 0);
-                tip = (long)(rawTip * Relics.GetDreamTipMultiplier());
-
-                if (bestEval.matchedNumber && bestEval.matchedStation)
-                {
-                    goodMatch = true;
-                    Meta.RecordSolvedDream(ActiveEncounter.DreamId);
-                    Stats.AddReputation(4);
-                    Stats.AddKarma(2);
-                    Stats.AddMarketShare(2);
-                    msg = $"Đúng chóc Sổ Mơ lại trúng đài! Khách khoái chí gửi thêm {SurvivalStats.FormatVnd(tip)} tiền trà.";
-                }
-                else if (bestEval.matchedNumber)
-                {
-                    goodMatch = true;
-                    Meta.RecordSolvedDream(ActiveEncounter.DreamId);
-                    Stats.AddReputation(2);
-                    Stats.AddKarma(1);
-                    Stats.AddMarketShare(1);
-                    msg = $"Khớp số đuôi [{bestTicket.LastTwoDigits}] trong Sổ Mơ! Khách gật gù gửi thêm {SurvivalStats.FormatVnd(tip)}.";
-                }
-                else
-                {
-                    packProfit = (long)(packProfit * 0.60);
-                    Stats.AddReputation(-4);
-                    Stats.AddMarketShare(-2);
-                    Stats.DayMistakeCount++;
-                    msg = $"Số [{bestTicket.LastTwoDigits}] trật quẻ giấc mơ rồi, khách chê sạp giải mộng dở nên chỉ lấy vài tờ.";
-                }
+                msg = changeSuffix;
             }
             else
             {
-                var primary = pickedTickets[0];
-                var cameo = ViralCameoEngine.GetById(ActiveEncounter.CameoId);
-                if (cameo != null)
+                foreach (var pt in pickedTickets) RackTickets.Remove(pt);
+
+                if (ActiveEncounter.Intent == CustomerIntent.BuyFromDream)
                 {
-                    var locC = GameLocalization.GetCameoLocalized(cameo);
-                    Meta.RecordCameo(cameo.Id);
-                    bool matchedCameoDigits = pickedTickets.Any(t => t.LastTwoDigits == cameo.LuckyTwoDigits);
-                    if (!saleCancelled && matchedCameoDigits && exactTicketCount && (changeDiff == 0 || !shortChangeCaught && changeDiff < 0))
+                    var bestTicket = pickedTickets[0];
+                    var bestEval = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, bestTicket);
+                    foreach (var pt in pickedTickets.Skip(1))
                     {
-                        goodMatch = true;
-                        tip = cameo.ViralTipAmount;
-                        packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
-                        Stats.AddMarketShare(cameo.GoodMarketShareDelta);
-                        Stats.AddReputation(cameo.GoodReputationDelta);
-                        Stats.AddKarma(cameo.GoodKarmaDelta);
-                        if (cameo.GrantsFakeBillImmunity) Stats.FakeBillProtectionDays = 2;
-                        if (cameo.BoostsAllSellersLoyalty && Sellers != null)
+                        var ev2 = DreamBook.EvaluateDreamSale(ActiveEncounter.DreamId, pt);
+                        if ((ev2.matchedNumber && ev2.matchedStation && !(bestEval.matchedNumber && bestEval.matchedStation)) ||
+                            (ev2.matchedNumber && !bestEval.matchedNumber))
                         {
-                            foreach (var sl in Sellers.Sellers)
-                                if (!sl.HasQuit) sl.Loyalty = Math.Min(100, sl.Loyalty + 10);
+                            bestTicket = pt;
+                            bestEval = ev2;
                         }
-                        Stats.Blackboard.YesterdayMajorEvent = locC.goodNews;
-                        _todayHighlights.Add(locC.goodNews);
-                        msg = $"{locC.goodReact} (+{SurvivalStats.FormatVnd(tip)} {GameLocalization.T("tiền lộc VIP", "VIP tip")})";
                     }
-                    else
-                    {
-                        packProfit = packProfit / 2;
-                        Stats.AddMarketShare(cameo.BadMarketShareDelta);
-                        Stats.AddReputation(cameo.BadReputationDelta);
-                        if (!shortChangeCaught) Stats.DayMistakeCount++;
-                        Stats.Blackboard.YesterdayMajorEvent = locC.badNews;
-                        _todayHighlights.Add(locC.badNews);
-                        msg = locC.badReact;
-                    }
-                }
-                else
-                {
-                    bool rightStation = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode) ||
-                                        pickedTickets.Any(t => t.StationCode == ActiveEncounter.RequestedStationCode);
-                    if (rightStation)
+
+                    long rawTip = bestEval.matchedNumber && bestEval.matchedStation ? 75000 : (bestEval.matchedNumber ? 35000 : 0);
+                    tip = (long)(rawTip * Relics.GetDreamTipMultiplier());
+                    if (bestEval.matchedStation)
+                        packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
+
+                    if (bestEval.matchedNumber && bestEval.matchedStation)
                     {
                         goodMatch = true;
-                        packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
-                        Stats.AddReputation(1);
-                        msg = $"Giao gọn {pickedTickets.Count} tờ {primary.StationName}.";
+                        Meta.RecordSolvedDream(ActiveEncounter.DreamId);
+                        Stats.AddReputation(4);
+                        Stats.AddKarma(2);
+                        Stats.AddMarketShare(2);
+                        msg = GameLocalization.T(
+                            $"Đúng chóc Sổ Mơ lại trúng đài! Khách gửi thêm {SurvivalStats.FormatVnd(tip)} tiền trà.",
+                            $"Exact dream & station match! Customer tips {SurvivalStats.FormatVnd(tip)}.");
+                    }
+                    else if (bestEval.matchedNumber)
+                    {
+                        goodMatch = true;
+                        Meta.RecordSolvedDream(ActiveEncounter.DreamId);
+                        Stats.AddReputation(2);
+                        Stats.AddKarma(1);
+                        Stats.AddMarketShare(1);
+                        msg = GameLocalization.T(
+                            $"Khớp số đuôi [{bestTicket.LastTwoDigits}] Sổ Mơ! Khách gửi thêm {SurvivalStats.FormatVnd(tip)}.",
+                            $"Dream tail [{bestTicket.LastTwoDigits}] matched! Customer tips {SurvivalStats.FormatVnd(tip)}.");
                     }
                     else
                     {
-                        packProfit = packProfit / 2;
-                        Stats.AddReputation(-3);
+                        packProfit = (long)(packProfit * 0.60);
+                        Stats.AddReputation(-4);
                         Stats.AddMarketShare(-2);
-                        Stats.DayMistakeCount++;
-                        msg = "Đưa lộn đài khách dặn! Khách càu nhàu chỉ lấy nửa cọc.";
+                        RecordMistakeOnce();
+                        msg = GameLocalization.T(
+                            $"Số [{bestTicket.LastTwoDigits}] trật quẻ giấc mơ rồi, khách chỉ lấy vài tờ.",
+                            $"Tail [{bestTicket.LastTwoDigits}] missed the dream — customer bought fewer tickets.");
                     }
                 }
-            }
-
-            if (!exactTicketCount)
-            {
-                packProfit = packProfit / 2;
-                Stats.AddReputation(-4);
-                Stats.DayMistakeCount++;
-                msg += GameLocalization.T($" (Giao sai số tờ: {pickedTickets.Count}/{requestedCount}!)", $" (Wrong count: {pickedTickets.Count}/{requestedCount}!)");
-            }
-
-            if (shortChangeCaught)
-            {
-                msg = changeSuffix;
-            }
-            else if (!string.IsNullOrEmpty(changeSuffix))
-            {
-                msg += changeSuffix;
-            }
-            else if (changeDiff == 0)
-            {
-                // Exact change streak reward!
-                Stats.DailyExactChangeStreak++;
-                long streakBonus = Stats.DailyExactChangeStreak >= 3 ? 20000 : 10000;
-                extraChangeDelta += streakBonus;
-                if (Stats.DailyExactChangeStreak >= 2) Stats.AddMarketShare(2);
-                if (goodMatch && exactTicketCount) Stats.DayPerfectServiceCount++;
-
-                // Fast-service tip when under patience timer!
-                if (ActiveEncounter.PatienceSeconds > 0f && elapsedSeconds <= ActiveEncounter.PatienceSeconds * 0.45f)
-                {
-                    extraChangeDelta += 15000;
-                    Stats.AddMarketShare(1);
-                    msg += GameLocalization.T(" (+15k nhanh tay!)", " (+15k fast!)");
-                }
-            }
-
-            if (!saleCancelled)
-            {
-                long finalNet = packProfit + tip + extraChangeDelta;
-                if (finalNet >= 0)
-                    Stats.AddMoney(finalNet);
                 else
-                    Stats.ApplyMandatoryDeduction(-finalNet);
-                _todayTicketSalesProfit += finalNet;
+                {
+                    var cameo = ViralCameoEngine.GetById(ActiveEncounter.CameoId);
+                    if (cameo != null)
+                    {
+                        var locC = GameLocalization.GetCameoLocalized(cameo);
+                        Meta.RecordCameo(cameo.Id);
+                        bool matchedCameoDigits = pickedTickets.Any(t => t.LastTwoDigits == cameo.LuckyTwoDigits);
+                        // NEVER reward short-changing a VIP (changeDiff < 0)! Generous over-change (changeDiff >= 0) still satisfies VIP.
+                        bool changeAcceptableForVip = changeDiff >= 0;
+                        if (matchedCameoDigits && exactTicketCount && changeAcceptableForVip)
+                        {
+                            goodMatch = true;
+                            tip = cameo.ViralTipAmount;
+                            packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
+                            Stats.AddMarketShare(cameo.GoodMarketShareDelta);
+                            Stats.AddReputation(cameo.GoodReputationDelta);
+                            Stats.AddKarma(cameo.GoodKarmaDelta);
+                            if (cameo.GrantsFakeBillImmunity) Stats.FakeBillProtectionDays = 2;
+                            if (cameo.BoostsAllSellersLoyalty && Sellers != null)
+                            {
+                                foreach (var sl in Sellers.Sellers)
+                                    if (!sl.HasQuit) sl.Loyalty = Math.Min(100, sl.Loyalty + 10);
+                            }
+                            Stats.Blackboard.YesterdayMajorEvent = locC.goodNews;
+                            _todayHighlights.Add(locC.goodNews);
+                            msg = $"{locC.goodReact} (+{SurvivalStats.FormatVnd(tip)} {GameLocalization.T("tiền lộc VIP", "VIP tip")})";
+                        }
+                        else
+                        {
+                            packProfit = packProfit / 2;
+                            Stats.AddMarketShare(cameo.BadMarketShareDelta);
+                            Stats.AddReputation(cameo.BadReputationDelta);
+                            RecordMistakeOnce();
+                            Stats.Blackboard.YesterdayMajorEvent = locC.badNews;
+                            _todayHighlights.Add(locC.badNews);
+                            msg = locC.badReact;
+                        }
+                    }
+                    else
+                    {
+                        int neededFromStation = Math.Min(pickedTickets.Count, availableRequestedStation);
+                        int matchedStationCount = string.IsNullOrEmpty(ActiveEncounter.RequestedStationCode)
+                            ? pickedTickets.Count
+                            : pickedTickets.Count(t => t.StationCode == ActiveEncounter.RequestedStationCode);
+                        bool rightStation = matchedStationCount >= neededFromStation;
+                        var displayTicket = pickedTickets.FirstOrDefault(t => t.StationCode == ActiveEncounter.RequestedStationCode) ?? pickedTickets[0];
+                        string stName = GameLocalization.StationName(displayTicket.StationCode, displayTicket.StationName);
+                        if (rightStation)
+                        {
+                            goodMatch = true;
+                            packProfit = (long)(packProfit * Relics.GetStationProfitMultiplier());
+                            Stats.AddReputation(1);
+                            msg = GameLocalization.T(
+                                $"Giao gọn {pickedTickets.Count} tờ {stName}.",
+                                $"Handed over {pickedTickets.Count} {stName} ticket(s).");
+                        }
+                        else
+                        {
+                            packProfit = packProfit / 2;
+                            Stats.AddReputation(-3);
+                            Stats.AddMarketShare(-2);
+                            RecordMistakeOnce();
+                            msg = GameLocalization.T(
+                                "Đưa lộn đài khách dặn! Khách càu nhàu chỉ lấy nửa cọc.",
+                                "Wrong station! The grumbling customer only took half.");
+                        }
+                    }
+                }
+
+                if (!exactTicketCount)
+                {
+                    packProfit = packProfit / 2;
+                    Stats.AddReputation(-4);
+                    RecordMistakeOnce();
+                    msg += GameLocalization.T($" (Giao sai số tờ: {pickedTickets.Count}/{requestedCount}!)", $" (Wrong count: {pickedTickets.Count}/{requestedCount}!)");
+                }
+
+                if (!string.IsNullOrEmpty(changeSuffix))
+                {
+                    msg += changeSuffix;
+                }
+                else if (changeDiff == 0 && goodMatch && exactTicketCount)
+                {
+                    // Exact-change streak & fast-service tip ONLY when the customer actually got the right tickets!
+                    Stats.DailyExactChangeStreak++;
+                    long streakBonus = Stats.DailyExactChangeStreak >= 3 ? 20000 : 10000;
+                    extraChangeDelta += streakBonus;
+                    if (Stats.DailyExactChangeStreak >= 2) Stats.AddMarketShare(2);
+                    Stats.DayPerfectServiceCount++;
+
+                    if (ActiveEncounter.PatienceSeconds > 0f && elapsedSeconds <= ActiveEncounter.PatienceSeconds * 0.45f)
+                    {
+                        extraChangeDelta += 15000;
+                        Stats.AddMarketShare(1);
+                        msg += GameLocalization.T(" (+15k nhanh tay!)", " (+15k fast!)");
+                    }
+                }
+
+                long honestNet = packProfit + tip + extraChangeDelta;
+                long totalCashDelta = honestNet + stolenChangeProfit;
+                if (totalCashDelta >= 0)
+                {
+                    Stats.AddMoney(totalCashDelta);
+                }
+                else
+                {
+                    long em = Stats.ApplyMandatoryDeduction(-totalCashDelta);
+                    if (em > 0)
+                        msg += GameLocalization.T($" (Hụt két — vay nóng {SurvivalStats.FormatVnd(em)}!)", $" (Shortfall — loan shark +{SurvivalStats.FormatVnd(em)}!)");
+                }
+                _todayTicketSalesProfit += honestNet;
+                _todayUnderworldNet += stolenChangeProfit;
             }
 
             ActiveEncounter.IsResolved = true;
@@ -1780,19 +1872,26 @@ namespace Game4h15.Domain
             // - Fortune Teller real prophecy guarantees Prize 8 on Station 0.
             // - CurledIncenseLucky + matching today's clue tail grants a sharp 45% blessed chance (25% if non-clue)!
             string blessedTail = "";
+            string blessedStation = Stats.ClueStationCode;
             if (!string.IsNullOrEmpty(Stats.FortuneTellerHintTail))
             {
                 blessedTail = Stats.FortuneTellerHintTail;
+                blessedStation = "";
             }
             else if (Stats.TodayOmen == OmenType.CurledIncenseLucky && PlayerHeldTickets.Count > 0)
             {
                 var clueMatch = PlayerHeldTickets.FirstOrDefault(t => t.LastTwoDigits == Stats.ClueDigitHint);
                 double hitChance = clueMatch != null ? 0.48 : 0.25;
                 if (_rng.NextDouble() < hitChance)
-                    blessedTail = (clueMatch ?? PlayerHeldTickets[0]).LastTwoDigits;
+                {
+                    var blessedTicket = clueMatch ?? PlayerHeldTickets[0];
+                    blessedTail = blessedTicket.LastTwoDigits;
+                    blessedStation = blessedTicket.StationCode;
+                }
             }
 
-            TodayDraws = Lottery.RunDailyDraw(Stats.CurrentDay, Stats.TodayOccultGuaranteedTwoDigits, blessedTail, Stats.ClueStationCode);
+            TodayDraws = Lottery.RunDailyDraw(Stats.CurrentDay, Stats.TodayOccultGuaranteedTwoDigits, blessedTail, blessedStation);
+            TodayHeldTicketResults.Clear();
             Clock.JumpTo(DayClock.DrawMinute);
             Phase = DayPhase.RadioDraw1615;
 
@@ -1816,6 +1915,7 @@ namespace Game4h15.Domain
                         prize.PrizeName = "Giải Bảy (Lư Hương Đá Cổ)";
                         prize.GrossPayout = 200000;
                     }
+                    TodayHeldTicketResults[ht.TicketId] = prize;
 
                     if (prize.IsWinner)
                     {
@@ -2038,10 +2138,14 @@ namespace Game4h15.Domain
         public (bool clean, string report) FinishRaidHidingAndInspect()
         {
             var res = PoliceRaid.RunInspection(Stats, Underworld);
+            if (PoliceRaid.CurrentRaid != null && PoliceRaid.CurrentRaid.LastSoakedLoss > 0)
+                _todayFinesAndExpenses += PoliceRaid.CurrentRaid.LastSoakedLoss;
             NotifyToast(res.inspectionReport);
             if (res.cleanPass)
             {
-                _todayHighlights.Add("Thoát hiểm ngoạn mục trong đợt kiểm tra hành chính của Công An xã.");
+                _todayHighlights.Add(GameLocalization.T(
+                    "Thoát hiểm ngoạn mục trong đợt kiểm tra hành chính của Công An xã.",
+                    "Passed the surprise river-police inspection cleanly."));
                 if (Phase == DayPhase.SellingAndEvents && (ActiveEncounter == null || ActiveEncounter.IsResolved))
                     AdvanceToNextDayEncounter();
             }
@@ -2051,7 +2155,9 @@ namespace Game4h15.Domain
 
         public string ResolveRaidCaughtDecision(string action)
         {
-            var res = PoliceRaid.ResolveCaughtRaid(action, Stats, Relics.GetPolicePenaltyScale());
+            var res = PoliceRaid.ResolveCaughtRaid(action, Stats, Relics.GetPolicePenaltyScale(), Underworld);
+            if (PoliceRaid.CurrentRaid != null && PoliceRaid.CurrentRaid.LastCashPaid > 0)
+                _todayFinesAndExpenses += PoliceRaid.CurrentRaid.LastCashPaid;
             _todayHighlights.Add(res.outcome);
             NotifyToast(res.outcome);
 
@@ -2295,6 +2401,8 @@ namespace Game4h15.Domain
             EndingTitle = GameLocalization.EndingTitle(ending);
             EndingNarrative = GameLocalization.EndingNarrative(ending);
 
+            // Clear active run save on Ending so lost/completed runs (and Daily Challenges) cannot be save-scummed!
+            OnRunEndedClearSave?.Invoke();
             OnEndingTriggered?.Invoke(ending);
             OnStateChanged?.Invoke();
         }

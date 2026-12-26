@@ -252,6 +252,7 @@ namespace Game4h15.Domain
         public long Stake;
         public int DayPlaced;
         public bool Settled;
+        public bool WasSoakedInRaid;
         public long PlayerNetDelta;     // Positive = player won stake, Negative = player paid winner
     }
 

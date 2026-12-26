@@ -45,7 +45,7 @@ namespace Game4h15.Domain
         public static readonly List<RelicDefinition> Catalog = new List<RelicDefinition>
         {
             new RelicDefinition("ancient_dream_book", "Sổ Mơ Đời Cố", RelicArchetype.Dreamer, "Giải Mộng",
-                "Giải trúng Sổ Mơ được khách bo hậu hĩnh hơn hẳn; dễ gặp khách hợp vía hơn mỗi sáng.",
+                "Tự mở sẵn trang Sổ Mơ trong ghi chú khách và tăng mạnh tiền bo khi chọn trúng số mơ.",
                 "Cuốn sổ chép tay mực tím từ thời ông cố, mép giấy thơm mùi giấy dó."),
             new RelicDefinition("bienhoa_altar", "Tượng Ông Địa Men Ngọc", RelicArchetype.Dreamer, "Giải Mộng",
                 "Tăng mạnh điềm Tàn Nhang Cuốn Tròn; khi giữ vé đúng điềm lúc Đại Cát, lộc nhỏ dễ nâng lên Giải Bảy.",
@@ -88,7 +88,7 @@ namespace Game4h15.Domain
                 "Vừa đặt lên mặt bàn đã tự phát sáng vạch lỗi vé cạo sửa & tờ tiền giả 500 ngàn.",
                 "Kính lúp thợ kim hoàn cũ của tiệm vàng Chợ Lớn truyền lại."),
             new RelicDefinition("silver_tongue", "Miệng Lưỡi Cò Bến Phà", RelicArchetype.Grifter, "Cò Bến Phà",
-                "Khách ngã giá kiên nhẫn hơn hẳn khi kỳ kèo, dễ ép được giá hời về tay.",
+                "Khách đứng mua & ngã giá đều kiên nhẫn lâu hơn hẳn (+6 giây chờ quầy, dễ ép giá hời).",
                 "Nói ngọt như mía lùi, dụ khách gật đầu trước khi kịp đếm tiền."),
             new RelicDefinition("quick_hands", "Tay Nhanh Hơn Mắt", RelicArchetype.Grifter, "Cò Bến Phà",
                 "Thêm thời gian phản xạ khi tráo tờ vé trúng hoặc chộp cổ tay tụi dàn cảnh móc vé.",
@@ -156,10 +156,12 @@ namespace Game4h15.Domain
         public float GetCounterfeitGreenZoneScale() => Has("japanese_razor") ? 1.65f : 1.0f;
         public float GetReactionBonusSeconds() => Has("quick_hands") ? 1.3f : 0f;
         public int GetHagglePatienceBonus() => Has("silver_tongue") ? 35 : 0;
+        public float GetCustomerPatienceBonusSeconds() => Has("silver_tongue") ? 6f : 0f;
         public float GetLoDeHedgeRatio() => Has("double_bottom_ledger") ? 0.5f : 0f;
         public int GetMaxOccultPactsBeforeCurse() => Has("ghost_pact_beads") ? 4 : 3;
         public bool NegatesPowerOutage() => Has("antique_oil_lamp");
         public bool AutoDetectsCounterfeitAndFakeBill() => Has("triple_loupe");
+        public bool AutoDetectsFake500kBill() => Has("triple_loupe") || Has("antique_oil_lamp");
 
         public double GetOccultHeldWinChance(int karma)
         {

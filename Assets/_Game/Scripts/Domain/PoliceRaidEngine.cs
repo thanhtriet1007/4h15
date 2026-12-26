@@ -14,6 +14,8 @@ namespace Game4h15.Domain
         public string InspectorLine;
         public bool Resolved;
         public bool TriggeredArrestEnding;
+        public long LastSoakedLoss;
+        public long LastCashPaid;
     }
 
     public class PoliceRaidEngine
@@ -124,6 +126,7 @@ namespace Game4h15.Domain
                     soakedLoss += underworld.DamageUnsettledLoDeFromWater(stats);
                 }
             }
+            CurrentRaid.LastSoakedLoss = soakedLoss;
 
             if (CurrentRaid.FoundEvidence.Count == 0)
             {
@@ -146,11 +149,12 @@ namespace Game4h15.Domain
             return (false, CurrentRaid.InspectorLine);
         }
 
-        public (bool arrested, string outcome) ResolveCaughtRaid(string action, SurvivalStats stats, float penaltyScale = 1.0f)
+        public (bool arrested, string outcome) ResolveCaughtRaid(string action, SurvivalStats stats, float penaltyScale = 1.0f, UnderworldEngine underworld = null)
         {
             if (CurrentRaid == null || !CurrentRaid.IsActive)
                 return (false, "");
 
+            CurrentRaid.LastCashPaid = 0;
             // action: "bribe", "fine", "surrender"
             int severity = Math.Max(1, CurrentRaid.FoundEvidence.Count);
             long fineAmount = (long)(2000000 * severity * penaltyScale);
@@ -163,7 +167,9 @@ namespace Game4h15.Domain
                     CurrentRaid.TriggeredArrestEnding = true;
                     CurrentRaid.Resolved = true;
                     CurrentRaid.IsActive = false;
-                    return (true, "Bạn không đủ tiền 'bồi dưỡng' mà còn định hối lộ cán bộ — BỊ CÒNG TAY ĐƯA THẲNG VỀ ĐỒN!");
+                    return (true, GameLocalization.T(
+                        "Bạn không đủ tiền 'bồi dưỡng' mà còn định hối lộ cán bộ — BỊ CÒNG TAY ĐƯA THẲNG VỀ ĐỒN!",
+                        "Not enough cash to bribe an officer — HANDCUFFED AND TAKEN TO THE STATION!"));
                 }
 
                 // Bribe succeeds 65% of the time if heat < 80; fails if heat is extreme!
@@ -171,19 +177,24 @@ namespace Game4h15.Domain
                 if (accepted)
                 {
                     stats.TrySpend(bribeAmount);
+                    CurrentRaid.LastCashPaid = bribeAmount;
                     stats.AddHeat(-10);
                     stats.AddKarma(-12);
                     stats.TimesBribedPolice++;
                     CurrentRaid.Resolved = true;
                     CurrentRaid.IsActive = false;
-                    return (false, $"Bạn kín đáo nhét phong bì {SurvivalStats.FormatVnd(bribeAmount)} ('mời mấy anh ly cà phê'). Họ làm lơ bỏ qua lần này!");
+                    return (false, GameLocalization.T(
+                        $"Bạn kín đáo nhét phong bì {SurvivalStats.FormatVnd(bribeAmount)} ('mời mấy anh ly cà phê'). Họ làm lơ bỏ qua lần này!",
+                        $"You slipped an envelope of {SurvivalStats.FormatVnd(bribeAmount)} ('coffee money'). They looked the other way this time!"));
                 }
                 else
                 {
                     CurrentRaid.TriggeredArrestEnding = true;
                     CurrentRaid.Resolved = true;
                     CurrentRaid.IsActive = false;
-                    return (true, "ĐỤNG CÁN BỘ CỨNG! Trung Úy Hùng quát lớn: 'Anh dám hối lộ người thi hành công vụ à?! Còng tay lại!'");
+                    return (true, GameLocalization.T(
+                        "ĐỤNG CÁN BỘ CỨNG! Trung Úy Hùng quát lớn: 'Anh dám hối lộ người thi hành công vụ à?! Còng tay lại!'",
+                        "HONEST OFFICER! Lt. Hung barks: 'Trying to bribe an officer?! Cuff them!'"));
                 }
             }
 
@@ -194,22 +205,48 @@ namespace Game4h15.Domain
                     CurrentRaid.TriggeredArrestEnding = true;
                     CurrentRaid.Resolved = true;
                     CurrentRaid.IsActive = false;
-                    return (true, "Tang vật đường dây quá nghiêm trọng, không thể chỉ phạt hành chính — BỊ KHỞI TỐ TẠM GIAM!");
+                    return (true, GameLocalization.T(
+                        "Tang vật đường dây quá nghiêm trọng, không thể chỉ phạt hành chính — BỊ KHỞI TỐ TẠM GIAM!",
+                        "Too much syndicate evidence for a fine — ARRESTED AND DETAINED!"));
                 }
 
                 long emergency = stats.ApplyMandatoryDeduction(fineAmount);
+                CurrentRaid.LastCashPaid = fineAmount;
                 stats.AddHeat(-12);
                 stats.AddMarketShare(-6);
+
+                // Confiscate actually discovered contraband!
+                if (underworld != null)
+                {
+                    if (CurrentRaid.FoundEvidence.Contains(ContrabandKind.SwappedTicket))
+                        underworld.StolenTicketsWaitingWash.Clear();
+                    if (CurrentRaid.FoundEvidence.Contains(ContrabandKind.LoDeNotebook))
+                    {
+                        foreach (var b in underworld.ActiveLoDeBets.Where(x => !x.Settled && x.DayPlaced == stats.CurrentDay))
+                        {
+                            b.Settled = true;
+                            b.WasSoakedInRaid = true;
+                            b.PlayerNetDelta = 0;
+                        }
+                    }
+                }
+
                 CurrentRaid.Resolved = true;
                 CurrentRaid.IsActive = false;
-                string debtNote = emergency > 0 ? $" Không đủ tiền nộp phạt phải chạy qua Anh Hai vay nóng {SurvivalStats.FormatVnd(emergency)}!" : "";
-                return (false, $"Bạn cúi đầu nộp phạt hành chính {SurvivalStats.FormatVnd(fineAmount)} và bị tịch thu tang vật.{debtNote}");
+                string debtNote = emergency > 0
+                    ? GameLocalization.T($" (Vay nóng Anh Hai {SurvivalStats.FormatVnd(emergency)}!)", $" (Loan shark +{SurvivalStats.FormatVnd(emergency)}!)")
+                    : "";
+                return (false, GameLocalization.T(
+                    $"Bạn nộp phạt {SurvivalStats.FormatVnd(fineAmount)} và bị tịch thu tang vật.{debtNote}",
+                    $"Paid {SurvivalStats.FormatVnd(fineAmount)} fine; contraband confiscated.{debtNote}"));
             }
 
             CurrentRaid.TriggeredArrestEnding = true;
             CurrentRaid.Resolved = true;
             CurrentRaid.IsActive = false;
-            return (true, "Bạn buông xuôi ký biên bản nhận tội và theo vỏ lãi Công An rời bến sông...");
+            return (true, GameLocalization.T(
+                "Bạn buông xuôi ký biên bản nhận tội và theo vỏ lãi Công An rời bến sông...",
+                "You signed the confession and boarded the police riverboat..."));
         }
 
         public static string FormatContraband(ContrabandKind kind)

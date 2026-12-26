@@ -170,6 +170,8 @@ namespace UnityEngine
     public class AudioSource : Behaviour
     {
         public bool loop;
+        public bool mute;
+        public bool isPlaying => false;
         public float volume;
         public AudioClip clip;
         public void Play() { }
@@ -227,6 +229,7 @@ namespace UnityEngine
         public static bool HasKey(string k) => false;
         public static string GetString(string k) => "";
         public static void SetString(string k, string v) { }
+        public static void DeleteKey(string k) { }
         public static void Save() { }
     }
     public static class JsonUtility
@@ -370,6 +373,10 @@ namespace UnityEngine.UI
     {
         public enum FitMode { Unconstrained, MinSize, PreferredSize }
         public FitMode verticalFit;
+    }
+    public static class LayoutRebuilder
+    {
+        public static void ForceRebuildLayoutImmediate(RectTransform layoutRoot) { }
     }
     public class CanvasScaler : Behaviour
     {

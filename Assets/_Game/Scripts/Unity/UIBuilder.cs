@@ -372,15 +372,21 @@ namespace Game4h15.Unity
         }
 
         /// <summary>
-        /// Ensures compact buttons still meet Apple/Android 44pt ergonomic hit-target minimums
+        /// Ensures compact buttons still meet Apple/Android ergonomic hit-target minimums
         /// via an invisible raycast pad child without distorting crisp pixel art visuals.
+        /// Use separate minWidth / minHeight on vertically stacked rows so hit pads never steal adjacent button taps!
         /// </summary>
         public static void EnsureMinTouchTarget(RectTransform rt, float minCanvasSize = 44f)
         {
+            EnsureMinTouchTarget(rt, minCanvasSize, minCanvasSize);
+        }
+
+        public static void EnsureMinTouchTarget(RectTransform rt, float minWidth, float minHeight)
+        {
             if (rt == null) return;
             var padRt = CreateRect("TouchHitPad", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-minCanvasSize * 0.5f, -minCanvasSize * 0.5f),
-                new Vector2(minCanvasSize * 0.5f, minCanvasSize * 0.5f));
+                new Vector2(-minWidth * 0.5f, -minHeight * 0.5f),
+                new Vector2(minWidth * 0.5f, minHeight * 0.5f));
             var img = padRt.gameObject.AddComponent<Image>();
             img.color = Color.clear;
             img.raycastTarget = true;

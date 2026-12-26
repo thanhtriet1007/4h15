@@ -59,6 +59,7 @@ namespace Game4h15.Domain
         {
             long totalPayoutToWinners = 0;
             long totalStakesCollected = 0;
+            long totalHedgeCuts = 0;
             var logs = new List<string>();
 
             foreach (var bet in ActiveLoDeBets.Where(b => !b.Settled && b.DayPlaced == stats.CurrentDay))
@@ -96,13 +97,17 @@ namespace Game4h15.Domain
                 else
                 {
                     long hedgeCut = hedgeRatio > 0f ? (long)(bet.Stake * 0.25) : 0;
-                    if (hedgeCut > 0) stats.ApplyMandatoryDeduction(hedgeCut);
+                    if (hedgeCut > 0)
+                    {
+                        stats.ApplyMandatoryDeduction(hedgeCut);
+                        totalHedgeCuts += hedgeCut;
+                    }
                     bet.PlayerNetDelta = bet.Stake - hedgeCut;
                     logs.Add($"Lô đề êm ru: {bet.CustomerName} đánh {bet.TwoDigits} trật lất — Bạn ăn {SurvivalStats.FormatVnd(bet.PlayerNetDelta)}.");
                 }
             }
 
-            return (totalStakesCollected - totalPayoutToWinners, logs);
+            return (totalStakesCollected - totalPayoutToWinners - totalHedgeCuts, logs);
         }
 
         // --- 2. ĐƯỜNG DÂY LÀM GIẢ / CẠO SỬA VÉ SỐ (LÃO BẢY DAO LAM) ---
@@ -200,6 +205,7 @@ namespace Game4h15.Domain
             foreach (var b in ActiveLoDeBets.Where(x => !x.Settled && x.DayPlaced == stats.CurrentDay))
             {
                 b.Settled = true;
+                b.WasSoakedInRaid = true;
                 b.PlayerNetDelta = -(long)(b.Stake * 0.40);
             }
             return loss;

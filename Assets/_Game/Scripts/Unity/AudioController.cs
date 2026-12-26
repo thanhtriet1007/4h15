@@ -35,10 +35,28 @@ namespace Game4h15.Unity
             SetAmbientForWeather(WeatherType.Clear, false);
         }
 
+        /// <summary>
+        /// WebGL browsers suspend WebAudio until the first user gesture, dropping Awake() Play() calls.
+        /// Calling this on any click/SFX resumes BGM & river ambient cleanly on Chrome, Safari, Firefox & Edge!
+        /// </summary>
+        public void EnsureLoopsPlayingAfterUserGesture()
+        {
+            if (IsMuted) return;
+            if (_bgmSource != null && _bgmSource.clip != null && !_bgmSource.isPlaying)
+                _bgmSource.Play();
+            if (_ambientSource != null && _ambientSource.clip != null && !_ambientSource.isPlaying)
+                _ambientSource.Play();
+        }
+
         public void ToggleMute()
         {
             IsMuted = !IsMuted;
             AudioListener.volume = IsMuted ? 0f : 1f;
+            if (_bgmSource != null) _bgmSource.mute = IsMuted;
+            if (_ambientSource != null) _ambientSource.mute = IsMuted;
+            if (_sfxSource != null) _sfxSource.mute = IsMuted;
+            if (!IsMuted)
+                EnsureLoopsPlayingAfterUserGesture();
         }
 
         public void SetAmbientForWeather(WeatherType weather, bool isNight)
@@ -51,19 +69,26 @@ namespace Game4h15.Unity
             else
                 key = "Audio/amb_river_day";
 
-            if (_currentAmbientKey == key) return;
+            if (_currentAmbientKey == key)
+            {
+                if (!IsMuted && _ambientSource != null && _ambientSource.clip != null && !_ambientSource.isPlaying)
+                    _ambientSource.Play();
+                return;
+            }
             _currentAmbientKey = key;
 
             var clip = AssetRegistry.LoadAudio(key);
             if (clip != null && _ambientSource != null)
             {
                 _ambientSource.clip = clip;
+                _ambientSource.mute = IsMuted;
                 _ambientSource.Play();
             }
         }
 
         public void PlaySfx(string clipName, float volumeScale = 1f)
         {
+            EnsureLoopsPlayingAfterUserGesture();
             if (IsMuted || _sfxSource == null) return;
             var clip = AssetRegistry.LoadAudio("Audio/" + clipName);
             if (clip != null)

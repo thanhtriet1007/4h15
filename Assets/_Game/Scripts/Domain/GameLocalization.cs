@@ -134,7 +134,7 @@ namespace Game4h15.Domain
             if (!IsEnglish || r == null) return (r?.Name ?? "", r?.TagVietnamese ?? "", r?.MechanicalEffect ?? "", r?.FlavorLine ?? "");
             switch (r.Id)
             {
-                case "ancient_dream_book": return ("Heirloom Dream Book", "Dreamer", "Greatly boosts tips on dream matches; lucky dreamers visit more often.", "Hand-copied in violet ink by your great-grandfather on Mulberry paper.");
+                case "ancient_dream_book": return ("Heirloom Dream Book", "Dreamer", "Auto-opens the matching Dream Book page in customer cues & greatly boosts dream tips.", "Hand-copied in violet ink by your great-grandfather on Mulberry paper.");
                 case "bienhoa_altar": return ("Jade Earth-God Statue", "Dreamer", "Greatly boosts Lucky Incense omens; lucky 8th Prize held tickets upgrade to 7th Prize.", "Emerald-glazed smile that every passing floating-market boat bows to.");
                 case "generous_tea_pot": return ("Kindred Iced-Tea Pot", "Dreamer", "Calms drunk troublemakers for free; your kiosk's goodwill spreads daily.", "Always chilled on the corner counter for ferrymen and fruit peddlers.");
                 case "double_bottom_ledger": return ("False-Bottom Ledger", "Syndicate", "Splits half of underground betting payout risk with Big Brother (in exchange for a cut).", "Tea-tab ledger on top; peel the cardboard floor to reveal secret slips.");
@@ -147,7 +147,7 @@ namespace Game4h15.Domain
                 case "antique_oil_lamp": return ("Duck-Egg Oil Lamp", "Occult", "Keeps your stall lit during storm blackouts & instantly reveals Ghost Money and fake bills.", "Its tiny wick burns emerald whenever a cold wind blows upstream.");
                 case "ghost_pact_beads": return ("River-Mists Rosary", "Occult", "Endures one extra Occult Pact before losing your soul; softens spirit backlash.", "Eighteen dark wooden beads fished out beneath the old ferry pilings.");
                 case "triple_loupe": return ("Triplet Brass Loupe", "Grifter", "Instantly highlights scraped/glued ticket flaws & fake 500k bills on the desk.", "A Cholon goldsmith's vintage loupe passed down through three owners.");
-                case "silver_tongue": return ("Ferry Broker's Tongue", "Grifter", "Negotiation partners stay patient much longer while you squeeze better deals.", "Sweet as sugarcane — customers nod before they finish counting.");
+                case "silver_tongue": return ("Ferry Broker's Tongue", "Grifter", "Counter buyers & haggle partners stay patient much longer (+6s counter timer & easier deals).", "Sweet as sugarcane — customers nod before they finish counting.");
                 case "quick_hands": return ("Sleight of Hand", "Grifter", "Grants extra reaction time when swapping tickets or catching snatch-thieves.", "Riffles a hundred-ticket stack one-handed without dropping a single slip.");
                 default: return (r.Name, r.TagVietnamese, r.MechanicalEffect, r.FlavorLine);
             }
@@ -212,7 +212,7 @@ namespace Game4h15.Domain
                 "Viewers debate Ring-Light Queen's lukewarm review of 4h15 Stall's counter service!") },
             { "cameo_nu_game_thu", ("Cat-Ear Pro Gamer", "Cast-Iron Pan Ace",
                 "Yo boss! Just finished ranked and took the squad to the river orchards. Hunt me down <b>2 tickets</b> ending in <b>[00]</b> for final-circle luck!",
-                "<i>Pink cat-ear headset &amp; pan charm — 100k VND.</i>",
+                "<i>Pink cat-ear headset & pan charm — 100k VND.</i>",
                 "Cat-Ear Pro beams: 'Absolute clutch! Bringing the whole squad by boat next weekend!'",
                 "Cat-Ear Pro pouts: 'Aww you missed [00] — knocked out before the final circle!'",
                 "Local gamers flock to take photos at 4h15 Stall after Cat-Ear Pro's rave post!",
@@ -226,7 +226,7 @@ namespace Game4h15.Domain
                 "Golden Chopsticks mentions a slight counter slip-up to the town billiards crew.") },
             { "cameo_ong_hoang_nhac", ("King of Sequins", "Spotlight Crooner",
                 "Darling, a river breeze without a little glamour is a crime! Pick me <b>3 dazzling tickets</b> ending in <b>[99]</b> — after tonight's fair show I'll treat the whole village!",
-                "<i>Silver hair streak, sequined blazer &amp; scarf — 200k VND.</i>",
+                "<i>Silver hair streak, sequined blazer & scarf — 200k VND.</i>",
                 "King of Sequins twirls his scarf: 'Bravo! Small stall, grand star quality — keep a little coffee tip!'",
                 "King of Sequins adjusts his collar: 'Off-beat counting, dear — stay on rhythm!'",
                 "Village fair cheers explode as King of Sequins shouts out 4h15 Stall on stage!",
@@ -282,7 +282,7 @@ namespace Game4h15.Domain
                 "Number Seven walks off shaking his head over undisciplined counter speed.") },
             { "cameo_du_khach_kinh_tron", ("Round-Glasses Traveler", "Sakura Tourist",
                 "Hello! I flew in to photograph the Mekong floating market on vintage film. Heard <b>[39]</b> sounds like 'thank you' AND means Wealth God — please pick me <b>2 tickets</b>!",
-                "<i>Straw hat, round gold glasses &amp; film camera — 100k VND.</i>",
+                "<i>Straw hat, round gold glasses & film camera — 100k VND.</i>",
                 "Traveler snaps a film photo and bows: 'San-kyuu! Thank you so much, this river is magical!'",
                 "Traveler adjusts her round glasses: 'Oh... looks like we missed [39], what a pity!'",
                 "Photo spread '4:15 Sunset on the Mekong' by Round-Glasses Traveler graces a travel magazine cover!",

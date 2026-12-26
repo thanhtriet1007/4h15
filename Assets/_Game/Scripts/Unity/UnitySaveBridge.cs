@@ -60,6 +60,20 @@ namespace Game4h15.Unity
             SaveMeta(session.Meta);
         }
 
+        public static void ClearRunSave()
+        {
+            try { if (File.Exists(RunFilePath)) File.Delete(RunFilePath); } catch { }
+            try { if (File.Exists(RunFilePath + ".bak")) File.Delete(RunFilePath + ".bak"); } catch { }
+            try { if (File.Exists(LegacyRunFilePath)) File.Delete(LegacyRunFilePath); } catch { }
+            try
+            {
+                if (PlayerPrefs.HasKey(WebGlRunKey)) PlayerPrefs.DeleteKey(WebGlRunKey);
+                if (PlayerPrefs.HasKey(LegacyWebGlRunKey)) PlayerPrefs.DeleteKey(LegacyWebGlRunKey);
+                PlayerPrefs.Save();
+            }
+            catch { }
+        }
+
         public static bool TryLoad(GameSessionController session)
         {
             if (session == null) return false;
@@ -177,7 +191,7 @@ namespace Game4h15.Unity
             {
                 if (PlayerPrefs.HasKey(legacyPrefKey))
                 {
-                    PlayerPrefs.SetString(legacyPrefKey, "");
+                    PlayerPrefs.DeleteKey(legacyPrefKey);
                     PlayerPrefs.Save();
                 }
             }

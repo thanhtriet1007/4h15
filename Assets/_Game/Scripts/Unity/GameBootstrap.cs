@@ -21,6 +21,7 @@ namespace Game4h15.Unity
 
         private Action<string> _onToastHandler;
         private Action _onAutoSaveHandler;
+        private Action _onRunEndedClearSaveHandler;
         private Action<PoliceRaidState> _onPoliceRaidHandler;
         private Action<HaggleSession> _onHaggleHandler;
         private Action<List<RelicDefinition>> _onRelicDraftHandler;
@@ -73,6 +74,7 @@ namespace Game4h15.Unity
                 _session.OnStateChanged -= HandleStateChanged;
                 if (_onToastHandler != null) _session.OnToastMessage -= _onToastHandler;
                 if (_onAutoSaveHandler != null) _session.OnAutoSaveRequested -= _onAutoSaveHandler;
+                if (_onRunEndedClearSaveHandler != null) _session.OnRunEndedClearSave -= _onRunEndedClearSaveHandler;
                 if (_onPoliceRaidHandler != null) _session.OnPoliceRaidTriggered -= _onPoliceRaidHandler;
                 if (_onHaggleHandler != null) _session.OnHaggleStarted -= _onHaggleHandler;
                 if (_onRelicDraftHandler != null) _session.OnRelicDraftOffered -= _onRelicDraftHandler;
@@ -91,6 +93,10 @@ namespace Game4h15.Unity
                 cam.backgroundColor = UIPalette.WoodDark;
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 camGo.AddComponent<AudioListener>();
+            }
+            else if (FindAnyObjectByType<AudioListener>() == null)
+            {
+                Camera.main.gameObject.AddComponent<AudioListener>();
             }
 
             var es = FindAnyObjectByType<EventSystem>();
@@ -254,7 +260,14 @@ namespace Game4h15.Unity
                 onAudioToggled: () => _riverView.Refresh());
 
             _onToastHandler = msg => _riverView.ShowToast(msg);
-            _onAutoSaveHandler = () => UnitySaveBridge.Save(_session);
+            _onAutoSaveHandler = () =>
+            {
+                if (!_session.Stats.IsDailyChallenge)
+                    UnitySaveBridge.Save(_session);
+                else
+                    UnitySaveBridge.SaveMeta(_session.Meta);
+            };
+            _onRunEndedClearSaveHandler = () => UnitySaveBridge.ClearRunSave();
             _onPoliceRaidHandler = _ => _drawersView.OpenPoliceRaidModal();
             _onHaggleHandler = _ => _drawersView.OpenHaggleModal();
             _onRelicDraftHandler = _ => _drawersView.OpenRelicDraftModal();
@@ -267,6 +280,7 @@ namespace Game4h15.Unity
             _session.OnStateChanged += HandleStateChanged;
             _session.OnToastMessage += _onToastHandler;
             _session.OnAutoSaveRequested += _onAutoSaveHandler;
+            _session.OnRunEndedClearSave += _onRunEndedClearSaveHandler;
             _session.OnPoliceRaidTriggered += _onPoliceRaidHandler;
             _session.OnHaggleStarted += _onHaggleHandler;
             _session.OnRelicDraftOffered += _onRelicDraftHandler;

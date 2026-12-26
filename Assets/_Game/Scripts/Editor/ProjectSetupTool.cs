@@ -22,7 +22,6 @@ namespace Game4h15.Editor
                 SessionState.SetBool(SetupDoneKey, true);
                 EditorApplication.delayCall += () =>
                 {
-                    ConfigureProjectDefaults();
                     ConfigureURP2DPipeline();
                     ConfigurePixelFonts();
                     ConfigureAllPixelArtSprites();
@@ -108,7 +107,7 @@ namespace Game4h15.Editor
             Debug.Log($"[4h15] Pixel Art & 9-Slice Sprite check complete: updated {updated}/{guids.Length} sprites.");
         }
 
-        [MenuItem("4h15/4. Enable URP 2D Render Pipeline (Fix Built-In Deprecation)")]
+        [MenuItem("4h15/5. Enable URP 2D Render Pipeline (Fix Built-In Deprecation)")]
         public static void ConfigureURP2DPipeline()
         {
             if (GraphicsSettings.defaultRenderPipeline != null)

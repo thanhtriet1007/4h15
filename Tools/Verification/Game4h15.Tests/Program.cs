@@ -56,6 +56,7 @@ namespace Game4h15.Tests
             RunTest("36. QA Regression: Day-7 Zero False-Tamper, Daytime Raid Non-Softlock & .dat Plaintext Rejection", TestQaRegressions);
             RunTest("37. Bilingual VI/EN Localization Coverage (30 Dreams, 15 Relics, 15 VIPs, 6 Upgrades, 8 Endings)", TestEnglishLocalizationCoverage);
             RunTest("38. Notification Hygiene: Zero Duplicate Startup Toasts, Toast Length Caps & SpeechBubble Bounds", TestNotificationQueueAndLengthGuards);
+            RunTest("39. Change-Counting Forensics, Rack Seeding, Relics, Radio 16:15 & Save/Load Integrity", TestChangeCountingAndFinalAuditRegressions);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -247,19 +248,35 @@ namespace Game4h15.Tests
                     case CustomerIntent.BuyFromDream:
                     {
                         var picked = new List<string>();
+                        int req = Math.Max(1, enc.TicketsRequestedCount);
                         if (!sloppy && enc.Intent == CustomerIntent.BuyFromDream)
                         {
                             var match = g.RackTickets.FirstOrDefault(t => g.DreamBook.EvaluateDreamSale(enc.DreamId, t).matchedNumber);
                             if (match != null) picked.Add(match.TicketId);
                         }
+                        else if (!sloppy && !string.IsNullOrEmpty(enc.CameoId))
+                        {
+                            var cameo = ViralCameoEngine.GetById(enc.CameoId);
+                            if (cameo != null)
+                            {
+                                foreach (var t in g.RackTickets.Where(x => x.LastTwoDigits == cameo.LuckyTwoDigits))
+                                {
+                                    if (picked.Count >= req) break;
+                                    picked.Add(t.TicketId);
+                                }
+                            }
+                        }
                         else if (!sloppy && !string.IsNullOrEmpty(enc.RequestedStationCode))
                         {
-                            var match = g.RackTickets.FirstOrDefault(t => t.StationCode == enc.RequestedStationCode);
-                            if (match != null) picked.Add(match.TicketId);
+                            foreach (var t in g.RackTickets.Where(x => x.StationCode == enc.RequestedStationCode))
+                            {
+                                if (picked.Count >= req) break;
+                                picked.Add(t.TicketId);
+                            }
                         }
                         foreach (var t in g.RackTickets)
                         {
-                            if (picked.Count >= Math.Max(1, enc.TicketsRequestedCount)) break;
+                            if (picked.Count >= req) break;
                             if (!picked.Contains(t.TicketId)) picked.Add(t.TicketId);
                         }
                         long exactChange = Math.Max(0, enc.CashOffered - picked.Count * SurvivalStats.TicketRetailPrice);
@@ -772,7 +789,8 @@ namespace Game4h15.Tests
                 new Regex(@"Heat\s*x1\.4", RegexOptions.IgnoreCase),
                 new Regex(@"\(Thầy thật", RegexOptions.IgnoreCase),
                 new Regex(@"\(TRUE SECRET\)|\(ASCENSION\)|\(ENDLESS\)", RegexOptions.IgnoreCase),
-                new Regex(@"`10k\.\.100k`")
+                new Regex(@"`10k\.\.100k`"),
+                new Regex(@"""[^""]*&amp;[^""]*""")
             };
             var violations = new List<string>();
             foreach (var cs in Directory.GetFiles(scriptsRoot, "*.cs", SearchOption.AllDirectories))
@@ -1167,6 +1185,133 @@ namespace Game4h15.Tests
                 }
             }
             GameLocalization.SetLanguage(GameLanguage.Vietnamese);
+        }
+
+        private static void TestChangeCountingAndFinalAuditRegressions()
+        {
+            // 1. VIP Cameo: Uncaught short-change MUST NOT grant ViralTipAmount or GoodKarma/MarketShare!
+            //    And over-changing a VIP MUST NOT double-increment DayMistakeCount!
+            bool testedUncaughtVip = false;
+            for (int seed = 100; seed < 260 && !testedUncaughtVip; seed++)
+            {
+                var g = new GameSessionController(seed);
+                g.StartNewGame(seed);
+                g.BeginDay(2);
+                g.OpenKioskForDay();
+                while (g.Phase == DayPhase.SellingAndEvents && string.IsNullOrEmpty(g.ActiveEncounter?.CameoId))
+                    g.AdvanceToNextDayEncounter();
+                if (g.ActiveEncounter == null || string.IsNullOrEmpty(g.ActiveEncounter.CameoId)) continue;
+
+                var cameo = ViralCameoEngine.GetById(g.ActiveEncounter.CameoId);
+                var matching = g.RackTickets.Where(t => t.LastTwoDigits == cameo.LuckyTwoDigits).Take(g.ActiveEncounter.TicketsRequestedCount).Select(t => t.TicketId).ToList();
+                while (matching.Count < g.ActiveEncounter.TicketsRequestedCount)
+                    matching.Add(g.RackTickets.First(t => !matching.Contains(t.TicketId)).TicketId);
+
+                int msBefore = g.Stats.MarketShare;
+                int karmaBefore = g.Stats.Karma;
+                long expChange = Math.Max(0, g.ActiveEncounter.CashOffered - matching.Count * SurvivalStats.TicketRetailPrice);
+                string res = g.SellTicketsWithChange(matching, Math.Max(0, expChange - 10000), 4f);
+                if (res.Contains("Ỉm luôn"))
+                {
+                    testedUncaughtVip = true;
+                    Assert(g.Stats.MarketShare <= msBefore, "Short-changing a VIP must NEVER increase MarketShare!");
+                    Assert(g.Stats.Karma < karmaBefore, "Short-changing a VIP must ALWAYS reduce Karma!");
+                    Assert(!res.Contains("tiền lộc VIP"), "Short-changing a VIP must NEVER award VIP tip!");
+                }
+            }
+            Assert(testedUncaughtVip, "Failed to hit uncaught short-change VIP test case across seeds");
+
+            // 2. Brazen short-change (0 change on >=50k expected) MUST be 100% caught AND MUST NOT delete tickets or award Dream!
+            var g2 = new GameSessionController(415);
+            g2.StartNewGame(415);
+            g2.OpenKioskForDay();
+            Assert(g2.ActiveEncounter != null && g2.ActiveEncounter.Intent == CustomerIntent.BuyFromDream, "First customer must be Morning Dreamer");
+            int rackBefore = g2.RackTickets.Count;
+            int solvedBefore = g2.Meta.SolvedDreamIds.Count;
+            var dEntry = g2.DreamBook.Entries.First(d => d.Id == g2.ActiveEncounter.DreamId);
+            var dreamTicket = g2.RackTickets.FirstOrDefault(t => dEntry.LuckyNumbers.Contains(t.LastTwoDigits)) ?? g2.RackTickets[0];
+            string caughtMsg = g2.SellTicketsWithChange(new List<string> { dreamTicket.TicketId }, 0, 3f);
+            Assert(caughtMsg.Contains("BỊ BẮT THỐI THIẾU"), "Giving 0 change on >=50k bill must ALWAYS be caught!");
+            Assert(g2.RackTickets.Count == rackBefore, "Cancelled short-change sale must NOT delete tickets from RackTickets!");
+            Assert(g2.Meta.SolvedDreamIds.Count == solvedBefore, "Cancelled short-change sale must NOT unlock SolvedDream!");
+
+            // 3. Over-changing (+10k) MUST NOT grant +Karma!
+            var g3 = new GameSessionController(415);
+            g3.StartNewGame(415);
+            g3.OpenKioskForDay();
+            int karmaBeforeOver = g3.Stats.Karma;
+            long overExp = Math.Max(0, g3.ActiveEncounter.CashOffered - SurvivalStats.TicketRetailPrice);
+            g3.SellTicketsWithChange(new List<string> { g3.RackTickets[0].TicketId }, overExp + 10000, 4f);
+            // Note: if ticket missed dream, karma shouldn't rise; even if it matched dream, over-change itself gives 0 bonus!
+            var g3b = new GameSessionController(415);
+            g3b.StartNewGame(415);
+            g3b.OpenKioskForDay();
+            var nonDreamT = g3b.RackTickets.First(t => !g3b.DreamBook.EvaluateDreamSale(g3b.ActiveEncounter.DreamId, t).matchedNumber);
+            int kBefore = g3b.Stats.Karma;
+            int msBeforeWrong = g3b.Stats.MarketShare;
+            string wrongExact = g3b.SellTicketsWithChange(new List<string> { nonDreamT.TicketId }, overExp, 2f);
+            Assert(!wrongExact.Contains("nhanh tay"), "Wrong ticket with exact change must NEVER award fast-service tip!");
+            Assert(g3b.Stats.MarketShare <= msBeforeWrong, "Wrong ticket with exact change must NEVER increase MarketShare!");
+            // Over-change on a normal wrong ticket: karma must stay == kBefore (never +1!)
+            var g3c = new GameSessionController(415);
+            g3c.StartNewGame(415);
+            g3c.OpenKioskForDay();
+            var nonDreamT2 = g3c.RackTickets.First(t => !g3c.DreamBook.EvaluateDreamSale(g3c.ActiveEncounter.DreamId, t).matchedNumber);
+            int kBefore2 = g3c.Stats.Karma;
+            g3c.SellTicketsWithChange(new List<string> { nonDreamT2.TicketId }, overExp + 10000, 5f);
+            Assert(g3c.Stats.Karma == kBefore2, "Over-changing must NEVER award +1 Karma!");
+
+            // 4. SellRackTicketToActiveCustomer on multi-ticket encounter MUST NOT short-change!
+            var g4 = new GameSessionController(415);
+            g4.StartNewGame(415);
+            g4.BeginDay(2);
+            g4.OpenKioskForDay();
+            while (g4.Phase == DayPhase.SellingAndEvents && (g4.ActiveEncounter == null || g4.ActiveEncounter.TicketsRequestedCount < 2))
+                g4.AdvanceToNextDayEncounter();
+            if (g4.ActiveEncounter != null)
+            {
+                string singleRes = g4.SellRackTicketToActiveCustomer(g4.RackTickets[0].TicketId);
+                Assert(!singleRes.Contains("THỐI THIẾU") && !singleRes.Contains("Ỉm luôn"),
+                    $"SellRackTicketToActiveCustomer must not short-change multi-ticket customers: {singleRes}");
+            }
+
+            // 5. Rack Seeding: ClueDigitHint & Occult Guaranteed Tail must BOTH survive on RackTickets without overwriting each other!
+            for (int day = 2; day <= 15; day++)
+            {
+                var g5 = new GameSessionController(415 + day);
+                g5.StartNewGame(415 + day);
+                g5.Stats.NextDayOccultGuaranteedTwoDigits = "77";
+                g5.BeginDay(day);
+                Assert(g5.RackTickets.Any(t => t.LastTwoDigits == "77"), $"Day {day}: Occult tail '77' was overwritten on rack!");
+                Assert(g5.RackTickets.Any(t => t.StationCode == g5.Stats.ClueStationCode && t.LastTwoDigits == g5.Stats.ClueDigitHint),
+                    $"Day {day}: ClueDigitHint missing on ClueStationCode!");
+            }
+
+            // 6. antique_oil_lamp auto-detects Fake 500k Bill, silver_tongue boosts patience, and Save/Load preserves StolenTickets + YesterdayDraws + Omen!
+            var g6 = new GameSessionController(415);
+            g6.StartNewGame(415);
+            g6.Relics.RestoreActive(new[] { "antique_oil_lamp", "silver_tongue" });
+            Assert(g6.Relics.AutoDetectsFake500kBill(), "antique_oil_lamp must auto-detect Fake 500k bills!");
+            Assert(g6.Relics.GetCustomerPatienceBonusSeconds() > 0f, "silver_tongue must grant customer patience bonus!");
+
+            g6.BeginDay(5);
+            g6.Stats.TodayOmen = OmenType.CurledIncenseLucky;
+            g6.Stats.CurrentAltarState = AltarState.Blessed;
+            g6.Stats.HasRolledMorningOmenToday = true;
+            g6.Underworld.StolenTicketsWaitingWash.Add(g6.RackTickets[0].Clone());
+            var saved = SaveSerializer.Capture(g6);
+            var g6Loaded = new GameSessionController(999);
+            SaveSerializer.RestoreStats(g6Loaded, saved);
+            Assert(g6Loaded.Underworld.StolenTicketsWaitingWash.Count == 1, "Save/Load must preserve StolenTicketsWaitingWash contraband!");
+            Assert(g6Loaded.Stats.TodayOmen == OmenType.CurledIncenseLucky && g6Loaded.Stats.CurrentAltarState == AltarState.Blessed,
+                "Save/Load must preserve restored TodayOmen & AltarState without rerolling!");
+            Assert(g6Loaded.YesterdayDraws != null && g6Loaded.YesterdayDraws.Count > 0, "Save/Load on Day > 1 must restore YesterdayDraws!");
+
+            // 7. Ending fires OnRunEndedClearSave!
+            bool cleared = false;
+            g6Loaded.OnRunEndedClearSave += () => cleared = true;
+            g6Loaded.TriggerEnding(EndingType.GoodRiverHonor);
+            Assert(cleared, "TriggerEnding must fire OnRunEndedClearSave to prevent retry exploits!");
         }
     }
 }

@@ -14,9 +14,10 @@ namespace Game4h15.Domain
     [Serializable]
     public class SavePayload
     {
-        public int Version = 3;
+        public int Version = 4;
         public SurvivalStats Stats;
         public List<SellerSaveState> Sellers = new List<SellerSaveState>();
+        public List<TicketData> StolenTicketsWaitingWash = new List<TicketData>();
         public string SavedTimestampUtc;
     }
 
@@ -24,7 +25,7 @@ namespace Game4h15.Domain
     {
         /// <summary>
         /// Lightweight dependency-free serializer/validator compatible with both Unity JsonUtility and standalone .NET tests.
-        /// Captures ALL progression, crime history, market share, and seller loyalty — eliminating save/load exploits!
+        /// Captures ALL progression, crime history, contraband, altar omens, market share, and seller loyalty — eliminating save/load exploits!
         /// </summary>
         public static SavePayload Capture(GameSessionController session)
         {
@@ -35,11 +36,18 @@ namespace Game4h15.Domain
                 foreach (var s in session.Sellers.Sellers)
                     sellers.Add(new SellerSaveState { Id = s.Id, Loyalty = s.Loyalty, HasQuit = s.HasQuit });
             }
+            var stolen = new List<TicketData>();
+            if (session.Underworld != null && session.Underworld.StolenTicketsWaitingWash != null)
+            {
+                foreach (var t in session.Underworld.StolenTicketsWaitingWash)
+                    if (t != null) stolen.Add(t.Clone());
+            }
             return new SavePayload
             {
-                Version = 3,
+                Version = 4,
                 Stats = session.Stats,
                 Sellers = sellers,
+                StolenTicketsWaitingWash = stolen,
                 SavedTimestampUtc = DateTime.UtcNow.ToString("O")
             };
         }
@@ -74,6 +82,13 @@ namespace Game4h15.Domain
             session.Stats.TomorrowOmenBonusChance = Math.Max(0f, Math.Min(0.45f, s.TomorrowOmenBonusChance));
             session.Stats.NextDayOccultGuaranteedTwoDigits = s.NextDayOccultGuaranteedTwoDigits ?? "";
             session.Stats.TodayOccultGuaranteedTwoDigits = s.TodayOccultGuaranteedTwoDigits ?? "";
+            session.Stats.TodayOmen = s.TodayOmen;
+            session.Stats.CurrentAltarState = s.CurrentAltarState;
+            session.Stats.HasRolledMorningOmenToday = s.HasRolledMorningOmenToday;
+            session.Stats.HasTornCalendarToday = s.HasTornCalendarToday;
+            session.Stats.HasOfferedIncenseToday = s.HasOfferedIncenseToday;
+            session.Stats.HasOfferedCoffeeToday = s.HasOfferedCoffeeToday;
+            session.Stats.HasOfferedFruitToday = s.HasOfferedFruitToday;
 
             // Strict catalog validation: strip forged/unknown upgrade & relic IDs!
             var validUpgrades = new List<string>();
@@ -105,6 +120,11 @@ namespace Game4h15.Domain
             // Clear any stale in-memory run buffers from a prior session before restoring!
             session.Underworld.ActiveLoDeBets.Clear();
             session.Underworld.StolenTicketsWaitingWash.Clear();
+            if (payload.StolenTicketsWaitingWash != null)
+            {
+                foreach (var t in payload.StolenTicketsWaitingWash)
+                    if (t != null) session.Underworld.StolenTicketsWaitingWash.Add(t.Clone());
+            }
             session.Haggle.WalkAway();
             if (session.PoliceRaid.CurrentRaid != null) session.PoliceRaid.CurrentRaid.IsActive = false;
 

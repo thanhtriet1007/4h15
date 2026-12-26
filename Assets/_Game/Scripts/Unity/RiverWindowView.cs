@@ -125,17 +125,17 @@ namespace Game4h15.Unity
             skipBtn.transition = Selectable.Transition.None;
             skipBtn.onClick.AddListener(CompleteTypewriter);
 
-            // Strictly non-overlapping vertical bands inside SpeechBubble:
-            // Name (0.79..0.95) | Dialogue (0.31..0.78) | Cue (0.11..0.30) | Patience (0.05..0.09)
+            // Strictly non-overlapping vertical bands inside SpeechBubble (safe across 16:9, iPhone 15 Pro & iPad 4:3!):
+            // Name (0.785..0.960) | Dialogue (0.345..0.780) | Cue (0.105..0.340) | Patience (0.048..0.088)
             _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.03f, 0.79f), anchorMax: new Vector2(0.97f, 0.95f), padding: new Vector2(8f, 0f), allowVerticalOverflow: false);
+                useTitleFont: true, anchorMin: new Vector2(0.03f, 0.785f), anchorMax: new Vector2(0.97f, 0.960f), padding: new Vector2(8f, 0f), allowVerticalOverflow: true);
             _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.31f), anchorMax: new Vector2(0.97f, 0.78f), padding: new Vector2(8f, 2f), allowVerticalOverflow: false);
+                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.345f), anchorMax: new Vector2(0.97f, 0.780f), padding: new Vector2(8f, 2f), allowVerticalOverflow: false);
             _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.11f), anchorMax: new Vector2(0.97f, 0.30f), padding: new Vector2(8f, 1f), allowVerticalOverflow: false);
+                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.105f), anchorMax: new Vector2(0.97f, 0.340f), padding: new Vector2(8f, 0f), allowVerticalOverflow: false);
 
             // Diegetic Customer Patience Bar inside lower rim with clear separation below NpcCue
-            var patBgRt = UIBuilder.CreateRect("PatienceTrack", bubble.transform, new Vector2(0.04f, 0.05f), new Vector2(0.96f, 0.09f), Vector2.zero, Vector2.zero);
+            var patBgRt = UIBuilder.CreateRect("PatienceTrack", bubble.transform, new Vector2(0.04f, 0.048f), new Vector2(0.96f, 0.088f), Vector2.zero, Vector2.zero);
             var patBgImg = patBgRt.gameObject.AddComponent<Image>();
             patBgImg.color = new Color(0.22f, 0.14f, 0.10f, 0.35f);
             _patienceBarBg = patBgRt.gameObject;
@@ -233,7 +233,7 @@ namespace Game4h15.Unity
             _toastGroup.alpha = 0f;
 
             var toastVlg = toastImg.gameObject.AddComponent<VerticalLayoutGroup>();
-            toastVlg.padding = new RectOffset(14, 14, 7, 7);
+            toastVlg.padding = new RectOffset(14, 14, 8, 8);
             toastVlg.childControlWidth = true;
             toastVlg.childControlHeight = true;
             toastVlg.childForceExpandWidth = true;
@@ -311,8 +311,9 @@ namespace Game4h15.Unity
             UIBuilder.SetStyledText(_toastText, msg);
             _toastDuration = queuedMore ? 2.2f : 3.6f;
             _toastTimer = _toastDuration;
-            if (_toastGroup != null) _toastGroup.alpha = 1f;
+            if (_toastGroup != null) _toastGroup.alpha = 0f;
             _toastBox.SetActive(true);
+            if (_toastRt != null) LayoutRebuilder.ForceRebuildLayoutImmediate(_toastRt);
         }
 
         private void DismissOrAdvanceToast()
@@ -548,7 +549,10 @@ namespace Game4h15.Unity
             {
                 bool modalOpen = DrawersAndMiniGamesUI.IsAnyModalOpen;
                 if (modalOpen != _toastPositionedForModal)
+                {
                     ApplyToastAnchorForCurrentContext(modalOpen);
+                    if (_toastRt != null) LayoutRebuilder.ForceRebuildLayoutImmediate(_toastRt);
+                }
 
                 _toastTimer -= dt;
                 if (_toastGroup != null)
@@ -590,8 +594,9 @@ namespace Game4h15.Unity
             int close = s.IndexOf('>', start + 1);
             if (close <= start + 1 || close - start > 24) return false;
             string tag = s.Substring(start, close - start + 1);
-            if (tag == "<b>" || tag == "</b>" || tag == "<i>" || tag == "</i>" ||
-                tag == "</color>" || tag.StartsWith("<color=", StringComparison.OrdinalIgnoreCase))
+            if (tag.Equals("<b>", StringComparison.OrdinalIgnoreCase) || tag.Equals("</b>", StringComparison.OrdinalIgnoreCase) ||
+                tag.Equals("<i>", StringComparison.OrdinalIgnoreCase) || tag.Equals("</i>", StringComparison.OrdinalIgnoreCase) ||
+                tag.Equals("</color>", StringComparison.OrdinalIgnoreCase) || tag.StartsWith("<color=", StringComparison.OrdinalIgnoreCase))
             {
                 closeIdx = close;
                 return true;

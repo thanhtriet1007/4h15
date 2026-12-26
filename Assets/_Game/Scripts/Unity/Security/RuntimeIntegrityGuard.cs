@@ -66,6 +66,25 @@ namespace Game4h15.Unity.Security
         }
 
 #if !UNITY_EDITOR
+        private void OnApplicationPause(bool paused)
+        {
+            ResetSpeedBaseline();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            ResetSpeedBaseline();
+        }
+
+        private void ResetSpeedBaseline()
+        {
+            if (!_active) return;
+            _monoWatch?.Restart();
+            _lastUnityTime = Time.unscaledTime;
+            _lastScaledTime = Time.time;
+            _speedDriftStrikes = 0;
+        }
+
         private void RunStartupIntegrityChecks()
         {
             if (Debugger.IsAttached)
@@ -89,6 +108,7 @@ namespace Game4h15.Unity.Security
             if (Debugger.IsAttached)
                 SecurityTamperBus.Raise(TamperReason.DebuggerOrFridaDetected);
 
+#if !UNITY_WEBGL
             if (_monoWatch == null) return;
             double realSec = _monoWatch.Elapsed.TotalSeconds;
             float unityDelta = Time.unscaledTime - _lastUnityTime;
@@ -97,13 +117,18 @@ namespace Game4h15.Unity.Security
             _lastUnityTime = Time.unscaledTime;
             _lastScaledTime = Time.time;
 
-            // Detect Cheat Engine / GameGuardian speedhacks (> 2.25x unscaled OR Time.timeScale manipulation)
+            // Detect Cheat Engine / GameGuardian speedhacks (require 3 consecutive strikes to prevent OS sleep false positives!)
             if (realSec >= 2.0 && (unityDelta > realSec * 2.25 || scaledDelta > realSec * 2.25))
             {
                 _speedDriftStrikes++;
-                if (_speedDriftStrikes >= 2)
+                if (_speedDriftStrikes >= 3)
                     SecurityTamperBus.Raise(TamperReason.SpeedHackDetected);
             }
+            else if (realSec >= 2.0)
+            {
+                _speedDriftStrikes = 0;
+            }
+#endif
         }
 #endif
 

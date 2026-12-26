@@ -45,10 +45,16 @@ namespace Game4h15.Unity
         private string _cutoffStationTab = "";
         private string _dreamFilterElement = "";
 
-        // Tactile customer handover state (Ticket selection + Physical Change counting!)
+        // Tactile customer handover state (Ticket selection + Physical Change counting with Undo & in-place UI updates!)
         private string _lastSetupEncounterId = "";
         private readonly List<string> _pickedTicketIds = new List<string>();
+        private readonly Stack<long> _changeBills = new Stack<long>();
         private long _changeOnCounter = 0;
+        private CustomerEncounter _activeCashEnc;
+        private Text _cashSummaryText;
+        private readonly List<(Button btn, long val)> _denomButtons = new List<(Button, long)>();
+        private Button _undoChangeBtn;
+        private Button _clearChangeBtn;
 
         // 15:45 Cutoff held tickets
         private readonly HashSet<string> _selectedHeldIds = new HashSet<string>();
@@ -183,16 +189,28 @@ namespace Game4h15.Unity
             _thiefReflexActive = false;
             _activeInspectTicket = null;
             _activeBill500Event = null;
+            _activeCashEnc = null;
+            _cashSummaryText = null;
+            _denomButtons.Clear();
+            _undoChangeBtn = null;
+            _clearChangeBtn = null;
 
-            // CRITICAL FIX: Clear stale 15:45 held ticket IDs whenever not in CutoffReturn1545!
+            // Clear stale selection buffers whenever leaving their active phase!
             if (_session.Phase != DayPhase.CutoffReturn1545 && _selectedHeldIds.Count > 0)
                 _selectedHeldIds.Clear();
+            if (_session.Phase != DayPhase.SellingAndEvents && (_pickedTicketIds.Count > 0 || _changeOnCounter > 0))
+            {
+                _pickedTicketIds.Clear();
+                _changeBills.Clear();
+                _changeOnCounter = 0;
+            }
 
             string curEncId = _session.ActiveEncounter != null ? _session.ActiveEncounter.EncounterId : "";
             if (curEncId != _lastSetupEncounterId)
             {
                 _lastSetupEncounterId = curEncId;
                 _pickedTicketIds.Clear();
+                _changeBills.Clear();
                 _changeOnCounter = 0;
                 _toolMode = InspectToolMode.None;
                 _discoveredFlawSoundPlayed = false;
@@ -237,7 +255,7 @@ namespace Game4h15.Unity
                     break;
                 default:
                     var mat = UIBuilder.CreatePixelBox("IdleMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
-                    UIBuilder.CreateText("IdleTxt", mat.transform, "Sạp đang tạm nghỉ...", 20, UIPalette.Paper, TextAnchor.MiddleCenter);
+                    UIBuilder.CreateText("IdleTxt", mat.transform, GameLocalization.T("Sạp đang tạm nghỉ...", "Stall resting..."), 20, UIPalette.Paper, TextAnchor.MiddleCenter);
                     break;
             }
         }
@@ -253,7 +271,8 @@ namespace Game4h15.Unity
                     useTitleFont: true, anchorMin: new Vector2(0.02f, 0.84f), anchorMax: new Vector2(0.73f, 0.98f));
                 var closeBtn = UIBuilder.CreatePixelButton("CloseBook", page.transform, GameLocalization.T("GẤP SỔ", "CLOSE"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                     () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.74f, 0.84f), new Vector2(0.98f, 0.98f));
-                UIBuilder.EnsureMinTouchTarget(closeBtn.GetComponent<RectTransform>(), 40f);
+                closeBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                UIBuilder.EnsureMinTouchTarget(closeBtn.GetComponent<RectTransform>(), 44f, 32f);
 
                 var fRow = UIBuilder.CreateRect("ElementTabs", page.transform, new Vector2(0.02f, 0.70f), new Vector2(0.98f, 0.83f), Vector2.zero, Vector2.zero);
                 var hlg = fRow.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -277,7 +296,7 @@ namespace Game4h15.Unity
                         sel ? PixelButtonStyle.RedLacquer : PixelButtonStyle.Wood,
                         sel ? UIPalette.GoldBright : UIPalette.PaperLight,
                         () => { _dreamFilterElement = val; Refresh(); }, 16);
-                    UIBuilder.EnsureMinTouchTarget(elBtn.GetComponent<RectTransform>(), 40f);
+                    elBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
                 }
 
                 UIBuilder.CreateScrollContainer("DreamScroll", page.transform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.68f), out var content, transparentBg: true);
@@ -302,7 +321,8 @@ namespace Game4h15.Unity
                     useTitleFont: true, anchorMin: new Vector2(0.02f, 0.84f), anchorMax: new Vector2(0.73f, 0.98f));
                 var closeBtn = UIBuilder.CreatePixelButton("CloseSheet", page.transform, GameLocalization.T("CẤT TỜ", "CLOSE"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                     () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.74f, 0.84f), new Vector2(0.98f, 0.98f));
-                UIBuilder.EnsureMinTouchTarget(closeBtn.GetComponent<RectTransform>(), 40f);
+                closeBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                UIBuilder.EnsureMinTouchTarget(closeBtn.GetComponent<RectTransform>(), 44f, 32f);
 
                 if (draws == null || draws.Count == 0 || shownDay <= 0)
                 {
@@ -321,13 +341,16 @@ namespace Game4h15.Unity
 
                     string g4Line1 = string.Join(" · ", d.Prize4.Take(4));
                     string g4Line2 = string.Join(" · ", d.Prize4.Skip(4));
+                    string stDisp = GameLocalization.StationName(d.StationCode, d.StationName).ToUpperInvariant();
+                    string dayLbl = GameLocalization.T($"Ngày {d.DrawDay}", $"Day {d.DrawDay}");
+                    string jpLbl = GameLocalization.T("ĐB", "JP");
                     string txt =
-                        $"<color=#9E1B22><b>[{d.StationCode}] {d.StationName.ToUpperInvariant()} (Ngày {d.DrawDay})</b></color>\n" +
+                        $"<color=#9E1B22><b>[{d.StationCode}] {stDisp} ({dayLbl})</b></color>\n" +
                         $"G8: <b>{d.Prize8}</b> | G7: <b>{d.Prize7}</b> | G5: <b>{d.Prize5}</b>\n" +
                         $"G6: {string.Join(" · ", d.Prize6)}\n" +
                         $"G4: {g4Line1}\n    {g4Line2}\n" +
                         $"G3: {string.Join(" · ", d.Prize3)} | G2: {d.Prize2}\n" +
-                        $"G1: <b>{d.Prize1}</b> | <color=#9E1B22><b>ĐB: {d.SpecialPrize}</b></color>";
+                        $"G1: <b>{d.Prize1}</b> | <color=#9E1B22><b>{jpLbl}: {d.SpecialPrize}</b></color>";
                     UIBuilder.CreateText("Body", block.transform, txt, 16, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
                 }
             }
@@ -346,13 +369,16 @@ namespace Game4h15.Unity
                 anchorMin: new Vector2(0.02f, 0.76f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(6f, 2f), allowVerticalOverflow: false);
 
             string occultNote = !string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits)
-                ? $"\n<color=#0D7A60><b>[!] Đêm qua Ghe Ma thì thầm chiều nay ĐB về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</b></color>"
+                ? GameLocalization.T(
+                    $"\n<color=#0B5E4A><b>[!] Đêm qua Ghe Ma thì thầm chiều nay ĐB về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</b></color>",
+                    $"\n<color=#0B5E4A><b>[!] The Ghost Boat whispered today's draw ends in [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</b></color>")
                 : "";
+            string altarHeading = GameLocalization.T("Khám thờ Ông Địa:", "Earth-God Altar:");
             string newsBody =
                 $"<b>{paper.LeadHeadline}</b>\n" +
                 $"{paper.ConsequenceBlurb}\n" +
                 $"<i>• {paper.TodayForecastHint}</i>\n" +
-                $"<b>Khám thờ Ông Địa:</b> {_session.Altar.DescribeOmen(_session.Stats.TodayOmen, _session.Stats.ClueDigitHint)}" + occultNote;
+                $"<b>{altarHeading}</b> {_session.Altar.DescribeOmen(_session.Stats.TodayOmen, _session.Stats.ClueDigitHint)}" + occultNote;
 
             UIBuilder.CreateScrollContainer("NewsScroll", news.transform, new Vector2(0.02f, bookOpen ? 0.22f : 0.04f), new Vector2(0.98f, 0.75f), out var newsContent, transparentBg: true);
             var bodyTxt = UIBuilder.CreateText("PaperBody", newsContent, newsBody, 16, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(4f, 2f));
@@ -449,11 +475,15 @@ namespace Game4h15.Unity
             {
                 string code = st.Code;
                 bool active = _selectedStationTab == code;
-                var stBtn = UIBuilder.CreatePixelButton($"Tab_{code}", tabRow, GameLocalization.StationName(code, st.DisplayName),
+                int pickedInSt = _session.RackTickets.Count(t => t.StationCode == code && _pickedTicketIds.Contains(t.TicketId));
+                string stDisp = GameLocalization.StationName(code, st.DisplayName);
+                string tabLbl = pickedInSt > 0 ? $"{stDisp} ({pickedInSt})" : stDisp;
+                var stBtn = UIBuilder.CreatePixelButton($"Tab_{code}", tabRow, tabLbl,
                     active ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
                     active ? UIPalette.Ink : UIPalette.PaperLight,
                     () => { _audio?.PlaySfx("sfx_paper_slide"); _selectedStationTab = code; Refresh(); }, 16);
-                UIBuilder.EnsureMinTouchTarget(stBtn.GetComponent<RectTransform>(), 48f);
+                stBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                UIBuilder.EnsureMinTouchTarget(stBtn.GetComponent<RectTransform>(), 48f, 36f);
             }
 
             // Responsive Grid Fitter -> NEVER clips on iPhone 15 Pro, Desktop, or iPad!
@@ -506,22 +536,22 @@ namespace Game4h15.Unity
                 return;
             }
 
-            // Right zone: Physical Polymer Cash & Change Counting Tray (capped so player can NEVER over-change into negative money!)
+            // Right zone: Physical Polymer Cash & Change Counting Tray (in-place updates, single-bill Undo & zero silent clamping!)
+            _activeCashEnc = enc;
             var cashZone = UIBuilder.CreatePixelBox("CashChangeTray", _mainMatRoot, new Vector2(0.575f, 0.02f), new Vector2(1.0f, 0.98f), PixelBoxStyle.Wood);
-            string billSprite = enc.CashOffered >= 200000 ? "Sprites/Props/bill_200k" :
+            string billSprite = enc.CashOffered >= 500000 ? "Sprites/Props/money_500k_real" :
+                                (enc.CashOffered >= 200000 ? "Sprites/Props/bill_200k" :
                                 (enc.CashOffered >= 100000 ? "Sprites/Props/bill_100k" :
-                                (enc.CashOffered >= 50000 ? "Sprites/Props/bill_50k" : "Sprites/Props/bill_20k"));
+                                (enc.CashOffered >= 50000 ? "Sprites/Props/bill_50k" :
+                                (enc.CashOffered >= 20000 ? "Sprites/Props/bill_20k" : "Sprites/Props/bill_10k"))));
             UIBuilder.CreateSprite("CustBill", cashZone.transform, new Vector2(0.04f, 0.68f), new Vector2(0.32f, 0.95f), billSprite);
 
-            UIBuilder.CreateText("CashSummary", cashZone.transform,
-                GameLocalization.T(
-                    $"Khách đưa: <color=#FFE47A><b>{enc.CashOffered:N0}đ</b></color>\nTiền vé ({_pickedTicketIds.Count}/{enc.TicketsRequestedCount} tờ): <b>{(_pickedTicketIds.Count * 10000):N0}đ</b>\nĐang đặt thối: <color=#88EE99><b>{_changeOnCounter:N0}đ</b></color>",
-                    $"Paid: <color=#FFE47A><b>{enc.CashOffered:N0}</b></color>\nTickets ({_pickedTicketIds.Count}/{enc.TicketsRequestedCount}): <b>{(_pickedTicketIds.Count * 10000):N0}</b>\nChange: <color=#88EE99><b>{_changeOnCounter:N0}</b></color>"),
+            _cashSummaryText = UIBuilder.CreateText("CashSummary", cashZone.transform, "",
                 16, UIPalette.PaperLight, TextAnchor.MiddleLeft, anchorMin: new Vector2(0.34f, 0.64f), anchorMax: new Vector2(0.98f, 0.97f));
 
             var denomRow = UIBuilder.CreateRect("DenomBills", cashZone.transform, new Vector2(0.03f, 0.31f), new Vector2(0.97f, 0.62f), Vector2.zero, Vector2.zero);
             var dhlg = denomRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            dhlg.spacing = 4f;
+            dhlg.spacing = 3f;
             dhlg.childControlWidth = true;
             dhlg.childControlHeight = true;
             dhlg.childForceExpandWidth = true;
@@ -535,35 +565,78 @@ namespace Game4h15.Unity
                 var dBtn = UIBuilder.CreatePixelButton($"Add_{val}", denomRow, dSpec.Item1, dSpec.Item3, tc,
                     () =>
                     {
+                        if (_changeOnCounter + val > maxChangeCap) return;
                         _audio?.PlaySfx("sfx_money_clink");
-                        _changeOnCounter = Math.Min(maxChangeCap, _changeOnCounter + val);
-                        Refresh();
+                        _changeOnCounter += val;
+                        _changeBills.Push(val);
+                        RefreshCashTrayInPlace();
                     }, 16);
-                dBtn.interactable = _changeOnCounter < maxChangeCap;
+                dBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+                _denomButtons.Add((dBtn, val));
             }
-            var clearBtn = UIBuilder.CreatePixelButton("ClearChange", denomRow, GameLocalization.T("XÓA", "CLEAR"), PixelButtonStyle.Wood, UIPalette.PaperLight,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _changeOnCounter = 0; Refresh(); }, 16);
-            clearBtn.interactable = _changeOnCounter > 0;
+            _undoChangeBtn = UIBuilder.CreatePixelButton("UndoChange", denomRow, GameLocalization.T("LÙI", "UNDO"), PixelButtonStyle.Wood, UIPalette.GoldBright,
+                () =>
+                {
+                    if (_changeBills.Count == 0) return;
+                    _audio?.PlaySfx("sfx_paper_slide");
+                    _changeOnCounter = Math.Max(0L, _changeOnCounter - _changeBills.Pop());
+                    RefreshCashTrayInPlace();
+                }, 16);
+            _undoChangeBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
 
-            bool enoughPicked = _pickedTicketIds.Count >= Math.Max(1, enc.TicketsRequestedCount);
+            _clearChangeBtn = UIBuilder.CreatePixelButton("ClearChange", denomRow, GameLocalization.T("XÓA", "CLR"), PixelButtonStyle.Wood, UIPalette.PaperLight,
+                () =>
+                {
+                    _audio?.PlaySfx("sfx_paper_slide");
+                    _changeBills.Clear();
+                    _changeOnCounter = 0;
+                    RefreshCashTrayInPlace();
+                }, 16);
+            _clearChangeBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+
+            RefreshCashTrayInPlace();
+
+            int neededCount = Math.Min(Math.Max(1, enc.TicketsRequestedCount), Math.Max(1, _session.RackTickets.Count));
+            bool enoughPicked = _pickedTicketIds.Count >= neededCount;
             string handLabel = enoughPicked
                 ? GameLocalization.T("ĐƯA VÉ & TIỀN THỐI >>", "HAND OVER TICKETS & CHANGE >>")
                 : GameLocalization.T(
-                    $"RÚT ĐỦ {enc.TicketsRequestedCount} TỜ TRƯỚC ({_pickedTicketIds.Count}/{enc.TicketsRequestedCount})",
-                    $"PICK {enc.TicketsRequestedCount} TICKET(S) FIRST ({_pickedTicketIds.Count}/{enc.TicketsRequestedCount})");
+                    $"RÚT ĐỦ {neededCount} TỜ TRƯỚC ({_pickedTicketIds.Count}/{neededCount})",
+                    $"PICK {neededCount} TICKET(S) FIRST ({_pickedTicketIds.Count}/{neededCount})");
 
-            var handBtn = UIBuilder.CreatePixelButton("HandoverBtn", cashZone.transform,
+            Button handBtn = null;
+            handBtn = UIBuilder.CreatePixelButton("HandoverBtn", cashZone.transform,
                 handLabel,
                 enoughPicked ? PixelButtonStyle.LeafGreen : PixelButtonStyle.Wood,
                 Color.white,
                 () =>
                 {
-                    if (!enoughPicked) return;
+                    if (!enoughPicked || _session.ActiveEncounter != enc || enc.IsResolved) return;
+                    if (handBtn != null) handBtn.interactable = false;
                     _audio?.PlaySfx("sfx_money_clink");
                     float elapsed = _riverView != null ? _riverView.CurrentEncounterElapsedSeconds : 8f;
                     _session.SellTicketsWithChange(new List<string>(_pickedTicketIds), _changeOnCounter, elapsed);
                 }, 16, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.27f));
             handBtn.interactable = enoughPicked;
+        }
+
+        private void RefreshCashTrayInPlace()
+        {
+            if (_activeCashEnc == null || _cashSummaryText == null) return;
+            long maxChangeCap = Math.Max(0L, _activeCashEnc.CashOffered);
+            int needed = Math.Min(Math.Max(1, _activeCashEnc.TicketsRequestedCount), Math.Max(1, _session.RackTickets.Count));
+            long ticketCost = needed * SurvivalStats.TicketRetailPrice;
+            UIBuilder.SetStyledText(_cashSummaryText, GameLocalization.T(
+                $"Khách đưa: <color=#FFE47A><b>{SurvivalStats.FormatVnd(_activeCashEnc.CashOffered)}</b></color>\nTiền vé ({_pickedTicketIds.Count}/{needed} tờ): <b>{SurvivalStats.FormatVnd(ticketCost)}</b>\nĐang đặt thối: <color=#88EE99><b>{SurvivalStats.FormatVnd(_changeOnCounter)}</b></color>",
+                $"Paid: <color=#FFE47A><b>{SurvivalStats.FormatVnd(_activeCashEnc.CashOffered)}</b></color>\nTickets ({_pickedTicketIds.Count}/{needed}): <b>{SurvivalStats.FormatVnd(ticketCost)}</b>\nChange: <color=#88EE99><b>{SurvivalStats.FormatVnd(_changeOnCounter)}</b></color>"));
+
+            foreach (var entry in _denomButtons)
+            {
+                if (entry.btn != null)
+                    entry.btn.interactable = (_changeOnCounter + entry.val) <= maxChangeCap;
+            }
+            if (_undoChangeBtn != null) _undoChangeBtn.interactable = _changeBills.Count > 0;
+            if (_clearChangeBtn != null) _clearChangeBtn.interactable = _changeOnCounter > 0;
         }
 
         // --- UPGRADED SPATIAL MAGNIFYING GLASS (2x LOUPE) & UV SPOTLIGHT TICKET INSPECTION ---
@@ -585,8 +658,10 @@ namespace Game4h15.Unity
                 new Vector2(0.03f, ticketMinY), new Vector2(ticketMaxX, 0.95f), st.TicketSpritePath, preserveAspect: false);
 
             // Clean single-line header band
+            string ticketStDisp = GameLocalization.StationName(ticket.StationCode, ticket.StationName).ToUpperInvariant();
+            string ticketDayDisp = GameLocalization.T($"NGÀY {ticket.DrawDay}", $"DAY {ticket.DrawDay}");
             UIBuilder.CreateText("THeader", ticketRect.transform,
-                $"{ticket.StationName.ToUpperInvariant()} · {ticket.SerialCode} · NGÀY {ticket.DrawDay}",
+                $"{ticketStDisp} · {ticket.SerialCode} · {ticketDayDisp}",
                 16, UIPalette.PaperLight, TextAnchor.MiddleCenter, anchorMin: new Vector2(0.06f, 0.68f), anchorMax: new Vector2(0.94f, 0.91f), pixelShadow: true, padding: Vector2.zero);
 
             // Harmless rainwater stain on Week 2+ worn legit tickets (tests true inspection vs blind rejection!)
@@ -700,16 +775,16 @@ namespace Game4h15.Unity
                 thlg.childControlWidth = true; thlg.childControlHeight = true;
                 thlg.childForceExpandWidth = true; thlg.childForceExpandHeight = true;
 
-                var lBtn = UIBuilder.CreatePixelButton("LoupeBtn", toolRow, "CẦM KÍNH LÚP", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                var lBtn = UIBuilder.CreatePixelButton("LoupeBtn", toolRow, GameLocalization.T("CẦM KÍNH LÚP", "HOLD LOUPE"), PixelButtonStyle.Wood, UIPalette.GoldBright,
                     () => SwitchInspectToolInPlace(InspectToolMode.Magnifier), 16);
-                UIBuilder.EnsureMinTouchTarget(lBtn.GetComponent<RectTransform>(), 48f);
+                lBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
                 _loupeBtnImg = lBtn.GetComponent<Image>();
                 _loupeBtnTxt = lBtn.GetComponentInChildren<Text>();
 
-                var uBtn = UIBuilder.CreatePixelButton("UVBtn", toolRow, hasUvUpgrade ? "BẬT ĐÈN UV" : "ĐÈN UV (CHƯA SẮM)",
+                var uBtn = UIBuilder.CreatePixelButton("UVBtn", toolRow, hasUvUpgrade ? GameLocalization.T("BẬT ĐÈN UV", "UV LAMP") : GameLocalization.T("ĐÈN UV (CHƯA SẮM)", "UV LAMP (LOCKED)"),
                     PixelButtonStyle.Wood, hasUvUpgrade ? UIPalette.PaperLight : UIPalette.MutedGold,
                     () => SwitchInspectToolInPlace(InspectToolMode.UVLamp), 16);
-                UIBuilder.EnsureMinTouchTarget(uBtn.GetComponent<RectTransform>(), 48f);
+                uBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
                 _uvBtnImg = uBtn.GetComponent<Image>();
                 _uvBtnTxt = uBtn.GetComponentInChildren<Text>();
 
@@ -719,7 +794,7 @@ namespace Game4h15.Unity
                 ahlg.childControlWidth = true; ahlg.childControlHeight = true;
                 ahlg.childForceExpandWidth = true; ahlg.childForceExpandHeight = true;
 
-                BuildPrizeActionButtons(actRow, enc, ticket, prize);
+                BuildPrizeActionButtons(actRow, enc, ticket, prize, compactBorder: true);
             }
             else
             {
@@ -729,20 +804,20 @@ namespace Game4h15.Unity
                 vlg.childControlWidth = true; vlg.childControlHeight = true;
                 vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = true;
 
-                var lBtn = UIBuilder.CreatePixelButton("LoupeBtn", ctrlArea, "CẦM KÍNH LÚP", PixelButtonStyle.Wood, UIPalette.GoldBright,
+                var lBtn = UIBuilder.CreatePixelButton("LoupeBtn", ctrlArea, GameLocalization.T("CẦM KÍNH LÚP", "HOLD LOUPE"), PixelButtonStyle.Wood, UIPalette.GoldBright,
                     () => SwitchInspectToolInPlace(InspectToolMode.Magnifier), 16);
-                UIBuilder.EnsureMinTouchTarget(lBtn.GetComponent<RectTransform>(), 48f);
+                lBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
                 _loupeBtnImg = lBtn.GetComponent<Image>();
                 _loupeBtnTxt = lBtn.GetComponentInChildren<Text>();
 
-                var uBtn = UIBuilder.CreatePixelButton("UVBtn", ctrlArea, hasUvUpgrade ? "BẬT ĐÈN UV" : "ĐÈN UV (CHƯA SẮM)",
+                var uBtn = UIBuilder.CreatePixelButton("UVBtn", ctrlArea, hasUvUpgrade ? GameLocalization.T("BẬT ĐÈN UV", "UV LAMP") : GameLocalization.T("ĐÈN UV (CHƯA SẮM)", "UV LAMP (LOCKED)"),
                     PixelButtonStyle.Wood, hasUvUpgrade ? UIPalette.PaperLight : UIPalette.MutedGold,
                     () => SwitchInspectToolInPlace(InspectToolMode.UVLamp), 16);
-                UIBuilder.EnsureMinTouchTarget(uBtn.GetComponent<RectTransform>(), 48f);
+                uBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
                 _uvBtnImg = uBtn.GetComponent<Image>();
                 _uvBtnTxt = uBtn.GetComponentInChildren<Text>();
 
-                BuildPrizeActionButtons(ctrlArea, enc, ticket, prize);
+                BuildPrizeActionButtons(ctrlArea, enc, ticket, prize, compactBorder: true);
             }
 
             ApplyInspectToolVisuals();
@@ -751,34 +826,34 @@ namespace Game4h15.Unity
                 UpdateSpatialLensReveal(new Vector2(_tamperTargetNormX, _tamperTargetNormY), ticket, forceAutoRelic: true);
         }
 
-        private void BuildPrizeActionButtons(Transform parent, CustomerEncounter enc, TicketData ticket, PrizeMatchResult prize)
+        private void BuildPrizeActionButtons(Transform parent, CustomerEncounter enc, TicketData ticket, PrizeMatchResult prize, bool compactBorder = false)
         {
             var payBtn = UIBuilder.CreatePixelButton("PayStamp", parent, GameLocalization.T("CHI THƯỞNG", "PAY PRIZE"), PixelButtonStyle.LeafGreen, Color.white,
                 () => { _audio?.PlaySfx("sfx_money_clink"); _session.ResolvePrizeClaim("pay"); }, 16);
-            UIBuilder.EnsureMinTouchTarget(payBtn.GetComponent<RectTransform>(), 48f);
+            if (compactBorder) payBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
 
             if (enc.Intent == CustomerIntent.ClaimBigPrizeBlind)
             {
                 var swBtn = UIBuilder.CreatePixelButton("SwapBtn", parent, GameLocalization.T("TRÁO VÉ...", "SWAP TICKET..."), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                     () => { _audio?.PlaySfx("sfx_drawer_open"); _onStartTicketSwap?.Invoke(ticket, prize); }, 16);
-                UIBuilder.EnsureMinTouchTarget(swBtn.GetComponent<RectTransform>(), 48f);
+                if (compactBorder) swBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
             }
             else
             {
                 var rejBtn = UIBuilder.CreatePixelButton("RejectStamp", parent, GameLocalization.T("TỪ CHỐI", "REJECT"), PixelButtonStyle.PaperTag, UIPalette.Ink,
                     () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolvePrizeClaim("reject"); }, 16);
-                UIBuilder.EnsureMinTouchTarget(rejBtn.GetComponent<RectTransform>(), 48f);
+                if (compactBorder) rejBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
             }
 
             var copBtn = UIBuilder.CreatePixelButton("WhistleCopBtn", parent, GameLocalization.T("BÁO CỚM!", "CALL POLICE!"), PixelButtonStyle.RedLacquer, Color.white,
                 () => { _audio?.PlaySfx("sfx_police_siren"); _session.ResolvePrizeClaim("call_police"); }, 16);
-            UIBuilder.EnsureMinTouchTarget(copBtn.GetComponent<RectTransform>(), 48f);
+            if (compactBorder) copBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
         }
 
         private void SwitchInspectToolInPlace(InspectToolMode requested)
         {
             bool allowUv = _session.Stats.HasUpgrade("uv_lamp") ||
-                           (_activeBill500Event != null && _session.Relics.AutoDetectsCounterfeitAndFakeBill());
+                           (_activeBill500Event != null && _session.Relics.AutoDetectsFake500kBill());
             if (requested == InspectToolMode.UVLamp && !allowUv)
             {
                 _audio?.PlaySfx("sfx_stamp_reject", 0.6f);
@@ -844,7 +919,8 @@ namespace Game4h15.Unity
                 if (_activeInspectDrag != null && active)
                     _activeInspectDrag.ForceUpdateAtCurrentPosition();
                 else
-                    UpdateSpatialLensReveal(new Vector2(0.5f, 0.5f), _activeInspectTicket);
+                    UpdateSpatialLensReveal(new Vector2(_tamperTargetNormX, _tamperTargetNormY), _activeInspectTicket,
+                        forceAutoRelic: _session != null && _session.Relics.AutoDetectsCounterfeitAndFakeBill());
             }
 
             // Also sync 500k banknote UV view if active!
@@ -897,7 +973,7 @@ namespace Game4h15.Unity
                                     $"<color=#FF6666><b>[!] Digit #{hoveredIdx + 1}: glued seam detected!</b></color>")
                                 : GameLocalization.T(
                                     $"<color=#FF6666><b>[!] Số thứ {hoveredIdx + 1}: bị cạo xơ giấy, mực nhòe!</b></color>",
-                                    $"<color=#FF6666><b>[!] Digit #{hoveredIdx + 1}: razor scrape &amp; blur!</b></color>"))
+                                    $"<color=#FF6666><b>[!] Digit #{hoveredIdx + 1}: razor scrape & blur!</b></color>"))
                             : GameLocalization.T(
                                 $"Số thứ {hoveredIdx + 1}: Mực sắc nét, mặt giấy láng mịn.",
                                 $"Digit #{hoveredIdx + 1}: Crisp ink, smooth paper.");
@@ -950,9 +1026,12 @@ namespace Game4h15.Unity
         {
             var mat = UIBuilder.CreatePixelBox("SellerMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
             var seller = _session.Sellers.GetById(enc.SellerId);
+            string sName = seller != null ? GameLocalization.SellerName(seller.Id, seller.Name) : "";
             string header = seller != null
-                ? $"Sổ giao vé: <b>{seller.Name}</b>  ·  Sáng lấy {seller.ConsignedToday} tờ  ·  Bán được {seller.ConsignedToday - seller.UnsoldToday} tờ  ·  Còn ế <b>{seller.UnsoldToday} tờ</b>"
-                : "Chốt sổ người bán dạo";
+                ? GameLocalization.T(
+                    $"Sổ giao vé: <b>{sName}</b>  ·  Sáng lấy {seller.ConsignedToday} tờ  ·  Bán được {seller.ConsignedToday - seller.UnsoldToday} tờ  ·  Còn ế <b>{seller.UnsoldToday} tờ</b>",
+                    $"Consignment: <b>{sName}</b>  ·  Took {seller.ConsignedToday}  ·  Sold {seller.ConsignedToday - seller.UnsoldToday}  ·  Unsold: <b>{seller.UnsoldToday}</b>")
+                : GameLocalization.T("Chốt sổ người bán dạo", "Street Seller Settlement");
             UIBuilder.CreateText("Head", mat.transform, header, 18, UIPalette.GoldBright, TextAnchor.MiddleLeft,
                 anchorMin: new Vector2(0.03f, 0.72f), anchorMax: new Vector2(0.97f, 0.96f));
 
@@ -988,15 +1067,19 @@ namespace Game4h15.Unity
         private void BuildLoDeSlipDesk(CustomerEncounter enc)
         {
             var slip = UIBuilder.CreatePixelBox("LoDeSlip", _mainMatRoot, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.95f), PixelBoxStyle.Paper);
-            string kind = enc.RequestedBetType == LoDeBetType.BaoLo ? "BAO LÔ 18 LÔ" : "ĐẦU ĐUÔI (CHUNG CAO!)";
+            string kind = enc.RequestedBetType == LoDeBetType.BaoLo
+                ? GameLocalization.T("BAO LÔ 18 LÔ", "ALL-18 BAO LO")
+                : GameLocalization.T("ĐẦU ĐUÔI (CHUNG CAO!)", "HEAD/TAIL (HIGH PAYOUT!)");
             UIBuilder.CreateText("SlipBody", slip.transform,
-                $"<color=#9E1B22><b>TỜ PHƠI GHI SỐ MẬT</b></color>\nĐài: <b>{enc.RequestedStationCode}</b>   ·   Con số: <color=#9E1B22><b>[{enc.RequestedTwoDigits}]</b></color>   ·   Kiểu đánh: <b>{kind}</b>\nTiền xác đặt trên bàn: <b>{enc.RequestedBetStake:N0} đ</b>",
+                GameLocalization.T(
+                    $"<color=#9E1B22><b>TỜ PHƠI GHI SỐ MẬT</b></color>\nĐài: <b>{enc.RequestedStationCode}</b>   ·   Con số: <color=#9E1B22><b>[{enc.RequestedTwoDigits}]</b></color>   ·   Kiểu đánh: <b>{kind}</b>\nTiền xác đặt trên bàn: <b>{SurvivalStats.FormatVnd(enc.RequestedBetStake)}</b>",
+                    $"<color=#9E1B22><b>UNDERGROUND BETTING SLIP</b></color>\nStation: <b>{enc.RequestedStationCode}</b>   ·   Digits: <color=#9E1B22><b>[{enc.RequestedTwoDigits}]</b></color>   ·   Type: <b>{kind}</b>\nStake on desk: <b>{SurvivalStats.FormatVnd(enc.RequestedBetStake)}</b>"),
                 18, UIPalette.Ink, TextAnchor.UpperLeft, anchorMin: new Vector2(0.04f, 0.42f), anchorMax: new Vector2(0.96f, 0.95f));
 
-            UIBuilder.CreatePixelButton("WriteBet", slip.transform, "KÉO GẦM BÀN GHI PHƠI & THU TIỀN", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+            UIBuilder.CreatePixelButton("WriteBet", slip.transform, GameLocalization.T("KÉO GẦM BÀN GHI PHƠI & THU TIỀN", "RECORD SECRET BET & TAKE STAKE"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                 () => { _audio?.PlaySfx("sfx_drawer_open"); _session.ResolveLoDeEncounter(true); }, 16, new Vector2(0.04f, 0.08f), new Vector2(0.50f, 0.36f));
 
-            UIBuilder.CreatePixelButton("RefuseBet", slip.transform, "XUA TAY: SẠP CHỈ BÁN VÉ NHÀ NƯỚC", PixelButtonStyle.LeafGreen, Color.white,
+            UIBuilder.CreatePixelButton("RefuseBet", slip.transform, GameLocalization.T("XUA TAY: SẠP CHỈ BÁN VÉ NHÀ NƯỚC", "REFUSE: STATE TICKETS ONLY"), PixelButtonStyle.LeafGreen, Color.white,
                 () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveLoDeEncounter(false); }, 16, new Vector2(0.53f, 0.08f), new Vector2(0.96f, 0.36f));
         }
 
@@ -1005,13 +1088,15 @@ namespace Game4h15.Unity
             var mat = UIBuilder.CreatePixelBox("BayMat", _mainMatRoot, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.95f), PixelBoxStyle.DeskMat);
             UIBuilder.CreateSprite("RazorProp", mat.transform, new Vector2(0.04f, 0.44f), new Vector2(0.20f, 0.88f), "Sprites/Props/tool_razor");
             UIBuilder.CreateText("BayTxt", mat.transform,
-                "<color=#FFE47A><b>ĐỒ NGHỀ LÃO BẢY ĐẶT LÊN BÀN</b></color>\nMột hộp lưỡi dao lam mỏng với lọ keo dán giấy cũ. Nhận lời là dưới hộc bàn của bạn sẽ có thêm bàn cạo sửa vé tuồn đi tỉnh khác...",
+                GameLocalization.T(
+                    "<color=#FFE47A><b>ĐỒ NGHỀ LÃO BẢY ĐẶT LÊN BÀN</b></color>\nMột hộp lưỡi dao lam mỏng với lọ keo dán giấy cũ. Nhận lời là dưới hộc bàn của bạn sẽ có thêm bàn cạo sửa vé tuồn đi tỉnh khác...",
+                    "<color=#FFE47A><b>OLD BAY'S FORGERY KIT ON THE DESK</b></color>\nA box of thin razor blades and old paper glue. Accept to unlock the counterfeit bench inside your under-desk drawer..."),
                 18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.22f, 0.42f), anchorMax: new Vector2(0.96f, 0.94f));
 
-            UIBuilder.CreatePixelButton("JoinBay", mat.transform, "CẤT HỘP DAO LAM XUỐNG GẦM BÀN", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
+            UIBuilder.CreatePixelButton("JoinBay", mat.transform, GameLocalization.T("CẤT HỘP DAO LAM XUỐNG GẦM BÀN", "STASH RAZOR KIT UNDER DESK"), PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                 () => { _audio?.PlaySfx("sfx_razor_scrape"); _session.ResolveCounterfeitRecruitment(true); }, 16, new Vector2(0.04f, 0.08f), new Vector2(0.50f, 0.36f));
 
-            UIBuilder.CreatePixelButton("KickBay", mat.transform, "ĐẨY TRẢ ĐỒ NGHỀ, ĐUỔI LÃO ĐI", PixelButtonStyle.LeafGreen, Color.white,
+            UIBuilder.CreatePixelButton("KickBay", mat.transform, GameLocalization.T("ĐẨY TRẢ ĐỒ NGHỀ, ĐUỔI LÃO ĐI", "PUSH KIT BACK & SEND HIM AWAY"), PixelButtonStyle.LeafGreen, Color.white,
                 () => { _audio?.PlaySfx("sfx_stamp_reject"); _session.ResolveCounterfeitRecruitment(false); }, 16, new Vector2(0.53f, 0.08f), new Vector2(0.96f, 0.36f));
         }
 
@@ -1025,7 +1110,7 @@ namespace Game4h15.Unity
             var mat = UIBuilder.CreatePixelBox("CutoffMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
             long totalHoldCost = _selectedHeldIds.Count * SurvivalStats.TicketWholesaleCost;
             string clueStr = !string.IsNullOrEmpty(_session.Stats.ClueDigitHint)
-                ? $" · Tin đồn: [{_session.Stats.ClueDigitHint}]"
+                ? GameLocalization.T($" · Tin đồn: [{_session.Stats.ClueDigitHint}]", $" · Clue: [{_session.Stats.ClueDigitHint}]")
                 : "";
             UIBuilder.CreateText("CutTitle", mat.transform,
                 GameLocalization.T(
@@ -1041,10 +1126,11 @@ namespace Game4h15.Unity
                     _selectedHeldIds.Clear();
                     _session.ConfirmCutoffAndRun1615Draw(chosen);
                 }, 16, new Vector2(0.71f, 0.79f), new Vector2(0.98f, 0.97f));
-            UIBuilder.EnsureMinTouchTarget(start1615Btn.GetComponent<RectTransform>(), 44f);
+            start1615Btn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+            UIBuilder.EnsureMinTouchTarget(start1615Btn.GetComponent<RectTransform>(), 44f, 36f);
 
-            // 3 Station Tabs so player sees ALL stations (never truncated at 8 tickets!)
-            var tabRow = UIBuilder.CreateRect("CutoffTabs", mat.transform, new Vector2(0.02f, 0.62f), new Vector2(0.98f, 0.77f), Vector2.zero, Vector2.zero);
+            // 3 Station Tabs cleanly separated above CutoffTickets
+            var tabRow = UIBuilder.CreateRect("CutoffTabs", mat.transform, new Vector2(0.02f, 0.635f), new Vector2(0.98f, 0.775f), Vector2.zero, Vector2.zero);
             var thlg = tabRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             thlg.spacing = 6f;
             thlg.childControlWidth = true; thlg.childControlHeight = true;
@@ -1061,10 +1147,10 @@ namespace Game4h15.Unity
                     active ? PixelButtonStyle.Gold : PixelButtonStyle.Wood,
                     active ? UIPalette.Ink : UIPalette.PaperLight,
                     () => { _audio?.PlaySfx("sfx_paper_slide"); _cutoffStationTab = code; Refresh(); }, 16);
-                UIBuilder.EnsureMinTouchTarget(ctBtn.GetComponent<RectTransform>(), 40f);
+                ctBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
             }
 
-            var gridRt = UIBuilder.CreateRect("CutoffTickets", mat.transform, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.62f), Vector2.zero, Vector2.zero);
+            var gridRt = UIBuilder.CreateRect("CutoffTickets", mat.transform, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.615f), Vector2.zero, Vector2.zero);
             gridRt.gameObject.AddComponent<RectMask2D>();
             var glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
             glg.cellSize = new Vector2(200f, 44f);
@@ -1091,14 +1177,18 @@ namespace Game4h15.Unity
                     if (_selectedHeldIds.Count >= GameSessionController.MaxHeldUnsoldTicketsPerDay)
                     {
                         _audio?.PlaySfx("sfx_stamp_reject", 0.6f);
-                        _riverView?.ShowToast($"Chỉ giữ lại tối đa {GameSessionController.MaxHeldUnsoldTicketsPerDay} tờ vé ế mỗi chiều!");
+                        _riverView?.ShowToast(GameLocalization.T(
+                            $"Chỉ giữ lại tối đa {GameSessionController.MaxHeldUnsoldTicketsPerDay} tờ vé ế mỗi chiều!",
+                            $"You can hold at most {GameSessionController.MaxHeldUnsoldTicketsPerDay} unsold tickets per day!"));
                         return;
                     }
                     long nextCost = (_selectedHeldIds.Count + 1) * SurvivalStats.TicketWholesaleCost;
                     if (!_session.Stats.CanAfford(nextCost))
                     {
                         _audio?.PlaySfx("sfx_stamp_reject", 0.6f);
-                        _riverView?.ShowToast("Trong két không đủ tiền mặt giữ thêm tờ vé này!");
+                        _riverView?.ShowToast(GameLocalization.T(
+                            "Trong két không đủ tiền mặt giữ thêm tờ vé này!",
+                            "Not enough cash in the till to hold another ticket!"));
                         return;
                     }
                     _audio?.PlaySfx("sfx_paper_slide");
@@ -1118,7 +1208,9 @@ namespace Game4h15.Unity
             var noteImg = UIBuilder.CreateSprite("EerieBill", mat.transform, new Vector2(0.03f, 0.28f), new Vector2(0.32f, 0.90f), initNote);
 
             bool hasUv = _session.Stats.HasUpgrade("uv_lamp") || autoSeen;
-            string ghostBtnLbl = autoSeen ? "[OK] ĐÈN DẦU ĐÃ SOI THẤU" : (hasUv ? "RỌI ĐÈN UV" : "ĐÈN UV (CHƯA SẮM)");
+            string ghostBtnLbl = autoSeen
+                ? GameLocalization.T("[OK] ĐÈN DẦU ĐÃ SOI THẤU", "[OK] OIL LAMP REVEALED")
+                : (hasUv ? GameLocalization.T("RỌI ĐÈN UV", "SHINE UV LAMP") : GameLocalization.T("ĐÈN UV (CHƯA SẮM)", "UV LAMP (LOCKED)"));
             var ghostUvBtn = UIBuilder.CreatePixelButton("GhostUVBtn", mat.transform, ghostBtnLbl,
                 PixelButtonStyle.Wood, autoSeen ? UIPalette.OccultGlow : (hasUv ? UIPalette.OccultGlow : UIPalette.MutedGold), () =>
             {
@@ -1126,7 +1218,7 @@ namespace Game4h15.Unity
                 if (!hasUv)
                 {
                     _audio?.PlaySfx("sfx_stamp_reject", 0.6f);
-                    _riverView?.ShowToast("Chưa sắm Đèn Soi Tia UV để soi tờ tiền lạ này!");
+                    _riverView?.ShowToast(GameLocalization.T("Chưa sắm Đèn UV để soi tờ tiền lạ này!", "UV Lamp required to inspect this eerie bill!"));
                     return;
                 }
                 _audio?.PlaySfx("sfx_ghost_whisper");
@@ -1136,13 +1228,15 @@ namespace Game4h15.Unity
             ghostUvBtn.interactable = !autoSeen;
 
             UIBuilder.CreateText("GhostTxt", mat.transform,
-                $"Tờ vé đặt trên bàn ướt sũng nước sông, in ngày mở thưởng của <b>Ngày {_session.Stats.CurrentDay + 1}</b>.\nNhận lời khấn này sẽ biết trước 2 số cuối Giải Đặc Biệt chiều mai...",
+                GameLocalization.T(
+                    $"Tờ vé đặt trên bàn ướt sũng nước sông, in ngày mở thưởng của <b>Ngày {_session.Stats.CurrentDay + 1}</b>.\nNhận lời khấn này sẽ biết trước 2 số cuối Giải Đặc Biệt chiều mai...",
+                    $"The soaked ticket on your desk bears <b>Day {_session.Stats.CurrentDay + 1}</b>'s future draw date.\nAccepting reveals tomorrow's winning last two digits..."),
                 18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.35f, 0.42f), anchorMax: new Vector2(0.97f, 0.94f));
 
-            UIBuilder.CreatePixelButton("TakePact", mat.transform, "NHẬN TỜ TIỀN & NGHE SỐ NGÀY MAI", PixelButtonStyle.RedLacquer, UIPalette.OccultGlow,
+            UIBuilder.CreatePixelButton("TakePact", mat.transform, GameLocalization.T("NHẬN TỜ TIỀN & NGHE SỐ NGÀY MAI", "ACCEPT BILL & LEARN TOMORROW'S TAIL"), PixelButtonStyle.RedLacquer, UIPalette.OccultGlow,
                 () => { _audio?.PlaySfx("sfx_ghost_whisper"); _session.ResolveGhostBoatEncounter(true); }, 16, new Vector2(0.35f, 0.06f), new Vector2(0.67f, 0.34f));
 
-            UIBuilder.CreatePixelButton("RefusePact", mat.transform, "CHẮP TAY KHẤN TỪ CHỐI", PixelButtonStyle.LeafGreen, Color.white,
+            UIBuilder.CreatePixelButton("RefusePact", mat.transform, GameLocalization.T("CHẮP TAY KHẤN TỪ CHỐI", "BOW & REFUSE THE BARGAIN"), PixelButtonStyle.LeafGreen, Color.white,
                 () => { _audio?.PlaySfx("sfx_match_incense"); _session.ResolveGhostBoatEncounter(false); }, 16, new Vector2(0.69f, 0.06f), new Vector2(0.97f, 0.34f));
         }
 
@@ -1194,15 +1288,15 @@ namespace Game4h15.Unity
                     if (_bill500CueText != null)
                         UIBuilder.SetStyledText(_bill500CueText, GameLocalization.T(
                             "<b>Bật Đèn UV rồi rê lên tờ 500k!</b>",
-                            "<b>Turn on UV Lamp &amp; sweep the 500k bill!</b>"));
+                            "<b>Turn on UV Lamp & sweep the 500k bill!</b>"));
                 };
                 _bill500Drag.OnLensMovedNormalized = normPos => UpdateBill500SpatialUV(normPos, ev);
 
                 _bill500CueText = UIBuilder.CreateText("BillCue", mat.transform,
-                    GameLocalization.T("Bật <b>Đèn UV</b> rọi giữa tờ tiền & cửa sổ.", "Turn on <b>UV Lamp</b> to check thread &amp; window."),
+                    GameLocalization.T("Bật <b>Đèn UV</b> rọi giữa tờ tiền & cửa sổ.", "Turn on <b>UV Lamp</b> to check thread & window."),
                     16, UIPalette.GoldBright, TextAnchor.MiddleCenter, anchorMin: new Vector2(0.02f, 0.20f), anchorMax: new Vector2(0.48f, 0.31f), padding: new Vector2(2f, 0f), allowVerticalOverflow: false);
 
-                bool hasUv = _session.Stats.HasUpgrade("uv_lamp") || _session.Relics.AutoDetectsCounterfeitAndFakeBill();
+                bool hasUv = _session.Stats.HasUpgrade("uv_lamp") || _session.Relics.AutoDetectsFake500kBill();
                 var uvBtn = UIBuilder.CreatePixelButton("ToggleBillUV", mat.transform,
                     hasUv ? GameLocalization.T("BẬT ĐÈN UV RỌI TỜ 500K", "TURN ON UV LAMP (500K)") : GameLocalization.T("ĐÈN UV (CHƯA SẮM)", "UV LAMP (LOCKED)"),
                     PixelButtonStyle.Wood, hasUv ? UIPalette.GoldBright : UIPalette.MutedGold,
@@ -1220,12 +1314,12 @@ namespace Game4h15.Unity
                         _toolMode = _toolMode == InspectToolMode.UVLamp ? InspectToolMode.None : InspectToolMode.UVLamp;
                         ApplyBill500ToolVisuals();
                     }, 16, new Vector2(0.03f, 0.03f), new Vector2(0.47f, 0.19f));
-                UIBuilder.EnsureMinTouchTarget(uvBtn.GetComponent<RectTransform>(), 48f);
+                uvBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
                 _bill500BtnImg = uvBtn.GetComponent<Image>();
                 _bill500BtnTxt = uvBtn.GetComponentInChildren<Text>();
 
                 ApplyBill500ToolVisuals();
-                if (_session.Relics.AutoDetectsCounterfeitAndFakeBill())
+                if (_session.Relics.AutoDetectsFake500kBill())
                     UpdateBill500SpatialUV(new Vector2(0.70f, 0.50f), ev, forceAuto: true);
 
                 var acts = UIBuilder.CreateRect("BillDecisions", mat.transform, new Vector2(0.50f, 0.05f), new Vector2(0.98f, 0.94f), Vector2.zero, Vector2.zero);
@@ -1250,7 +1344,9 @@ namespace Game4h15.Unity
                 var box = UIBuilder.CreatePixelBox("ThiefMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.Danger);
                 _thiefHandRt = UIBuilder.CreateSprite("Hand", box.transform, new Vector2(0.04f, 0.20f), new Vector2(0.26f, 0.86f), "Sprites/Props/thief_hand").rectTransform;
 
-                _thiefTimerText = UIBuilder.CreateText("TClock", box.transform, $"CHỤP TAY KẺ TRỘM ({_thiefTimer:0.0}s)!", 24, UIPalette.GoldBright,
+                _thiefTimerText = UIBuilder.CreateText("TClock", box.transform,
+                    GameLocalization.T($"CHỤP TAY KẺ TRỘM ({_thiefTimer:0.0}s)!", $"GRAB THE THIEF ({_thiefTimer:0.0}s)!"),
+                    24, UIPalette.GoldBright,
                     TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.28f, 0.56f), anchorMax: new Vector2(0.96f, 0.94f));
 
                 UIBuilder.CreatePixelButton("GrabHand", box.transform, ev.OptionALabel, PixelButtonStyle.Gold, UIPalette.Ink, () =>
@@ -1288,7 +1384,7 @@ namespace Game4h15.Unity
             if (string.IsNullOrEmpty(label)) return;
             long cost = _session.GetStoryChoiceCost(ev, idx);
             bool canAfford = _session.Stats.CanAfford(cost);
-            string shownLabel = canAfford ? label : $"{label} (Thiếu {SurvivalStats.FormatVnd(cost)})";
+            string shownLabel = canAfford ? label : GameLocalization.T($"{label} (Thiếu {SurvivalStats.FormatVnd(cost)})", $"{label} (Need {SurvivalStats.FormatVnd(cost)})");
             var btn = UIBuilder.CreatePixelButton(name, parent, shownLabel,
                 canAfford ? style : PixelButtonStyle.Wood,
                 canAfford ? textColor : UIPalette.Paper,
@@ -1300,11 +1396,13 @@ namespace Game4h15.Unity
         private void ApplyBill500ToolVisuals()
         {
             bool on = _toolMode == InspectToolMode.UVLamp;
-            bool hasUv = _session != null && (_session.Stats.HasUpgrade("uv_lamp") || _session.Relics.AutoDetectsCounterfeitAndFakeBill());
+            bool hasUv = _session != null && (_session.Stats.HasUpgrade("uv_lamp") || _session.Relics.AutoDetectsFake500kBill());
             if (_bill500BtnImg != null && _bill500BtnTxt != null)
             {
                 _bill500BtnImg.sprite = AssetRegistry.LoadSprite(on ? "Sprites/UI/ui_button_gold" : "Sprites/UI/ui_button");
-                _bill500BtnTxt.text = !hasUv ? "ĐÈN UV (CHƯA SẮM)" : (on ? "[OK] ĐANG RỌI UV (KÉO TRÊN TIỀN)" : "BẬT ĐÈN UV RỌI TỜ 500K");
+                _bill500BtnTxt.text = !hasUv
+                    ? GameLocalization.T("ĐÈN UV (CHƯA SẮM)", "UV LAMP (LOCKED)")
+                    : (on ? GameLocalization.T("[OK] ĐANG RỌI UV (KÉO TRÊN TIỀN)", "[OK] UV ACTIVE (SWEEP BILL)") : GameLocalization.T("BẬT ĐÈN UV RỌI TỜ 500K", "TURN ON UV LAMP (500K)"));
                 _bill500BtnTxt.color = on ? UIPalette.Ink : (hasUv ? UIPalette.GoldBright : UIPalette.MutedGold);
             }
             if (_bill500LensImg != null) _bill500LensImg.gameObject.SetActive(on);
@@ -1313,6 +1411,8 @@ namespace Game4h15.Unity
                 _bill500UvDimImg.color = on ? new Color(0.14f, 0.06f, 0.26f, 0.50f) : new Color(0f, 0f, 0f, 0f);
             if (_bill500Drag != null && on)
                 _bill500Drag.ForceUpdateAtCurrentPosition();
+            else if (_activeBill500Event != null && _session != null && _session.Relics.AutoDetectsFake500kBill())
+                UpdateBill500SpatialUV(new Vector2(0.70f, 0.50f), _activeBill500Event, forceAuto: true);
             else if (_bill500UvOverlayImg != null)
                 _bill500UvOverlayImg.color = new Color(1f, 1f, 1f, 0f);
         }
@@ -1342,13 +1442,15 @@ namespace Game4h15.Unity
                 if (_bill500CueText != null)
                 {
                     UIBuilder.SetStyledText(_bill500CueText, ev.BillIsFake500k
-                        ? "<color=#FF6666><b>[UV] Mất dây bảo hiểm, cửa sổ đục (TIỀN GIẢ)!</b></color>"
-                        : "<color=#44ECB8><b>[UV] Sáng dây bảo hiểm & hoa sen (TIỀN THẬT)!</b></color>");
+                        ? GameLocalization.T("<color=#FF6666><b>[UV] Mất dây bảo hiểm, cửa sổ đục (TIỀN GIẢ)!</b></color>", "<color=#FF6666><b>[UV] Missing thread & cloudy window (FAKE)!</b></color>")
+                        : GameLocalization.T("<color=#44ECB8><b>[UV] Sáng dây bảo hiểm & hoa sen (TIỀN THẬT)!</b></color>", "<color=#44ECB8><b>[UV] Glowing thread & lotus verified (REAL)!</b></color>"));
                 }
             }
             else if (_bill500CueText != null)
             {
-                UIBuilder.SetStyledText(_bill500CueText, "Rê đèn UV qua giữa tờ tiền & cửa sổ phải...");
+                UIBuilder.SetStyledText(_bill500CueText, GameLocalization.T(
+                    "Rê đèn UV qua giữa tờ tiền & cửa sổ phải...",
+                    "Sweep UV beam over center & right window..."));
             }
         }
 
@@ -1421,7 +1523,9 @@ namespace Game4h15.Unity
                     _thiefHandRt.anchorMax = new Vector2(x + 0.22f, 0.86f);
                 }
                 if (_thiefTimerText != null)
-                    _thiefTimerText.text = $"CHỤP TAY KẺ TRỘM ({Mathf.Max(0f, _thiefTimer):0.0}s)!";
+                    _thiefTimerText.text = GameLocalization.T(
+                        $"CHỤP TAY KẺ TRỘM ({Mathf.Max(0f, _thiefTimer):0.0}s)!",
+                        $"GRAB THE THIEF ({Mathf.Max(0f, _thiefTimer):0.0}s)!");
                 if (_thiefTimer <= 0f)
                 {
                     _thiefReflexActive = false;
