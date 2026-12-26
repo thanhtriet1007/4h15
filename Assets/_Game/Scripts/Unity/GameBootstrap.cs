@@ -194,11 +194,15 @@ namespace Game4h15.Unity
                         {
                             long dueAmt = _session.Stats.GetWeeklyDebtInstallmentForDay(dueDay);
                             int left = Math.Max(0, dueDay - _session.Stats.CurrentDay);
-                            _riverView.ShowToast($"Lịch bến đò: Còn {left} ngày tới hạn góp nợ Ngày {dueDay} ({SurvivalStats.FormatVnd(dueAmt)})!");
+                            _riverView.ShowToast(GameLocalization.T(
+                                $"Còn {left} ngày tới hạn góp nợ Ngày {dueDay} ({SurvivalStats.FormatVnd(dueAmt)})!",
+                                $"{left} day(s) until Day {dueDay} debt due ({SurvivalStats.FormatVnd(dueAmt)})!"));
                         }
                         else
                         {
-                            _riverView.ShowToast($"Ngày {_session.Stats.CurrentDay} — Đã trả dứt nợ gia đình, giữ vững phong độ!");
+                            _riverView.ShowToast(GameLocalization.T(
+                                $"Ngày {_session.Stats.CurrentDay} — Đã trả dứt nợ gia đình, giữ vững phong độ!",
+                                $"Day {_session.Stats.CurrentDay} — Family debt cleared, keep growing!"));
                         }
                     }
                 },
@@ -208,8 +212,10 @@ namespace Game4h15.Unity
                     if (!hasDraws)
                     {
                         var stList = _session.Lottery.GetStationsForDay(_session.Stats.CurrentDay);
-                        string names = string.Join(", ", System.Linq.Enumerable.Select(stList, s => s.DisplayName));
-                        _riverView.ShowToast($"Đài phát thanh 16:15 hôm nay: {names} (chưa tới giờ xổ).");
+                        string names = string.Join(", ", System.Linq.Enumerable.Select(stList, s => GameLocalization.StationName(s.Code, s.DisplayName)));
+                        _riverView.ShowToast(GameLocalization.T(
+                            $"Đài 16:15 hôm nay: {names} (chưa tới giờ xổ).",
+                            $"Today's 4:15 PM stations: {names} (not drawn yet)."));
                     }
                     else
                     {
@@ -238,8 +244,10 @@ namespace Game4h15.Unity
                 {
                     if (!UnitySaveBridge.TryLoad(_session))
                     {
-                        _session.StartNewGame(415, _session.Meta.SelectedAscension);
-                        _riverView.ShowToast("Chưa có hồ sơ lưu — mở sạp Ngày 1!");
+                        _session.StartNewGame(415, _session.Meta.SelectedAscension, suppressMorningToast: true);
+                        _riverView.ShowToast(GameLocalization.T(
+                            "Chưa có hồ sơ lưu — mở sạp Ngày 1!",
+                            "No save found — opening Day 1 stall!"));
                     }
                 },
                 onToast: msg => _riverView.ShowToast(msg),

@@ -183,6 +183,7 @@ namespace UnityEngine
         public CameraClearFlags clearFlags;
     }
     public class Canvas : Behaviour { public RenderMode renderMode; public bool pixelPerfect; }
+    public class CanvasGroup : Behaviour { public float alpha = 1f; public bool blocksRaycasts = true; public bool interactable = true; }
 
     public static class Resources
     {

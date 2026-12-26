@@ -232,7 +232,7 @@ namespace Game4h15.Domain
             }
             if (ticket.TamperType == TamperType.WrongStationMismatch)
             {
-                defectReason = $"Sai đài mở thưởng — dãy số này trúng ở đài khác chứ không phải {ticket.StationName}!";
+                defectReason = $"Sai đài mở thưởng ({ticket.StationName})!";
                 return false;
             }
             if (ticket.TamperType == TamperType.ScrapedDigit)

@@ -389,18 +389,16 @@ namespace Game4h15.Unity
             UIBuilder.EnsureMinTouchTarget(langBtn.GetComponent<RectTransform>(), 44f);
 
             UIBuilder.CreateText("SubLogo", card.transform, GameLocalization.T("LỘC ĐỜI BẾN SÔNG", "MEKONG RIVER LOTTERY"), 24, new Color(0.96f, 0.44f, 0.34f, 1f), TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.37f, 0.61f), anchorMax: new Vector2(0.96f, 0.73f), pixelShadow: true);
+                useTitleFont: true, anchorMin: new Vector2(0.37f, 0.625f), anchorMax: new Vector2(0.96f, 0.735f), pixelShadow: true);
 
             string titleDesc = GameLocalization.IsEnglish
-                ? "Run a wooden Mekong Delta lottery stall before the iconic 4:15 PM daily radio draw.\n" +
-                  "Decode folklore dreams, count change fast before rivals steal buyers, inspect forged tickets & fake 500k bills under UV light, or open the secret drawer...\n" +
+                ? "Run a Mekong Delta lottery stall before the 4:15 PM radio draw. Decode dreams, count exact change before rivals steal buyers, inspect forged tickets & fake 500k bills under UV light, or open the secret drawer...\n" +
                   $"<color=#44ECB8>{_session.Meta.GetCompletionSummary()}</color>"
-                : "Trông sạp vé số gỗ đầu bến đò miền Tây.\n" +
-                  "Lật Sổ Mơ đoán số, thối đúng tiền lẻ trước khi khách bỏ qua Sạp Bà Sáu, rọi đèn UV bắt vé cạo sửa & tờ 500 ngàn giả, hay lén mở hộc gầm bàn ghi phơi đề cùng Lão Bảy...\n" +
+                : "Trông sạp vé số gỗ đầu bến đò miền Tây. Lật Sổ Mơ đoán số, thối đúng tiền lẻ trước khi khách bỏ qua Sạp Bà Sáu, rọi đèn UV bắt vé cạo sửa & tờ 500 ngàn giả, hay lén mở hộc gầm bàn ghi phơi đề cùng Lão Bảy...\n" +
                   $"<color=#44ECB8>{_session.Meta.GetCompletionSummary()}</color>";
 
             UIBuilder.CreateText("Desc", card.transform, titleDesc,
-                18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.37f, 0.35f), anchorMax: new Vector2(0.96f, 0.61f));
+                18, UIPalette.PaperLight, TextAnchor.UpperLeft, anchorMin: new Vector2(0.37f, 0.345f), anchorMax: new Vector2(0.96f, 0.625f), padding: new Vector2(8f, 2f), allowVerticalOverflow: false);
 
             // Row 1: Only show Ascension selector AFTER the player unlocks Tháng Cô Hồn (zero pointless locked button!)
             bool hasAscUnlocked = _session.Meta.MaxAscensionUnlocked > 0;
@@ -531,7 +529,7 @@ namespace Game4h15.Unity
                   "• <b>15:45 Cutoff & 16:15 Radio:</b> Hold up to 3 unsold tickets before 16:00, then listen live as the radio calls all 9 prize tiers up to the 2B VND Jackpot!\n" +
                   "• <b>Prize Inspection (16:45):</b> Verify station & date against Results, sweep the <b>2× Loupe</b> [1] over all 6 digits for razor scrapes or glue seams, and unlock the <b>UV Lamp</b> [2] to verify glowing lotus watermarks & 500k bills!\n" +
                   "• <b>Secret Drawer & Menu:</b> Hide underground betting slips & razor forgeries under the desk. Tap <b>MENU</b> (or Esc) anytime to switch language (VI/EN), save, or return to title."
-                : "Đầu ngày (07:00): Đọc tờ <b>Tin Xóm Sông</b> coi tin thị phần Sạp Bà Sáu Mập & manh mối số chiều, chạm lịch để xé và thắp nhang Ông Địa.\n" +
+                : "• <b>Đầu ngày (07:00):</b> Đọc tờ <b>Tin Xóm Sông</b> coi tin thị phần Sạp Bà Sáu Mập & manh mối số chiều, chạm lịch để xé và thắp nhang Ông Địa.\n" +
                   "• <b>Bán vé & Thối tiền lẻ:</b> Bấm <b>SỔ MƠ</b> ở kệ trái để tra số ngay nửa bàn phải. Chọn đúng số tờ khách hỏi và đếm chuẩn tiền lẻ (10k..100k) trước khi thanh kiên nhẫn dưới khung thoại cạn — chậm quá khách sẽ bỏ qua Sạp Bà Sáu!\n" +
                   "• <b>15:45 & Đài 16:15:</b> Chọn giữ tối đa 3 tờ vé ế theo manh mối trước 16:00, rồi nghe Radio mở thưởng đủ 9 giải từ Giải Tám tới Độc Đắc!\n" +
                   "• <b>Đổi thưởng & Bắt giả (16:45):</b> Kiểm tra đủ 4 bước: đối chiếu <b>Đài & Ngày</b> với Tờ Dò Số, cầm <b>Kính Lúp</b> rê ngang 6 con số tìm vết cạo/keo dán (phím 1), và sắm <b>Đèn Pin UV</b> để soi hoa văn phát quang trên vé & tờ 500 ngàn (phím 2)!\n" +
@@ -707,7 +705,7 @@ namespace Game4h15.Unity
                 tb3.interactable = !craftedToday;
             }
 
-            var zoomTicket = UIBuilder.CreatePixelBox("ZoomDigitPaper", right.transform, new Vector2(0.05f, 0.36f), new Vector2(0.95f, 0.71f), PixelBoxStyle.Paper);
+            var zoomTicket = UIBuilder.CreatePixelBox("ZoomDigitPaper", right.transform, new Vector2(0.05f, 0.38f), new Vector2(0.95f, 0.72f), PixelBoxStyle.Paper);
             var digitRow = UIBuilder.CreateRect("SixDigitsRow", zoomTicket.transform, new Vector2(0.06f, 0.14f), new Vector2(0.94f, 0.86f), Vector2.zero, Vector2.zero);
             var dhlg = digitRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             dhlg.spacing = 6f;
@@ -747,13 +745,13 @@ namespace Game4h15.Unity
             };
 
             _forgeReadoutText = UIBuilder.CreateText("ForgeReadout", right.transform, "", 16, UIPalette.PaperLight, TextAnchor.MiddleCenter,
-                anchorMin: new Vector2(0.03f, 0.21f), anchorMax: new Vector2(0.97f, 0.35f));
+                anchorMin: new Vector2(0.03f, 0.19f), anchorMax: new Vector2(0.97f, 0.37f), padding: new Vector2(6f, 2f), allowVerticalOverflow: false);
 
             _nudgeLeftBtn = UIBuilder.CreatePixelButton("NudgeL", right.transform, "<< TRÁI", PixelButtonStyle.Wood, UIPalette.PaperLight,
-                () => { _digitOffsetPx = Mathf.Max(-10, _digitOffsetPx - 1); RefreshForgeVisuals(); }, 16, new Vector2(0.03f, 0.04f), new Vector2(0.25f, 0.19f));
+                () => { _digitOffsetPx = Mathf.Max(-10, _digitOffsetPx - 1); RefreshForgeVisuals(); }, 16, new Vector2(0.03f, 0.04f), new Vector2(0.25f, 0.175f));
 
             _nudgeRightBtn = UIBuilder.CreatePixelButton("NudgeR", right.transform, "PHẢI >>", PixelButtonStyle.Wood, UIPalette.PaperLight,
-                () => { _digitOffsetPx = Mathf.Min(10, _digitOffsetPx + 1); RefreshForgeVisuals(); }, 16, new Vector2(0.27f, 0.04f), new Vector2(0.49f, 0.19f));
+                () => { _digitOffsetPx = Mathf.Min(10, _digitOffsetPx + 1); RefreshForgeVisuals(); }, 16, new Vector2(0.27f, 0.04f), new Vector2(0.49f, 0.175f));
 
             long minCost = _counterfeitTier >= 3 ? 120000 : 50000;
             bool canCraft = !_session.Stats.HasCraftedFakeToday && _session.Stats.CanAfford(minCost);
@@ -775,7 +773,7 @@ namespace Game4h15.Unity
                 if (_activeKind != ModalKind.Underworld || _forgeReadoutText == null) return;
                 OpenUnderworldModal();
                 if (_forgeReadoutText != null) UIBuilder.SetStyledText(_forgeReadoutText, res);
-            }, 16, new Vector2(0.51f, 0.04f), new Vector2(0.97f, 0.19f));
+            }, 16, new Vector2(0.51f, 0.04f), new Vector2(0.97f, 0.175f));
             sealBtn.interactable = canCraft;
 
             RefreshForgeVisuals();
@@ -1147,7 +1145,7 @@ namespace Game4h15.Unity
                     $"TỔNG KẾT ĐÊM NGÀY {sum.Day}  ·  HẠNG CA: {sum.ShiftGrade} (+{sum.ShiftScore} ĐIỂM)",
                     $"NIGHT LEDGER · DAY {sum.Day}  ·  GRADE: {sum.ShiftGrade} (+{sum.ShiftScore} PTS)"),
                 20, UIPalette.GoldBright, TextAnchor.MiddleLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.03f, 0.89f), anchorMax: new Vector2(0.84f, 0.98f), pixelShadow: true);
+                useTitleFont: true, anchorMin: new Vector2(0.03f, 0.89f), anchorMax: new Vector2(0.84f, 0.98f), pixelShadow: true, padding: new Vector2(8f, 2f), allowVerticalOverflow: false);
 
             var nightMenuBtn = UIBuilder.CreatePixelButton("NightMenuBtn", card.transform, "MENU", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
                 () => { _audio?.PlaySfx("sfx_ui_click"); OpenPauseMenuModal(); }, 16, new Vector2(0.86f, 0.89f), new Vector2(0.97f, 0.97f));
@@ -1185,12 +1183,12 @@ namespace Game4h15.Unity
                 bool owned = st.HasUpgrade(upg.Id);
                 var row = new GameObject($"U_{upg.Id}", typeof(RectTransform));
                 row.transform.SetParent(sc, false);
-                row.AddComponent<LayoutElement>().minHeight = 76f;
+                row.AddComponent<LayoutElement>().minHeight = 84f;
                 row.AddComponent<Image>().color = owned ? new Color(0.16f, 0.28f, 0.16f, 0.8f) : new Color(0f, 0f, 0f, 0.25f);
 
                 var uLoc = GameLocalization.GetUpgradeLocalized(upg);
                 UIBuilder.CreateText("UT", row.transform, $"<b>{uLoc.name}</b> ({SurvivalStats.FormatVnd(upg.Cost)})\n{uLoc.desc}", 16, UIPalette.PaperLight,
-                    TextAnchor.MiddleLeft, anchorMin: new Vector2(0.02f, 0f), anchorMax: new Vector2(0.75f, 1f), padding: new Vector2(6f, 2f));
+                    TextAnchor.MiddleLeft, anchorMin: new Vector2(0.02f, 0f), anchorMax: new Vector2(0.76f, 1f), padding: new Vector2(6f, 2f));
                 string uid = upg.Id;
                 var b = UIBuilder.CreatePixelButton("Buy", row.transform,
                     owned ? GameLocalization.T("ĐÃ SẮM", "OWNED") : GameLocalization.T("SẮM", "BUY"),
@@ -1353,8 +1351,10 @@ namespace Game4h15.Unity
             string haggleProp = h.Context == HaggleContext.PawnWeddingRing ? "Sprites/Props/wedding_ring" : "Sprites/Props/money_vnd";
             UIBuilder.CreateSprite("Item", card.transform, new Vector2(0.80f, 0.56f), new Vector2(0.96f, 0.92f), haggleProp);
 
-            UIBuilder.CreateText("Head", card.transform, $"NGÃ GIÁ · {h.CounterpartyName.ToUpperInvariant()}", 20, UIPalette.GoldBright, TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.25f, 0.78f), anchorMax: new Vector2(0.79f, 0.94f), pixelShadow: true);
+            UIBuilder.CreateText("Head", card.transform,
+                GameLocalization.T($"NGÃ GIÁ · {h.CounterpartyName.ToUpperInvariant()}", $"HAGGLE · {h.CounterpartyName.ToUpperInvariant()}"),
+                20, UIPalette.GoldBright, TextAnchor.UpperLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.245f, 0.79f), anchorMax: new Vector2(0.795f, 0.95f), pixelShadow: true, padding: new Vector2(4f, 2f), allowVerticalOverflow: false);
 
             // Diegetic mood expression instead of raw Patience/MaxPatience & ratio %!
             float moodFrac = h.MaxPatience > 0 ? (float)h.Patience / h.MaxPatience : 0f;
@@ -1463,7 +1463,7 @@ namespace Game4h15.Unity
                   $"<b>SỔ LƯU BÚT KHÁCH VIP GHÉ SẠP ({metCount}/15):</b>\n{cameos}";
             var albTxt = UIBuilder.CreateText("Body", albC, albumBody,
                 16, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(6f, 4f));
-            albTxt.gameObject.AddComponent<LayoutElement>().minHeight = 640f;
+            albTxt.gameObject.AddComponent<LayoutElement>().minHeight = 40f;
         }
 
         public void OpenEndingModal()

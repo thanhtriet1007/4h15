@@ -144,9 +144,9 @@ namespace Game4h15.Domain
                 stats.AddHeat(30);
                 long hushMoney = 300000;
                 long emergency = stats.ApplyMandatoryDeduction(hushMoney);
-                string debtNote = emergency > 0 ? $" Không đủ tiền mặt phải vay nóng Anh Hai {SurvivalStats.FormatVnd(emergency)} đắp vô!" : "";
+                string debtNote = emergency > 0 ? $" (Vay nóng Anh Hai {SurvivalStats.FormatVnd(emergency)}!)" : "";
                 return (false, -(materialCost + hushMoney),
-                    $"HỎNG RỒI! Vết dao cạo quá lộ, đại lý bên kia phát hiện! Phải tốn {SurvivalStats.FormatVnd(hushMoney)} bịt miệng đàn em, Công An đang lần theo dấu!{debtNote}");
+                    $"HỎNG RỒI! Vết cạo bị lộ — tốn {SurvivalStats.FormatVnd(hushMoney)} bịt miệng, Công An đang lần dấu!{debtNote}");
             }
         }
 
@@ -183,7 +183,7 @@ namespace Game4h15.Domain
                 stats.CurrentAltarState = AltarState.Cursed;
 
             return (true, washedCash,
-                $"Bạn nhanh tay tráo tờ {prize.PrizeName} rồi nói dối 'trật mất 1 nút'. Út Mập rửa vé giao bạn {SurvivalStats.FormatVnd(washedCash)} tiền mặt... Nhưng đèn bàn thờ Ông Địa bỗng chớp tắt lạnh người!");
+                $"Tráo trót lọt {prize.PrizeName}! Út Mập rửa vé giao {SurvivalStats.FormatVnd(washedCash)}... Đèn Ông Địa bỗng chớp tắt lạnh người!");
         }
 
         /// <summary>
@@ -217,7 +217,7 @@ namespace Game4h15.Domain
             stats.AddMoney(amount);
             stats.SetLoanSharkDebt(stats.LoanSharkDebt + repayment);
             stats.AddHeat(8);
-            return $"Anh Hai Bến Phà quăng cọc {SurvivalStats.FormatVnd(amount)} lên bàn: 'Tuần sau trả đủ {SurvivalStats.FormatVnd(repayment)}, quá hạn tao cộng thêm 25% tiền lời cắt cổ!'";
+            return $"Anh Hai quăng cọc {SurvivalStats.FormatVnd(amount)}: 'Tuần sau trả {SurvivalStats.FormatVnd(repayment)}, quá hạn cộng thêm 25% lãi!'";
         }
     }
 }

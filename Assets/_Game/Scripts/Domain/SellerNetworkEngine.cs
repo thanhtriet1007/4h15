@@ -148,7 +148,7 @@ namespace Game4h15.Domain
                     stats.AddReputation(-12);
                     stats.TimesScammedSellers++;
                     return (gain, -32, 22, -12,
-                        $"Bạn trộn vé cạo sửa nhờ {s.Name} đi đổi giùm. Tiền về tay {SurvivalStats.FormatVnd(gain)}, nhưng họ bị đại lý tỉnh bên giữ lại tra hỏi — Công An bắt đầu để mắt!");
+                        $"Trộn vé giả nhờ {s.Name} đổi hộ (+{SurvivalStats.FormatVnd(gain)}), họ bị đại lý giữ lại — Công An bắt đầu để mắt!");
                 }
             }
             return (0, 0, 0, 0, "");

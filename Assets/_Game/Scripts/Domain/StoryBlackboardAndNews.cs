@@ -83,13 +83,13 @@ namespace Game4h15.Domain
             switch (mod)
             {
                 case WeeklyModifierType.FloodSeason:
-                    return GameLocalization.T("MÙA NƯỚC NỔI (Mưa dày · Rộ tiền giả 500k)", "FLOOD SEASON (Heavy Rain · Fake 500k Bills)");
+                    return GameLocalization.T("MÙA NƯỚC NỔI (Mưa dày · Rộ 500k giả)", "FLOOD SEASON (Heavy Rain · Fake 500k)");
                 case WeeklyModifierType.CountyCrackdown:
-                    return GameLocalization.T("CAO ĐIỂM TRUY QUÉT (Vỏ lãi tuần tra dày · Công An chìm rặt giọng)", "CRACKDOWN WEEK (Heavy Patrols · Fluent Undercover Cops)");
+                    return GameLocalization.T("CAO ĐIỂM TRUY QUÉT (Tuần tra dày · Cớm chìm)", "CRACKDOWN (Heavy Patrols · Fluent Cops)");
                 case WeeklyModifierType.PowerOutageStorm:
-                    return GameLocalization.T("BÃO CÚP ĐIỆN (Chiều tối mù phải soi đèn dầu)", "STORM BLACKOUT (Dark Afternoon · Oil Lamp Only)");
+                    return GameLocalization.T("BÃO CÚP ĐIỆN (Chiều tối · Đèn dầu)", "STORM BLACKOUT (Dark · Oil Lamp)");
                 case WeeklyModifierType.GhostMonth:
-                    return GameLocalization.T("THÁNG CÔ HỒN (Ghe Ma & Lộc Âm hiện diện dày đặc)", "GHOST MONTH (Frequent Ghost Boats & Dark Omens)");
+                    return GameLocalization.T("THÁNG CÔ HỒN (Ghe Ma & Lộc Âm)", "GHOST MONTH (Ghost Boats & Omens)");
                 default:
                     return GameLocalization.T("Bến Đò Bình Thường", "Calm Ferry Pier");
             }
@@ -99,10 +99,10 @@ namespace Game4h15.Domain
         {
             switch (tier)
             {
-                case AgencyTier.Tier3_FloatingMarket: return GameLocalization.T("Cấp 3 · Quầy Chợ Nổi", "Tier 3 · Floating Market Stall");
+                case AgencyTier.Tier3_FloatingMarket: return GameLocalization.T("Cấp 3 · Quầy Chợ Nổi", "Tier 3 · Floating Stall");
                 case AgencyTier.Tier2_TownAgency: return GameLocalization.T("Cấp 2 · Đại Lý Thị Trấn", "Tier 2 · Town Agency");
-                case AgencyTier.Tier1_MekongMaster: return GameLocalization.T("Cấp 1 · Tổng Đại Lý Miền Tây", "Tier 1 · Mekong Master Agency");
-                default: return GameLocalization.T("Cấp 4 · Sạp Gỗ Bến Đò", "Tier 4 · Wooden Pier Stall");
+                case AgencyTier.Tier1_MekongMaster: return GameLocalization.T("Cấp 1 · Tổng Đại Lý", "Tier 1 · Mekong Agency");
+                default: return GameLocalization.T("Cấp 4 · Sạp Bến Đò", "Tier 4 · Pier Stall");
             }
         }
 

@@ -130,13 +130,19 @@ namespace Game4h15.Domain
                 CurrentRaid.Resolved = true;
                 CurrentRaid.IsActive = false;
                 stats.AddHeat(-14);
-                string soakNote = soakedLoss > 0 ? $" (Nhúng sổ vô thùng nước làm nhòe phơi, mất {SurvivalStats.FormatVnd(soakedLoss)} tiền hoàn khách!)" : "";
-                CurrentRaid.InspectorLine = "Trung Úy Hùng đảo mắt quanh quầy rồi gật đầu: 'Tạm thời chưa thấy sai phạm. Làm ăn đàng hoàng nghe chưa!'" + soakNote;
+                string soakNote = soakedLoss > 0
+                    ? GameLocalization.T($" (Ướt sổ đề: -{SurvivalStats.FormatVnd(soakedLoss)})", $" (Soaked slips: -{SurvivalStats.FormatVnd(soakedLoss)})")
+                    : "";
+                CurrentRaid.InspectorLine = GameLocalization.T(
+                    "Trung Úy Hùng gật đầu: 'Chưa thấy sai phạm. Làm ăn đàng hoàng!'",
+                    "Lt. Hung nods: 'Clean for now. Keep your stall honest!'") + soakNote;
                 return (true, CurrentRaid.InspectorLine);
             }
 
             string itemsStr = string.Join(", ", CurrentRaid.FoundEvidence.Select(FormatContraband));
-            CurrentRaid.InspectorLine = $"PHÁT HIỆN TANG VẬT ({itemsStr})! Trung Úy Hùng đập bàn: 'Anh giải thích sao về mấy thứ này?!'";
+            CurrentRaid.InspectorLine = GameLocalization.T(
+                $"PHÁT HIỆN TANG VẬT ({itemsStr})! Trung Úy Hùng đập bàn truy hỏi!",
+                $"CONTRABAND FOUND ({itemsStr})! Lt. Hung slams the counter!");
             return (false, CurrentRaid.InspectorLine);
         }
 

@@ -343,7 +343,7 @@ namespace Game4h15.Unity
             UIBuilder.CreateText("PaperHead", news.transform,
                 $"{paper.IssueTitle}  ·  {MorningNewspaperEngine.GetModifierLabel(paper.ActiveModifier)}",
                 16, UIPalette.LacquerRed, TextAnchor.UpperLeft, useTitleFont: true,
-                anchorMin: new Vector2(0.02f, 0.80f), anchorMax: new Vector2(0.98f, 0.97f));
+                anchorMin: new Vector2(0.02f, 0.76f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(6f, 2f), allowVerticalOverflow: false);
 
             string occultNote = !string.IsNullOrEmpty(_session.Stats.TodayOccultGuaranteedTwoDigits)
                 ? $"\n<color=#0D7A60><b>[!] Đêm qua Ghe Ma thì thầm chiều nay ĐB về đuôi [{_session.Stats.TodayOccultGuaranteedTwoDigits}]...</b></color>"
@@ -354,7 +354,7 @@ namespace Game4h15.Unity
                 $"<i>• {paper.TodayForecastHint}</i>\n" +
                 $"<b>Khám thờ Ông Địa:</b> {_session.Altar.DescribeOmen(_session.Stats.TodayOmen, _session.Stats.ClueDigitHint)}" + occultNote;
 
-            UIBuilder.CreateScrollContainer("NewsScroll", news.transform, new Vector2(0.02f, bookOpen ? 0.22f : 0.04f), new Vector2(0.98f, 0.79f), out var newsContent, transparentBg: true);
+            UIBuilder.CreateScrollContainer("NewsScroll", news.transform, new Vector2(0.02f, bookOpen ? 0.22f : 0.04f), new Vector2(0.98f, 0.75f), out var newsContent, transparentBg: true);
             var bodyTxt = UIBuilder.CreateText("PaperBody", newsContent, newsBody, 16, UIPalette.Ink, TextAnchor.UpperLeft, padding: new Vector2(4f, 2f));
             bodyTxt.gameObject.AddComponent<LayoutElement>().minHeight = 140f;
 
@@ -489,15 +489,19 @@ namespace Game4h15.Unity
 
             var footStrip = UIBuilder.CreateRect("RackFooter", rackZone.transform, new Vector2(0.025f, 0.02f), new Vector2(0.975f, 0.17f), Vector2.zero, Vector2.zero);
             UIBuilder.CreateText("PickCount", footStrip,
-                GameLocalization.T(
-                    $"Đã rút: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount} tờ</b> (Tiền vé: {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})",
-                    $"Picked: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount}</b> (Cost: {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})"),
-                16, UIPalette.GoldBright, TextAnchor.MiddleLeft, anchorMin: new Vector2(0f, 0f), anchorMax: new Vector2(bookOpen ? 0.58f : 1f, 1f), padding: new Vector2(4f, 0f));
+                bookOpen
+                    ? GameLocalization.T(
+                        $"Đã rút: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount}</b> ({SurvivalStats.FormatVnd(enc.TotalTicketPrice)})",
+                        $"Picked: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount}</b> ({SurvivalStats.FormatVnd(enc.TotalTicketPrice)})")
+                    : GameLocalization.T(
+                        $"Đã rút: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount} tờ</b> (Tiền vé: {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})",
+                        $"Picked: <b>{_pickedTicketIds.Count}/{enc.TicketsRequestedCount}</b> (Cost: {SurvivalStats.FormatVnd(enc.TotalTicketPrice)})"),
+                16, UIPalette.GoldBright, TextAnchor.MiddleLeft, anchorMin: new Vector2(0f, 0f), anchorMax: new Vector2(bookOpen ? 0.61f : 1f, 1f), padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
 
             if (bookOpen)
             {
-                var swBtn = UIBuilder.CreatePixelButton("SwitchToCashBtn", footStrip, GameLocalization.T("THỐI TIỀN >>", "COUNT CHANGE >>"), PixelButtonStyle.LeafGreen, Color.white,
-                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.58f, 0.02f), new Vector2(1f, 0.98f));
+                var swBtn = UIBuilder.CreatePixelButton("SwitchToCashBtn", footStrip, GameLocalization.T("THỐI TIỀN >>", "CHANGE >>"), PixelButtonStyle.LeafGreen, Color.white,
+                    () => ToggleSideBook(SideBookMode.None), 16, new Vector2(0.62f, 0.02f), new Vector2(1f, 0.98f));
                 UIBuilder.EnsureMinTouchTarget(swBtn.GetComponent<RectTransform>(), 44f);
                 return;
             }
@@ -576,7 +580,7 @@ namespace Game4h15.Unity
             var inspectMat = UIBuilder.CreatePixelBox("InspectMat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
 
             float ticketMaxX = bookOpen ? 0.96f : 0.56f;
-            float ticketMinY = bookOpen ? 0.42f : 0.16f;
+            float ticketMinY = bookOpen ? 0.46f : 0.16f;
             var ticketRect = UIBuilder.CreateSprite("PhysicalTicket", inspectMat.transform,
                 new Vector2(0.03f, ticketMinY), new Vector2(ticketMaxX, 0.95f), st.TicketSpritePath, preserveAspect: false);
 
@@ -649,12 +653,12 @@ namespace Game4h15.Unity
             _draggableLensImg.gameObject.SetActive(false);
 
             // Crisp 2x Magnified Digit Callout nested cleanly inside the circular brass Loupe Ring glass!
-            var zoomRt = UIBuilder.CreateRect("Loupe2xZoom", lensRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-14f, -14f), new Vector2(14f, 14f));
+            var zoomRt = UIBuilder.CreateRect("Loupe2xZoom", lensRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-16f, -16f), new Vector2(16f, 16f));
             var zoomBg = zoomRt.gameObject.AddComponent<Image>();
             zoomBg.color = new Color(1f, 0.985f, 0.92f, 0.92f);
             zoomBg.raycastTarget = false;
-            _loupeZoomDigitText = UIBuilder.CreateText("ZoomDig", zoomRt, "", 24, new Color(0.52f, 0.05f, 0.08f, 1f),
-                TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero);
+            _loupeZoomDigitText = UIBuilder.CreateText("ZoomDig", zoomRt, "0", 24, new Color(0.52f, 0.05f, 0.08f, 1f),
+                TextAnchor.MiddleCenter, useTitleFont: true, padding: Vector2.zero, forceDigitFont: true);
             _loupeZoomDigitText.raycastTarget = false;
             _loupeZoomBadge = zoomRt.gameObject;
             _loupeZoomBadge.SetActive(false);
@@ -673,22 +677,24 @@ namespace Game4h15.Unity
             {
                 _audio?.PlaySfx("sfx_ui_click", 0.5f);
                 if (_inspectCueText != null)
-                    UIBuilder.SetStyledText(_inspectCueText, "<b>Chọn Kính Lúp hoặc Đèn UV rồi rê lên tờ vé!</b>");
+                    UIBuilder.SetStyledText(_inspectCueText, GameLocalization.T(
+                        "<b>Chọn Kính Lúp hoặc Đèn UV rồi rê lên vé!</b>",
+                        "<b>Pick Loupe or UV Lamp, then sweep ticket!</b>"));
             };
             _activeInspectDrag.OnLensMovedNormalized = normPos => UpdateSpatialLensReveal(normPos, ticket);
 
-            // Compact single-line inspection cue right below ticket (never wraps/clips!)
+            // Compact single-line inspection cue cleanly separated between ticket & ToolRow!
             _inspectCueText = UIBuilder.CreateText("InspectCue", inspectMat.transform,
-                "<b>Kính Lúp:</b> soi vết cạo · <b>Đèn UV:</b> soi hoa văn sen.",
+                GameLocalization.T("<b>Kính Lúp:</b> soi vết cạo · <b>Đèn UV:</b> soi hoa văn sen.", "<b>Loupe:</b> check scrapes · <b>UV:</b> check lotus seal."),
                 16, UIPalette.GoldBright, TextAnchor.MiddleCenter,
-                anchorMin: new Vector2(0.02f, bookOpen ? 0.34f : 0.02f),
-                anchorMax: new Vector2(ticketMaxX, bookOpen ? 0.42f : 0.15f), padding: new Vector2(2f, 0f));
+                anchorMin: new Vector2(0.02f, bookOpen ? 0.33f : 0.02f),
+                anchorMax: new Vector2(ticketMaxX, bookOpen ? 0.45f : 0.15f), padding: new Vector2(2f, 0f), allowVerticalOverflow: false);
 
             // Tool & Stamp Controls (In-place switching — zero desk flicker!)
             bool hasUvUpgrade = _session.Stats.HasUpgrade("uv_lamp");
             if (bookOpen)
             {
-                var toolRow = UIBuilder.CreateRect("ToolRow", inspectMat.transform, new Vector2(0.03f, 0.19f), new Vector2(0.97f, 0.34f), Vector2.zero, Vector2.zero);
+                var toolRow = UIBuilder.CreateRect("ToolRow", inspectMat.transform, new Vector2(0.03f, 0.18f), new Vector2(0.97f, 0.32f), Vector2.zero, Vector2.zero);
                 var thlg = toolRow.gameObject.AddComponent<HorizontalLayoutGroup>();
                 thlg.spacing = 6f;
                 thlg.childControlWidth = true; thlg.childControlHeight = true;
@@ -707,7 +713,7 @@ namespace Game4h15.Unity
                 _uvBtnImg = uBtn.GetComponent<Image>();
                 _uvBtnTxt = uBtn.GetComponentInChildren<Text>();
 
-                var actRow = UIBuilder.CreateRect("ActRow", inspectMat.transform, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.17f), Vector2.zero, Vector2.zero);
+                var actRow = UIBuilder.CreateRect("ActRow", inspectMat.transform, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.16f), Vector2.zero, Vector2.zero);
                 var ahlg = actRow.gameObject.AddComponent<HorizontalLayoutGroup>();
                 ahlg.spacing = 6f;
                 ahlg.childControlWidth = true; ahlg.childControlHeight = true;
@@ -776,7 +782,9 @@ namespace Game4h15.Unity
             if (requested == InspectToolMode.UVLamp && !allowUv)
             {
                 _audio?.PlaySfx("sfx_stamp_reject", 0.6f);
-                _riverView?.ShowToast("Chưa sắm Đèn Soi Tia UV! Tối nay ghé Sổ Sách mua (400.000đ).");
+                _riverView?.ShowToast(GameLocalization.T(
+                    "Chưa sắm Đèn UV! Tối nay ghé Sổ Đêm mua (400k).",
+                    "UV Lamp not owned! Buy it in the Night Ledger (400k)."));
                 return;
             }
             _audio?.PlaySfx("sfx_ui_click");
@@ -884,9 +892,15 @@ namespace Game4h15.Unity
                     {
                         string cue = overTamper
                             ? (ticket.TamperType == TamperType.GluedDigit
-                                ? $"<color=#FF6666><b>[!] Số thứ {hoveredIdx + 1} nổi viền keo dán lệch mép giấy!</b></color>"
-                                : $"<color=#FF6666><b>[!] Số thứ {hoveredIdx + 1} bị cạo xơ bột giấy, nét mực nhòe!</b></color>")
-                            : $"Kính lúp số thứ {hoveredIdx + 1}: Nét mực in sắc nét, mặt giấy láng mịn.";
+                                ? GameLocalization.T(
+                                    $"<color=#FF6666><b>[!] Số thứ {hoveredIdx + 1}: nổi viền keo dán lệch mép!</b></color>",
+                                    $"<color=#FF6666><b>[!] Digit #{hoveredIdx + 1}: glued seam detected!</b></color>")
+                                : GameLocalization.T(
+                                    $"<color=#FF6666><b>[!] Số thứ {hoveredIdx + 1}: bị cạo xơ giấy, mực nhòe!</b></color>",
+                                    $"<color=#FF6666><b>[!] Digit #{hoveredIdx + 1}: razor scrape &amp; blur!</b></color>"))
+                            : GameLocalization.T(
+                                $"Số thứ {hoveredIdx + 1}: Mực sắc nét, mặt giấy láng mịn.",
+                                $"Digit #{hoveredIdx + 1}: Crisp ink, smooth paper.");
                         UIBuilder.SetStyledText(_inspectCueText, cue);
                     }
                 }
@@ -909,8 +923,8 @@ namespace Game4h15.Unity
                         if (_inspectCueText != null)
                         {
                             UIBuilder.SetStyledText(_inspectCueText, reveal > 0.45f
-                                ? "<color=#44ECB8><b>[UV] Hiện rõ hoa văn Bông Sen & sợi phát quang bảo an!</b></color>"
-                                : "Rê đèn UV vào giữa tờ vé để soi hoa văn phát quang...");
+                                ? GameLocalization.T("<color=#44ECB8><b>[UV] Rõ hoa văn Bông Sen phát quang!</b></color>", "<color=#44ECB8><b>[UV] Glowing Lotus watermark verified!</b></color>")
+                                : GameLocalization.T("Rê đèn UV vào giữa tờ vé để soi hoa văn...", "Sweep UV beam across center of ticket..."));
                         }
                     }
                     else
@@ -919,8 +933,8 @@ namespace Game4h15.Unity
                         if (_inspectCueText != null)
                         {
                             UIBuilder.SetStyledText(_inspectCueText, reveal > 0.45f
-                                ? "<color=#FF6666><b>[UV] Giấy tối lì — KHÔNG CÓ hoa văn bảo an phát quang!</b></color>"
-                                : "Rê đèn UV vào giữa tờ vé để soi hoa văn phát quang...");
+                                ? GameLocalization.T("<color=#FF6666><b>[UV] Giấy tối lì — KHÔNG có hoa văn UV!</b></color>", "<color=#FF6666><b>[UV] Dead paper — NO UV watermark!</b></color>")
+                                : GameLocalization.T("Rê đèn UV vào giữa tờ vé để soi hoa văn...", "Sweep UV beam across center of ticket..."));
                         }
                     }
                 }
@@ -1144,7 +1158,7 @@ namespace Game4h15.Unity
                 var mat = UIBuilder.CreatePixelBox("Bill500Mat", _mainMatRoot, Vector2.zero, Vector2.one, PixelBoxStyle.DeskMat);
 
                 // Base banknote always stays visually clean (never permanently swaps grey!)
-                var billImg = UIBuilder.CreateSprite("Bill500", mat.transform, new Vector2(0.03f, 0.30f), new Vector2(0.47f, 0.93f), "Sprites/Props/money_500k_real", preserveAspect: false);
+                var billImg = UIBuilder.CreateSprite("Bill500", mat.transform, new Vector2(0.03f, 0.32f), new Vector2(0.47f, 0.94f), "Sprites/Props/money_500k_real", preserveAspect: false);
 
                 _bill500UvDimImg = UIBuilder.CreateDimmer("BillUVDim", billImg.transform, new Color(0.14f, 0.06f, 0.26f, 0f));
                 _bill500UvDimImg.raycastTarget = false;
@@ -1178,24 +1192,28 @@ namespace Game4h15.Unity
                 _bill500Drag.OnEmptyToolTap = () =>
                 {
                     if (_bill500CueText != null)
-                        UIBuilder.SetStyledText(_bill500CueText, "<b>Bấm BẬT ĐÈN UV rồi rê qua giữa tờ tiền & cửa sổ phải!</b>");
+                        UIBuilder.SetStyledText(_bill500CueText, GameLocalization.T(
+                            "<b>Bật Đèn UV rồi rê lên tờ 500k!</b>",
+                            "<b>Turn on UV Lamp &amp; sweep the 500k bill!</b>"));
                 };
                 _bill500Drag.OnLensMovedNormalized = normPos => UpdateBill500SpatialUV(normPos, ev);
 
                 _bill500CueText = UIBuilder.CreateText("BillCue", mat.transform,
-                    "Bật <b>Đèn UV</b> rọi giữa tờ tiền & cửa sổ phải.",
-                    16, UIPalette.GoldBright, TextAnchor.MiddleCenter, anchorMin: new Vector2(0.02f, 0.20f), anchorMax: new Vector2(0.48f, 0.30f), padding: new Vector2(2f, 0f));
+                    GameLocalization.T("Bật <b>Đèn UV</b> rọi giữa tờ tiền & cửa sổ.", "Turn on <b>UV Lamp</b> to check thread &amp; window."),
+                    16, UIPalette.GoldBright, TextAnchor.MiddleCenter, anchorMin: new Vector2(0.02f, 0.20f), anchorMax: new Vector2(0.48f, 0.31f), padding: new Vector2(2f, 0f), allowVerticalOverflow: false);
 
                 bool hasUv = _session.Stats.HasUpgrade("uv_lamp") || _session.Relics.AutoDetectsCounterfeitAndFakeBill();
                 var uvBtn = UIBuilder.CreatePixelButton("ToggleBillUV", mat.transform,
-                    hasUv ? "BẬT ĐÈN UV RỌI TỜ 500K" : "ĐÈN UV (CHƯA SẮM)",
+                    hasUv ? GameLocalization.T("BẬT ĐÈN UV RỌI TỜ 500K", "TURN ON UV LAMP (500K)") : GameLocalization.T("ĐÈN UV (CHƯA SẮM)", "UV LAMP (LOCKED)"),
                     PixelButtonStyle.Wood, hasUv ? UIPalette.GoldBright : UIPalette.MutedGold,
                     () =>
                     {
                         if (!hasUv)
                         {
                             _audio?.PlaySfx("sfx_stamp_reject", 0.6f);
-                            _riverView?.ShowToast("Chưa sắm Đèn Soi Tia UV! Tối nay ghé Sổ Sách mua (400.000đ).");
+                            _riverView?.ShowToast(GameLocalization.T(
+                                "Chưa sắm Đèn UV! Tối nay ghé Sổ Đêm mua (400k).",
+                                "UV Lamp not owned! Buy it in the Night Ledger (400k)."));
                             return;
                         }
                         _audio?.PlaySfx("sfx_ui_click");
@@ -1351,9 +1369,9 @@ namespace Game4h15.Unity
             bool isClueMatch = !string.IsNullOrEmpty(_session.Stats.ClueDigitHint) && ticket.LastTwoDigits == _session.Stats.ClueDigitHint && _session.Phase == DayPhase.CutoffReturn1545;
             string badge = selected ? " [OK]" : (isClueMatch ? " [*]" : "");
             UIBuilder.CreateText("St", go.transform, $"{ticket.StationCode}{badge}", 8, UIPalette.PaperLight, TextAnchor.MiddleLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.06f, 0.68f), anchorMax: new Vector2(0.94f, 0.90f), pixelShadow: true, padding: Vector2.zero);
+                useTitleFont: true, anchorMin: new Vector2(0.06f, 0.67f), anchorMax: new Vector2(0.94f, 0.95f), pixelShadow: true, padding: Vector2.zero, forceDigitFont: true);
             UIBuilder.CreateText("Num", go.transform, ticket.Digits, 16, new Color(0.50f, 0.05f, 0.08f, 1f), TextAnchor.MiddleCenter,
-                useTitleFont: true, anchorMin: new Vector2(0.28f, 0.16f), anchorMax: new Vector2(0.93f, 0.63f), padding: Vector2.zero);
+                useTitleFont: true, anchorMin: new Vector2(0.28f, 0.12f), anchorMax: new Vector2(0.93f, 0.65f), padding: Vector2.zero, forceDigitFont: true);
         }
 
         private void Update()

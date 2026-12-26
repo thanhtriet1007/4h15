@@ -114,7 +114,7 @@ namespace Game4h15.Domain
             OnStateChanged?.Invoke();
         }
 
-        public void StartNewGame(int seed = 415, int ascensionLevel = -1, bool isDailyChallenge = false)
+        public void StartNewGame(int seed = 415, int ascensionLevel = -1, bool isDailyChallenge = false, bool suppressMorningToast = false)
         {
             InitializeEngines(seed);
             Stats = new SurvivalStats();
@@ -134,15 +134,17 @@ namespace Game4h15.Domain
             CanContinueIntoEndless = false;
             DemoMilestoneReached = false;
             YesterdayDraws = Lottery.RunDailyDraw(0);
-            BeginDay(1);
+            BeginDay(1, isRestoredFromSave: false, suppressMorningToast: suppressMorningToast);
         }
 
         public void StartDailyChallenge()
         {
             var vnNow = DateTime.UtcNow.AddHours(7);
             int seed = vnNow.Year * 10000 + vnNow.Month * 100 + vnNow.Day;
-            StartNewGame(seed, ascensionLevel: 0, isDailyChallenge: true);
-            NotifyToast($"THỬ THÁCH BẾN SÔNG HÔM NAY ({vnNow:dd/MM/yyyy}) — Cùng bộ đề cố định để đua điểm!");
+            StartNewGame(seed, ascensionLevel: 0, isDailyChallenge: true, suppressMorningToast: true);
+            NotifyToast(GameLocalization.T(
+                $"THỬ THÁCH NGÀY ({vnNow:dd/MM/yyyy}) — Cùng bộ đề cố định để đua điểm!",
+                $"DAILY CHALLENGE ({vnNow:dd/MM/yyyy}) — Fixed seed to compete for high score!"));
         }
 
         public void ReturnToTitle()
@@ -164,11 +166,13 @@ namespace Game4h15.Domain
             CanContinueIntoEndless = false;
             Stats.SetDebtRemaining(0);
             int nextEndlessDay = Math.Max(SurvivalStats.MaxDays + 1, Stats.CurrentDay + 1);
-            BeginDay(nextEndlessDay);
-            NotifyToast("CHÀO MỪNG CHẾ ĐỘ LEO CẤP ĐẠI LÝ! Sạp gỗ chính thức lên hạng Quầy Chợ Nổi!");
+            BeginDay(nextEndlessDay, isRestoredFromSave: false, suppressMorningToast: true);
+            NotifyToast(GameLocalization.T(
+                "CHẾ ĐỘ LEO CẤP ĐẠI LÝ! Sạp gỗ lên hạng Quầy Chợ Nổi!",
+                "ENDLESS MODE! Your pier stall advances to Floating Market Stall!"));
         }
 
-        public void BeginDay(int day, bool isRestoredFromSave = false)
+        public void BeginDay(int day, bool isRestoredFromSave = false, bool suppressMorningToast = false)
         {
             Stats.CurrentDay = day;
             Stats.UpdateAgencyTierForDay();
@@ -304,7 +308,8 @@ namespace Game4h15.Domain
                 clueSlot.Digits = clueSlot.Digits.Substring(0, 4) + Stats.ClueDigitHint;
 
             BuildDayEncounterQueue(day, dream1, dream2, todayCameo);
-            NotifyToast($"{TodayPaper.IssueTitle}: {TodayPaper.LeadHeadline}");
+            if (!suppressMorningToast)
+                NotifyToast($"{TodayPaper.IssueTitle}: {TodayPaper.LeadHeadline}");
             OnStateChanged?.Invoke();
         }
 
@@ -347,7 +352,7 @@ namespace Game4h15.Domain
             {
                 EncounterId = $"E{_encounterSeq++}",
                 SpeakerName = day % 2 == 1
-                    ? GameLocalization.T("Bà Năm Chợ Nổi", "Auntie Nam (Floating Market)")
+                    ? GameLocalization.T("Bà Năm Chợ Nổi", "Auntie Nam · Market")
                     : GameLocalization.T("Chú Xe Ôm Bến Phà", "Ferry Motorbike Driver"),
                 PortraitPath = day % 2 == 1 ? "Sprites/NPC/npc_villager_f" : "Sprites/NPC/npc_villager_m",
                 Intent = CustomerIntent.BuyFromDream,
@@ -715,7 +720,7 @@ namespace Game4h15.Domain
                             ? "Tờ vé bị dính chút nước mưa hơi nhăn nhưng số còn rõ mồn một — chủ quầy soi kỹ rồi đổi thưởng giùm tui nha!"
                             : "Nhờ chủ quầy mát tay đó, chiều nay dính giải rồi nè! Coi kỹ rồi đổi giùm nha!",
                         SubHint = harmlessStain
-                            ? "<i>Tờ vé có vết ố nước mưa nhẹ — nhớ dùng Kính Lúp và Đèn UV kiểm chứng thật giả trước khi từ chối!</i>"
+                            ? "<i>Vé có vết ố mưa nhẹ — soi Kính Lúp & Đèn UV kiểm chứng trước khi từ chối!</i>"
                             : "<i>Khách đặt tờ vé lên mặt bàn, đứng chờ bạn kiểm tra đối chiếu.</i>"
                     });
                 }
@@ -809,7 +814,6 @@ namespace Game4h15.Domain
                 _raidHappenedToday = true;
                 ActiveEncounter = null;
                 var raid = PoliceRaid.StartRaid(Stats, Underworld, Sellers.HasEarlyPoliceWarning, Relics.GetExtraRaidHideSeconds());
-                NotifyToast(raid.InspectorLine);
                 OnPoliceRaidTriggered?.Invoke(raid);
                 OnStateChanged?.Invoke();
                 return;
@@ -1167,8 +1171,8 @@ namespace Game4h15.Domain
                             _todayFraudLoss += 400000;
                             Stats.DayMistakeCount++;
                             Stats.AddMarketShare(-3);
-                            string debtStr = em > 0 ? $" Hụt két phải ghi nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!" : "";
-                            msg = $"DÍNH TIỀN GIẢ 500K!! Tờ giấy không có dây bảo hiểm — bạn vừa thối trắng 400.000đ tiền thật cho kẻ gian!{debtStr}";
+                            string debtStr = em > 0 ? $" (Nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!)" : "";
+                            msg = $"DÍNH TIỀN GIẢ 500K! Mất trắng 400k tiền thối cho kẻ gian!{debtStr}";
                         }
                         else
                         {
@@ -1288,7 +1292,7 @@ namespace Game4h15.Domain
                         if (realProphecy)
                             Stats.FortuneTellerHintTail = tail;
                         // Never spoil whether the fortune teller was genuine or a conman!
-                        msg = $"Thầy Tư nhắm mắt lắc ống xăm rồi thì thầm: 'Chiều 4h15 Giải Tám sáng đuôi [{tail}] lắm đó chủ quầy!' — Nói xong lão chậm rãi khuất sau rặng dừa.";
+                        msg = $"Thầy Tư lắc ống xăm thì thầm: 'Chiều 4h15 Giải Tám sáng đuôi [{tail}] lắm!' rồi khuất sau rặng dừa.";
                     }
                     else
                     {
@@ -1423,7 +1427,7 @@ namespace Game4h15.Domain
                     extraChangeDelta = shorted;
                     Stats.DailyExactChangeStreak = 0;
                     Stats.AddKarma(-5);
-                    changeSuffix = $" Khách vội chạy đò không đếm lại — bạn ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!";
+                    changeSuffix = $" (Ỉm luôn {SurvivalStats.FormatVnd(shorted)} tiền thối thiếu!)";
                 }
                 else
                 {
@@ -1435,8 +1439,8 @@ namespace Game4h15.Domain
                     Stats.AddMarketShare(-5);
                     long em = Stats.ApplyMandatoryDeduction(50000);
                     _todayFinesAndExpenses += 50000;
-                    changeSuffix = $"BỊ BẮT TẠI TRẬN THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách quăng trả vé chửi ầm bến đò rồi kéo qua Sạp Bà Sáu (-50.000đ tiền dỗ khách).";
-                    if (em > 0) changeSuffix += $" Hụt két phải ghi nợ nóng {SurvivalStats.FormatVnd(em)}!";
+                    changeSuffix = $"BỊ BẮT THỐI THIẾU {SurvivalStats.FormatVnd(shorted)}! Khách bỏ sang Sạp Bà Sáu (-50k).";
+                    if (em > 0) changeSuffix += $" (Nợ nóng {SurvivalStats.FormatVnd(em)}!)";
                 }
             }
             else if (changeDiff > 0)
@@ -1558,7 +1562,7 @@ namespace Game4h15.Domain
                 packProfit = packProfit / 2;
                 Stats.AddReputation(-4);
                 Stats.DayMistakeCount++;
-                msg += $" (Khách hỏi {requestedCount} tờ nhưng bạn đưa {pickedTickets.Count} tờ!)";
+                msg += GameLocalization.T($" (Giao sai số tờ: {pickedTickets.Count}/{requestedCount}!)", $" (Wrong count: {pickedTickets.Count}/{requestedCount}!)");
             }
 
             if (shortChangeCaught)
@@ -1583,7 +1587,7 @@ namespace Game4h15.Domain
                 {
                     extraChangeDelta += 15000;
                     Stats.AddMarketShare(1);
-                    msg += " Phục vụ nhanh gọn chuẩn tiền lẻ — khách khen thưởng thêm!";
+                    msg += GameLocalization.T(" (+15k nhanh tay!)", " (+15k fast!)");
                 }
             }
 
@@ -1928,8 +1932,8 @@ namespace Game4h15.Domain
                     Stats.DayMistakeCount++;
                     Stats.AddReputation(-12);
                     Stats.AddMarketShare(-5);
-                    string debtStr = em > 0 ? $" Hụt két phải ghi nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!" : "";
-                    msg = $"BỊ LỪA RỒI! Bạn đã chi tiền cho vé lỗi ({defect}) — Mất trắng {SurvivalStats.FormatVnd(scammedLoss)}!{debtStr}";
+                    string debtStr = em > 0 ? $" (Nợ nóng Anh Hai {SurvivalStats.FormatVnd(em)}!)" : "";
+                    msg = $"BỊ LỪA! Vé lỗi ({defect}) — Mất {SurvivalStats.FormatVnd(scammedLoss)}!{debtStr}";
                     _todayHighlights.Add(msg);
                 }
             }

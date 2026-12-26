@@ -110,7 +110,8 @@ namespace Game4h15.Unity
         public static Text CreateText(
             string name, Transform parent, string content, int fontSize, Color color,
             TextAnchor align = TextAnchor.MiddleLeft, bool useTitleFont = false,
-            Vector2? anchorMin = null, Vector2? anchorMax = null, bool pixelShadow = false, Vector2? padding = null)
+            Vector2? anchorMin = null, Vector2? anchorMax = null, bool pixelShadow = false, Vector2? padding = null,
+            bool allowVerticalOverflow = true, bool forceDigitFont = false)
         {
             Vector2 pad = padding ?? new Vector2(8f, 4f);
             var rt = CreateRect(name, parent, anchorMin ?? Vector2.zero, anchorMax ?? Vector2.one, pad, -pad);
@@ -122,7 +123,7 @@ namespace Game4h15.Unity
             // 2. Big logo (useTitleFont && >= 40): FusionPixel-12px @ 48 (4x)
             // 3. Modal titles (useTitleFont && >= 20): FusionPixel-10px @ 20 (2x)
             // 4. Everything else (body, dialogue, buttons): FusionPixel-12px @ 12 (1x native, same footprint as old VT323 16-18)
-            bool useDigitFont = useTitleFont && IsDigitStamp(content);
+            bool useDigitFont = forceDigitFont || (useTitleFont && IsDigitStamp(content));
 
             if (useDigitFont)
             {
@@ -152,7 +153,7 @@ namespace Game4h15.Unity
             txt.color = color;
             txt.alignment = align;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.verticalOverflow = allowVerticalOverflow ? VerticalWrapMode.Overflow : VerticalWrapMode.Truncate;
             txt.supportRichText = true;
 
             if (pixelShadow)
@@ -176,54 +177,62 @@ namespace Game4h15.Unity
 
         /// <summary>
         /// Pixel bitmap fonts have no separate heavy Bold face, so raw Unity faux-bold barely shifts 1px.
-        /// This wraps uncolored &lt;b&gt;...&lt;/b&gt; spans in high-contrast ink (crimson on parchment, bright gold on dark wood)
-        /// so emphasized numbers, names, and warnings pop off the screen instantly!
+        /// This wraps uncolored &lt;b&gt;...&lt;/b&gt; spans in high-contrast ink (crimson on parchment, bright gold on dark wood,
+        /// or crisp white when base ink is already bright gold) so emphasized numbers, names, and warnings pop instantly!
         /// </summary>
         public static string EnhanceBoldVisibility(string content, Color baseColor)
         {
             if (string.IsNullOrEmpty(content) || content.IndexOf("<b>", StringComparison.Ordinal) < 0)
                 return content;
 
-            bool darkInkOnLightBg = (baseColor.r * 0.299f + baseColor.g * 0.587f + baseColor.b * 0.114f) < 0.45f;
-            string accentHex = darkInkOnLightBg ? "#96141A" : "#FFE67A";
+            float lum = baseColor.r * 0.299f + baseColor.g * 0.587f + baseColor.b * 0.114f;
+            bool darkInkOnLightBg = lum < 0.45f;
+            bool alreadyWarmGold = !darkInkOnLightBg && baseColor.r > 0.88f && baseColor.g > 0.72f && baseColor.b < 0.65f;
+            string accentHex = darkInkOnLightBg ? "#96141A" : (alreadyWarmGold ? "#FFFFFF" : "#FFE67A");
 
             var sb = new System.Text.StringBuilder(content.Length + 48);
             int idx = 0;
+            int colorDepth = 0;
             while (idx < content.Length)
             {
-                int bStart = content.IndexOf("<b>", idx, StringComparison.Ordinal);
-                if (bStart < 0)
+                if (content[idx] == '<')
                 {
-                    sb.Append(content, idx, content.Length - idx);
-                    break;
+                    if (string.Compare(content, idx, "<color=", 0, 7, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        int close = content.IndexOf('>', idx);
+                        if (close > idx)
+                        {
+                            colorDepth++;
+                            sb.Append(content, idx, close - idx + 1);
+                            idx = close + 1;
+                            continue;
+                        }
+                    }
+                    else if (string.Compare(content, idx, "</color>", 0, 8, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        if (colorDepth > 0) colorDepth--;
+                        sb.Append(content, idx, 8);
+                        idx += 8;
+                        continue;
+                    }
+                    else if (string.Compare(content, idx, "<b>", 0, 3, StringComparison.Ordinal) == 0)
+                    {
+                        int bEnd = content.IndexOf("</b>", idx + 3, StringComparison.Ordinal);
+                        if (bEnd > idx)
+                        {
+                            string inner = content.Substring(idx + 3, bEnd - (idx + 3));
+                            bool hasInnerColor = inner.IndexOf("<color=", StringComparison.OrdinalIgnoreCase) >= 0;
+                            if (colorDepth > 0 || hasInnerColor)
+                                sb.Append("<b>").Append(inner).Append("</b>");
+                            else
+                                sb.Append("<color=").Append(accentHex).Append("><b>").Append(inner).Append("</b></color>");
+                            idx = bEnd + 4;
+                            continue;
+                        }
+                    }
                 }
-                int bEnd = content.IndexOf("</b>", bStart + 3, StringComparison.Ordinal);
-                if (bEnd < 0)
-                {
-                    sb.Append(content, idx, content.Length - idx);
-                    break;
-                }
-
-                sb.Append(content, idx, bStart - idx);
-                string inner = content.Substring(bStart + 3, bEnd - (bStart + 3));
-
-                // Check if already inside an active <color=...> tag or containing its own <color=...>
-                string before = content.Substring(0, bStart);
-                int lastColorOpen = before.LastIndexOf("<color=", StringComparison.Ordinal);
-                int lastColorClose = before.LastIndexOf("</color>", StringComparison.Ordinal);
-                bool insideColor = lastColorOpen > lastColorClose;
-                bool hasInnerColor = inner.IndexOf("<color=", StringComparison.Ordinal) >= 0;
-
-                if (insideColor || hasInnerColor)
-                {
-                    sb.Append("<b>").Append(inner).Append("</b>");
-                }
-                else
-                {
-                    sb.Append("<color=").Append(accentHex).Append("><b>").Append(inner).Append("</b></color>");
-                }
-
-                idx = bEnd + 4;
+                sb.Append(content[idx]);
+                idx++;
             }
             return sb.ToString();
         }

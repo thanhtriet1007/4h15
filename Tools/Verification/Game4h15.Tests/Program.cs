@@ -55,6 +55,7 @@ namespace Game4h15.Tests
             RunTest("35. Static UI Guard: Zero Single-Word Wraps, Zero Dark-on-Dark, Valid Catalogs", TestStaticUiAndCatalogGuards);
             RunTest("36. QA Regression: Day-7 Zero False-Tamper, Daytime Raid Non-Softlock & .dat Plaintext Rejection", TestQaRegressions);
             RunTest("37. Bilingual VI/EN Localization Coverage (30 Dreams, 15 Relics, 15 VIPs, 6 Upgrades, 8 Endings)", TestEnglishLocalizationCoverage);
+            RunTest("38. Notification Hygiene: Zero Duplicate Startup Toasts, Toast Length Caps & SpeechBubble Bounds", TestNotificationQueueAndLengthGuards);
 
             Console.WriteLine($"\n=== RESULT: {_passed} PASSED / {_failed} FAILED ===");
             return _failed == 0 ? 0 : 1;
@@ -1130,6 +1131,42 @@ namespace Game4h15.Tests
             // Restore default Vietnamese so test environment stays clean
             g.ToggleLanguage();
             Assert(!GameLocalization.IsEnglish && g.Meta.Language == "vi", "ToggleLanguage must switch cleanly back to Vietnamese");
+        }
+
+        private static void TestNotificationQueueAndLengthGuards()
+        {
+            // 1. StartDailyChallenge & ContinueIntoEndlessMode must fire ONLY 1 toast (never double-fire Gazette + welcome!)
+            var g = new GameSessionController(415);
+            var toasts = new List<string>();
+            g.OnToastMessage += m => toasts.Add(m);
+
+            g.StartDailyChallenge();
+            Assert(toasts.Count == 1 && toasts[0].Contains("THỬ THÁCH NGÀY"),
+                $"StartDailyChallenge expected 1 clean toast, got {toasts.Count}: {string.Join(" | ", toasts)}");
+
+            toasts.Clear();
+            g.ContinueIntoEndlessMode();
+            Assert(toasts.Count == 1 && toasts[0].Contains("LEO CẤP ĐẠI LÝ"),
+                $"ContinueIntoEndlessMode expected 1 clean toast, got {toasts.Count}: {string.Join(" | ", toasts)}");
+
+            // 2. All 15 VIP Cameos (VI & EN) must fit cleanly within 2-line toast & 2-line SubHint bounds!
+            foreach (var lang in new[] { GameLanguage.Vietnamese, GameLanguage.English })
+            {
+                GameLocalization.SetLanguage(lang);
+                foreach (var c in ViralCameoEngine.Catalog)
+                {
+                    var loc = GameLocalization.GetCameoLocalized(c);
+                    string fullGoodToast = $"{loc.goodReact} (+{SurvivalStats.FormatVnd(c.ViralTipAmount)} {GameLocalization.T("tiền lộc VIP", "VIP tip")}) {GameLocalization.T("(+15k nhanh tay!)", "(+15k fast!)")}";
+                    Assert(fullGoodToast.Length <= 155,
+                        $"[{lang}] VIP {c.Id} max toast too long ({fullGoodToast.Length} chars > 155): {fullGoodToast}");
+
+                    string plainSub = Regex.Replace(loc.subHint, "<[^>]+>", "");
+                    string fullSub = $"[VIP · {loc.badge}] {plainSub}";
+                    Assert(fullSub.Length <= 92,
+                        $"[{lang}] VIP {c.Id} SubHint too long ({fullSub.Length} chars > 92): {fullSub}");
+                }
+            }
+            GameLocalization.SetLanguage(GameLanguage.Vietnamese);
         }
     }
 }

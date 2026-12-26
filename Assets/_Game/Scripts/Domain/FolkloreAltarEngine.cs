@@ -43,11 +43,11 @@ namespace Game4h15.Domain
                     if (stats.HasUpgrade("ceramic_altar"))
                         stats.AddHeat(-2);
                     string clueMsg = !string.IsNullOrEmpty(stats.ClueDigitHint)
-                        ? GameLocalization.T($" Khói nhang uốn thành hình giống cặp số [{stats.ClueDigitHint}]...", $" The incense smoke curls into the digits [{stats.ClueDigitHint}]...")
+                        ? GameLocalization.T($" Khói nhang hiện số [{stats.ClueDigitHint}]...", $" Smoke curls into [{stats.ClueDigitHint}]...")
                         : "";
                     return GameLocalization.T(
-                        "Nải chuối xiêm chín vàng bày lên bàn thờ! Ông Địa mỉm cười, vía lành sẽ tụ mạnh hơn từ mai.",
-                        "A ripe bunch of golden bananas graces the altar! The Earth God smiles, gathering luck for tomorrow.") + clueMsg;
+                        "Dâng chuối xiêm lên Ông Địa — vía lành tụ mạnh cho mai!",
+                        "Golden bananas offered — tomorrow's stall luck rises!") + clueMsg;
             }
             return "";
         }
@@ -128,8 +128,8 @@ namespace Game4h15.Domain
             stats.NextDayOccultGuaranteedTwoDigits = luckyTail;
 
             return GameLocalization.T(
-                $"Người lái Ghe Ma khẽ cười từ trong màn sương: 'Ngày mai 4h15, giải Đặc Biệt chắc chắn về đuôi [{luckyTail}]... Nhưng nhớ lấy, nợ cõi âm phải trả bằng vía chủ quầy!'",
-                $"The Ghost Boatman chuckles through the mist: 'Tomorrow at 4:15, the draw is bound to end in [{luckyTail}]... Remember, spirit debts are paid with your soul!'");
+                $"Ghe Ma thì thầm: 'Mai 4h15 ĐB chắc chắn về đuôi [{luckyTail}]... Nợ âm trả bằng vía ngươi!'",
+                $"Ghost Boatman whispers: 'Tomorrow's 4:15 draw ends in [{luckyTail}]... Paid with your soul!'");
         }
 
         public string RefuseOccultPact(SurvivalStats stats)

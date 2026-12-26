@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using Game4h15.Domain;
@@ -19,7 +21,7 @@ namespace Game4h15.Unity
         private Image _radioImg;
         private Text _calendarDayText;
 
-        // Animated NPC, Rich-Text-Safe Typewriter Speech Bubble & Diegetic Patience Bar
+        // Animated NPC, Zero-Jump Rich-Text Typewriter Speech Bubble & Diegetic Patience Bar
         private GameObject _npcGroup;
         private RectTransform _npcPortraitRt;
         private Image _npcPortraitImg;
@@ -45,10 +47,17 @@ namespace Game4h15.Unity
         private Text _muteBtnLabel;
         private Image _muteBtnImg;
 
-        // Subtle diegetic toast ribbon
+        // Queued, Auto-Sized, Non-Overlapping Diegetic Toast Pill (Tap to dismiss!)
         private GameObject _toastBox;
+        private RectTransform _toastRt;
+        private CanvasGroup _toastGroup;
         private Text _toastText;
         private float _toastTimer;
+        private float _toastDuration = 3.6f;
+        private string _activeToastMsg = "";
+        private readonly Queue<string> _toastQueue = new Queue<string>();
+        private bool _toastPositionedForModal;
+        private DayPhase _lastObservedPhase = DayPhase.Title;
 
         private GameSessionController _session;
         private AudioController _audio;
@@ -99,26 +108,34 @@ namespace Game4h15.Unity
             _rainOverlay.raycastTarget = false;
             _rainOverlay.gameObject.SetActive(false);
 
+            // Storm Power Outage dims river background & boats WITHOUT reducing SpeechBubble text contrast!
+            _powerOutageOverlay = UIBuilder.CreateDimmer("PowerOutageDim", win, new Color(0.03f, 0.02f, 0.03f, 0.62f));
+            _powerOutageOverlay.raycastTarget = false;
+            _powerOutageOverlay.gameObject.SetActive(false);
+
             // --- LAYER 1: NPC AT COUNTER WINDOW & COMPACT PARCHMENT SPEECH BUBBLE ---
             _npcGroup = UIBuilder.CreateRect("NpcWindowGroup", win, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             _npcPortraitImg = UIBuilder.CreateSprite("NpcPortrait", _npcGroup.transform, new Vector2(0.18f, 0.02f), new Vector2(0.35f, 0.88f), "Sprites/NPC/npc_coba");
             _npcPortraitRt = _npcPortraitImg.rectTransform;
 
-            var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.15f), new Vector2(0.815f, 0.92f), PixelBoxStyle.SpeechBubble);
+            var bubble = UIBuilder.CreatePixelBox("SpeechBubble", _npcGroup.transform, new Vector2(0.36f, 0.20f), new Vector2(0.815f, 0.93f), PixelBoxStyle.SpeechBubble);
+            bubble.pixelsPerUnitMultiplier = 2f; // Crisp 8px frame gives clean interior clearance!
             bubble.gameObject.AddComponent<RectMask2D>();
             var skipBtn = bubble.gameObject.AddComponent<Button>();
             skipBtn.transition = Selectable.Transition.None;
             skipBtn.onClick.AddListener(CompleteTypewriter);
 
-            _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.UpperLeft,
-                useTitleFont: true, anchorMin: new Vector2(0.02f, 0.77f), anchorMax: new Vector2(0.98f, 0.98f), padding: new Vector2(10f, 3f));
+            // Strictly non-overlapping vertical bands inside SpeechBubble:
+            // Name (0.79..0.95) | Dialogue (0.31..0.78) | Cue (0.11..0.30) | Patience (0.05..0.09)
+            _npcNameText = UIBuilder.CreateText("NpcName", bubble.transform, "", 20, UIPalette.LacquerRed, TextAnchor.MiddleLeft,
+                useTitleFont: true, anchorMin: new Vector2(0.03f, 0.79f), anchorMax: new Vector2(0.97f, 0.95f), padding: new Vector2(8f, 0f), allowVerticalOverflow: false);
             _npcDialogueText = UIBuilder.CreateText("NpcLine", bubble.transform, "", 18, UIPalette.Ink, TextAnchor.UpperLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.31f), anchorMax: new Vector2(0.98f, 0.78f), padding: new Vector2(10f, 2f));
-            _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.LowerLeft,
-                useTitleFont: false, anchorMin: new Vector2(0.02f, 0.06f), anchorMax: new Vector2(0.98f, 0.30f), padding: new Vector2(10f, 2f));
+                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.31f), anchorMax: new Vector2(0.97f, 0.78f), padding: new Vector2(8f, 2f), allowVerticalOverflow: false);
+            _npcCueText = UIBuilder.CreateText("NpcCue", bubble.transform, "", 16, UIPalette.InkSoft, TextAnchor.UpperLeft,
+                useTitleFont: false, anchorMin: new Vector2(0.03f, 0.11f), anchorMax: new Vector2(0.97f, 0.30f), padding: new Vector2(8f, 1f), allowVerticalOverflow: false);
 
-            // Diegetic Customer Patience Bar along bottom rim of speech bubble (no raw numbers!)
-            var patBgRt = UIBuilder.CreateRect("PatienceTrack", bubble.transform, new Vector2(0.03f, 0.02f), new Vector2(0.97f, 0.065f), Vector2.zero, Vector2.zero);
+            // Diegetic Customer Patience Bar inside lower rim with clear separation below NpcCue
+            var patBgRt = UIBuilder.CreateRect("PatienceTrack", bubble.transform, new Vector2(0.04f, 0.05f), new Vector2(0.96f, 0.09f), Vector2.zero, Vector2.zero);
             var patBgImg = patBgRt.gameObject.AddComponent<Image>();
             patBgImg.color = new Color(0.22f, 0.14f, 0.10f, 0.35f);
             _patienceBarBg = patBgRt.gameObject;
@@ -128,40 +145,45 @@ namespace Game4h15.Unity
             _patienceBarFill.color = UIPalette.Gold;
             _patienceBarBg.SetActive(false);
 
-            // Storm Power Outage atmospheric darkness over window
-            _powerOutageOverlay = UIBuilder.CreateDimmer("PowerOutageDim", win, new Color(0.03f, 0.02f, 0.03f, 0.62f));
-            _powerOutageOverlay.raycastTarget = false;
-            _powerOutageOverlay.gameObject.SetActive(false);
-
             // --- LAYER 2: PHYSICAL WOODEN KIOSK FRAME & COUNTER PLANKS ---
             var frameImg = UIBuilder.CreateSprite("KioskWoodenFrame", root, Vector2.zero, Vector2.one, "Sprites/Props/kiosk_frame", preserveAspect: false);
             frameImg.raycastTarget = false;
 
             // --- LAYER 3: DIEGETIC ROOF SIGNBOARD & WOODEN PLAQUES (Top 91%..100%) ---
-            _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 20, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.292f, 0.910f), anchorMax: new Vector2(0.668f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f));
-
-            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.288f, 0.994f), PixelBoxStyle.Wood);
+            var leftPlaque = UIBuilder.CreatePixelBox("TimePlaque", root, new Vector2(0.008f, 0.912f), new Vector2(0.278f, 0.994f), PixelBoxStyle.Wood);
             _plaqueTimeText = UIBuilder.CreateText("TimeTxt", leftPlaque.transform, "Ngày 1 · Thứ Hai · 07:00", 16, UIPalette.PaperLight,
-                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
+                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
+            _plaqueTimeText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.672f, 0.912f), new Vector2(0.807f, 0.994f), PixelBoxStyle.Wood);
+            _signTitleText = UIBuilder.CreateText("SignboardTitle", root, "ĐẠI LÝ VÉ SỐ 4h15", 20, UIPalette.GoldBright,
+                TextAnchor.MiddleCenter, useTitleFont: true, anchorMin: new Vector2(0.292f, 0.910f), anchorMax: new Vector2(0.672f, 0.994f), pixelShadow: true, padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
+
+            var cashPlaque = UIBuilder.CreatePixelBox("CashPlaque", root, new Vector2(0.676f, 0.912f), new Vector2(0.790f, 0.994f), PixelBoxStyle.Wood);
+            cashPlaque.pixelsPerUnitMultiplier = 2f;
             _plaqueCashText = UIBuilder.CreateText("CashTxt", cashPlaque.transform, "1.200.000 đ", 16, UIPalette.GoldBright,
-                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f));
+                TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true, padding: new Vector2(4f, 0f), allowVerticalOverflow: false);
+            _plaqueCashText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             var ledgerBtn = UIBuilder.CreatePixelButton("LedgerBtn", root, GameLocalization.T("SỔ TAY", "NOTES"), PixelButtonStyle.Gold, UIPalette.Ink,
-                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.812f, 0.912f), new Vector2(0.876f, 0.994f));
+                () => { _audio?.PlaySfx("sfx_paper_slide"); _onLedgerNotebookClicked?.Invoke(); }, 16, new Vector2(0.794f, 0.912f), new Vector2(0.864f, 0.994f));
+            ledgerBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
             _ledgerBtnLabel = ledgerBtn.GetComponentInChildren<Text>();
+            if (_ledgerBtnLabel != null) _ledgerBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIBuilder.EnsureMinTouchTarget(ledgerBtn.GetComponent<RectTransform>(), 44f);
 
             var audioBtn = UIBuilder.CreatePixelButton("AudioBtn", root, GameLocalization.T("LOA", "SFX"), PixelButtonStyle.Wood, UIPalette.GoldBright,
-                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.881f, 0.912f), new Vector2(0.928f, 0.994f));
+                () => _onMuteClicked?.Invoke(), 16, new Vector2(0.868f, 0.912f), new Vector2(0.926f, 0.994f));
+            audioBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
             _muteBtnImg = audioBtn.GetComponent<Image>();
             _muteBtnLabel = audioBtn.GetComponentInChildren<Text>();
+            if (_muteBtnLabel != null) _muteBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIBuilder.EnsureMinTouchTarget(audioBtn.GetComponent<RectTransform>(), 44f);
 
             var menuBtn = UIBuilder.CreatePixelButton("MenuBtn", root, "MENU", PixelButtonStyle.RedLacquer, UIPalette.GoldBright,
-                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 16, new Vector2(0.933f, 0.912f), new Vector2(0.994f, 0.994f));
+                () => { _audio?.PlaySfx("sfx_ui_click"); _onMenuClicked?.Invoke(); }, 16, new Vector2(0.930f, 0.912f), new Vector2(0.993f, 0.994f));
+            menuBtn.GetComponent<Image>().pixelsPerUnitMultiplier = 2f;
+            var menuLbl = menuBtn.GetComponentInChildren<Text>();
+            if (menuLbl != null) menuLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
             UIBuilder.EnsureMinTouchTarget(menuBtn.GetComponent<RectTransform>(), 44f);
 
             // --- LAYER 4: PHYSICAL INTERACTIVE PROPS ON WINDOW SILL & PILLARS ---
@@ -188,7 +210,8 @@ namespace Game4h15.Unity
                 _onCalendarClicked?.Invoke();
             });
             _calendarDayText = UIBuilder.CreateText("CalNum", calRt, "1", 24, UIPalette.LacquerRed, TextAnchor.MiddleCenter,
-                useTitleFont: true, anchorMin: new Vector2(0.16f, 0.08f), anchorMax: new Vector2(0.84f, 0.56f), padding: Vector2.zero);
+                useTitleFont: true, anchorMin: new Vector2(0.12f, 0.08f), anchorMax: new Vector2(0.88f, 0.56f), padding: Vector2.zero, forceDigitFont: true);
+            _calendarDayText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _calendarDayText.raycastTarget = false;
 
             var radRt = UIBuilder.CreateRect("CounterRadio", root, new Vector2(0.835f, 0.455f), new Vector2(0.955f, 0.625f), Vector2.zero, Vector2.zero);
@@ -198,21 +221,121 @@ namespace Game4h15.Unity
             var radBtn = radRt.gameObject.AddComponent<Button>();
             radBtn.onClick.AddListener(() => { _audio?.PlaySfx("sfx_ui_click"); _onRadioClicked?.Invoke(); });
 
-            // Crisp floating paper ribbon toast hosted ABOVE ModalCanvasLayer so Altar/Shop/Title toasts are ALWAYS visible!
-            var toastImg = UIBuilder.CreatePixelBox("ToastRibbon", toastHost ?? root, new Vector2(0.16f, 0.822f), new Vector2(0.84f, 0.905f), PixelBoxStyle.DarkLedger);
-            toastImg.raycastTarget = false;
+            // Auto-sized, non-overlapping queued toast pill:
+            // - During gameplay: sits cleanly along the wooden counter sill (y = 0.448, growing upward, clear of SpeechBubble & Desk!)
+            // - During modals: sits cleanly along top rim (y = 0.992, growing downward, clear of Altar/Raid/Title/Ending cards!)
+            var toastImg = UIBuilder.CreatePixelBox("ToastRibbon", toastHost ?? root, new Vector2(0.14f, 0.448f), new Vector2(0.86f, 0.448f), PixelBoxStyle.DarkLedger);
+            toastImg.pixelsPerUnitMultiplier = 2f; // Crisp 8px frame instead of chunky 16px frame
+            toastImg.raycastTarget = true;
+            _toastRt = toastImg.rectTransform;
+            _toastRt.pivot = new Vector2(0.5f, 0f);
+            _toastGroup = toastImg.gameObject.AddComponent<CanvasGroup>();
+            _toastGroup.alpha = 0f;
+
+            var toastVlg = toastImg.gameObject.AddComponent<VerticalLayoutGroup>();
+            toastVlg.padding = new RectOffset(14, 14, 7, 7);
+            toastVlg.childControlWidth = true;
+            toastVlg.childControlHeight = true;
+            toastVlg.childForceExpandWidth = true;
+            toastVlg.childForceExpandHeight = false;
+
+            var toastCsf = toastImg.gameObject.AddComponent<ContentSizeFitter>();
+            toastCsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var dismissBtn = toastImg.gameObject.AddComponent<Button>();
+            dismissBtn.transition = Selectable.Transition.None;
+            dismissBtn.onClick.AddListener(DismissOrAdvanceToast);
+
             _toastBox = toastImg.gameObject;
-            _toastText = UIBuilder.CreateText("ToastTxt", toastImg.transform, "", 16, UIPalette.GoldBright, TextAnchor.MiddleCenter, useTitleFont: false, pixelShadow: true);
+            _toastText = UIBuilder.CreateText("ToastTxt", toastImg.transform, "", 16, UIPalette.GoldBright, TextAnchor.MiddleCenter,
+                useTitleFont: false, pixelShadow: true, padding: Vector2.zero, allowVerticalOverflow: true);
             _toastText.raycastTarget = false;
             _toastBox.SetActive(false);
+        }
+
+        private void ApplyToastAnchorForCurrentContext(bool forModal)
+        {
+            if (_toastRt == null) return;
+            _toastPositionedForModal = forModal;
+            if (forModal)
+            {
+                _toastRt.anchorMin = new Vector2(0.16f, 0.992f);
+                _toastRt.anchorMax = new Vector2(0.84f, 0.992f);
+                _toastRt.pivot = new Vector2(0.5f, 1f);
+            }
+            else
+            {
+                _toastRt.anchorMin = new Vector2(0.14f, 0.448f);
+                _toastRt.anchorMax = new Vector2(0.86f, 0.448f);
+                _toastRt.pivot = new Vector2(0.5f, 0f);
+            }
+            _toastRt.offsetMin = Vector2.zero;
+            _toastRt.offsetMax = Vector2.zero;
         }
 
         public void ShowToast(string msg)
         {
             if (string.IsNullOrEmpty(msg) || _toastBox == null) return;
+            string clean = msg.Trim();
+            if (clean.Length == 0) return;
+
+            // Deduplicate identical active message (just refresh duration!)
+            if (_toastBox.activeSelf && _activeToastMsg == clean)
+            {
+                _toastTimer = _toastDuration;
+                return;
+            }
+
+            if (!_toastBox.activeSelf)
+            {
+                DisplayToastNow(clean, queuedMore: false);
+                return;
+            }
+
+            // Enqueue up to 3 pending messages (avoid dropping important debt/customer/daily alerts!)
+            if (_toastQueue.Count >= 3)
+                _toastQueue.Dequeue();
+            foreach (string existing in _toastQueue)
+                if (existing == clean) return;
+
+            _toastQueue.Enqueue(clean);
+            // Speed up currently displayed toast so queued alert appears promptly (~1.8s)
+            if (_toastTimer > 1.8f)
+                _toastTimer = 1.8f;
+        }
+
+        private void DisplayToastNow(string msg, bool queuedMore)
+        {
+            _activeToastMsg = msg;
+            ApplyToastAnchorForCurrentContext(DrawersAndMiniGamesUI.IsAnyModalOpen);
             UIBuilder.SetStyledText(_toastText, msg);
+            _toastDuration = queuedMore ? 2.2f : 3.6f;
+            _toastTimer = _toastDuration;
+            if (_toastGroup != null) _toastGroup.alpha = 1f;
             _toastBox.SetActive(true);
-            _toastTimer = 4.4f;
+        }
+
+        private void DismissOrAdvanceToast()
+        {
+            if (_toastQueue.Count > 0)
+            {
+                string next = _toastQueue.Dequeue();
+                DisplayToastNow(next, _toastQueue.Count > 0);
+            }
+            else
+            {
+                _toastTimer = 0f;
+                _activeToastMsg = "";
+                if (_toastBox != null) _toastBox.SetActive(false);
+            }
+        }
+
+        public void ClearToasts()
+        {
+            _toastQueue.Clear();
+            _toastTimer = 0f;
+            _activeToastMsg = "";
+            if (_toastBox != null) _toastBox.SetActive(false);
         }
 
         public void CompleteTypewriter()
@@ -227,6 +350,10 @@ namespace Game4h15.Unity
         public void Refresh()
         {
             if (_session == null) return;
+            if (_session.Phase == DayPhase.Title && _lastObservedPhase != DayPhase.Title)
+                ClearToasts();
+            _lastObservedPhase = _session.Phase;
+
             var st = _session.Stats;
             string dow = _session.Lottery.GetVietnameseDayOfWeek(st.CurrentDay);
 
@@ -239,17 +366,24 @@ namespace Game4h15.Unity
                 ? $"Day {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}"
                 : $"Ngày {st.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
             _lastDisplayedMinute = _session.Clock.CurrentMinute;
-            _plaqueCashText.text = GameLocalization.IsEnglish ? $"{st.Money:N0} VND" : $"{st.Money:N0} đ";
+            _plaqueCashText.text = st.Money >= 100000000L
+                ? SurvivalStats.FormatVnd(st.Money)
+                : (GameLocalization.IsEnglish ? $"{st.Money:N0} VND" : $"{st.Money:N0} đ");
             _calendarDayText.text = st.CurrentDay.ToString();
+            _calendarDayText.fontSize = st.CurrentDay >= 100 ? 16 : 24;
 
             if (_ledgerBtnLabel != null)
+            {
                 _ledgerBtnLabel.text = GameLocalization.T("SỔ TAY", "NOTES");
+                _ledgerBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            }
 
             // Sync mute button visual state clearly!
             if (_audio != null && _muteBtnLabel != null)
             {
                 bool muted = _audio.IsMuted;
                 _muteBtnLabel.text = muted ? GameLocalization.T("IM", "MUTE") : GameLocalization.T("LOA", "SFX");
+                _muteBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
                 _muteBtnLabel.color = muted ? UIPalette.Paper : UIPalette.GoldBright;
                 if (_muteBtnImg != null)
                     _muteBtnImg.color = muted ? new Color(0.65f, 0.58f, 0.55f, 1f) : Color.white;
@@ -296,7 +430,7 @@ namespace Game4h15.Unity
                     _npcWalkProgress = 0f;
                     _patienceElapsed = 0f;
                     _patienceTimedOut = false;
-                    _npcDialogueText.text = "";
+                    _npcDialogueText.text = BuildZeroJumpTypewriterText(_fullDialogue, 0);
                 }
 
                 bool hasTimer = enc.PatienceSeconds > 0f && !enc.IsResolved;
@@ -325,7 +459,7 @@ namespace Game4h15.Unity
                     : $"Ngày {_session.Stats.CurrentDay} · {dow} · {_session.Clock.FormattedTime}";
             }
 
-            // Smooth NPC arrival walk-bob, Rich-Text-Safe Typewriter & Diegetic Customer Patience Bar
+            // Smooth NPC arrival walk-bob, Zero-Jump Rich-Text Typewriter & Diegetic Customer Patience Bar
             if (_npcGroup != null && _npcGroup.activeSelf)
             {
                 if (_npcWalkProgress < 1f)
@@ -340,13 +474,13 @@ namespace Game4h15.Unity
                 if (_typedChars < _fullDialogue.Length)
                 {
                     _typeTimer += dt;
-                    int add = Mathf.Max(1, (int)(_typeTimer * 62f));
+                    int add = (int)(_typeTimer * 62f);
                     if (add > 0)
                     {
-                        _typeTimer = 0f;
+                        _typeTimer -= add / 62f;
                         int target = Mathf.Min(_fullDialogue.Length, _typedChars + add);
                         _typedChars = AdvanceSafeRichTextIndex(_fullDialogue, _typedChars, target);
-                        _npcDialogueText.text = BuildSafeRichTextPrefix(_fullDialogue, _typedChars);
+                        _npcDialogueText.text = BuildZeroJumpTypewriterText(_fullDialogue, _typedChars);
                     }
                 }
 
@@ -409,56 +543,126 @@ namespace Game4h15.Unity
                 _powerOutageOverlay.color = new Color(0.05f, 0.03f, 0.02f, 0.54f + Mathf.Sin(t * 10.5f) * 0.07f);
             }
 
-            if (_toastTimer > 0f)
+            // Queued toast lifecycle + dynamic reposition if a modal opens/closes mid-toast
+            if (_toastBox != null && _toastBox.activeSelf)
             {
+                bool modalOpen = DrawersAndMiniGamesUI.IsAnyModalOpen;
+                if (modalOpen != _toastPositionedForModal)
+                    ApplyToastAnchorForCurrentContext(modalOpen);
+
                 _toastTimer -= dt;
-                if (_toastTimer <= 0f && _toastBox != null)
-                    _toastBox.SetActive(false);
+                if (_toastGroup != null)
+                {
+                    float elapsed = _toastDuration - _toastTimer;
+                    float fadeIn = Mathf.Clamp01(elapsed / 0.12f);
+                    float fadeOut = Mathf.Clamp01(_toastTimer / 0.22f);
+                    _toastGroup.alpha = Mathf.Min(fadeIn, fadeOut);
+                }
+
+                if (_toastTimer <= 0f)
+                    DismissOrAdvanceToast();
             }
         }
 
         /// <summary>
-        /// Advances typewriter index while jumping cleanly across &lt;...&gt; Unity rich-text tags so raw tags never flash!
+        /// Advances typewriter index while jumping cleanly across Unity rich-text tags (&lt;b&gt;, &lt;i&gt;, &lt;color=...&gt;) so raw tags never flash!
         /// </summary>
         private static int AdvanceSafeRichTextIndex(string full, int start, int target)
         {
             int idx = start;
             while (idx < target && idx < full.Length)
             {
-                if (full[idx] == '<')
+                if (full[idx] == '<' && TryReadRichTag(full, idx, out int tagEnd))
                 {
-                    int close = full.IndexOf('>', idx);
-                    if (close > idx)
-                    {
-                        target = Mathf.Min(full.Length, target + (close - idx + 1));
-                        idx = close + 1;
-                        continue;
-                    }
+                    target = Mathf.Min(full.Length, target + (tagEnd - idx + 1));
+                    idx = tagEnd + 1;
+                    continue;
                 }
                 idx++;
             }
             return Mathf.Min(full.Length, idx);
         }
 
-        private static string BuildSafeRichTextPrefix(string full, int length)
+        private static bool TryReadRichTag(string s, int start, out int closeIdx)
         {
-            if (length >= full.Length) return full;
-            string sub = full.Substring(0, length);
-            // Auto-close any open <i>, <b>, <color> tag while typing
-            int openI = CountTag(sub, "<i>") - CountTag(sub, "</i>");
-            int openB = CountTag(sub, "<b>") - CountTag(sub, "</b>");
-            int openC = CountTag(sub, "<color=") - CountTag(sub, "</color>");
-            for (int i = 0; i < openB; i++) sub += "</b>";
-            for (int i = 0; i < openI; i++) sub += "</i>";
-            for (int i = 0; i < openC; i++) sub += "</color>";
-            return sub;
+            closeIdx = -1;
+            if (start >= s.Length || s[start] != '<') return false;
+            int close = s.IndexOf('>', start + 1);
+            if (close <= start + 1 || close - start > 24) return false;
+            string tag = s.Substring(start, close - start + 1);
+            if (tag == "<b>" || tag == "</b>" || tag == "<i>" || tag == "</i>" ||
+                tag == "</color>" || tag.StartsWith("<color=", StringComparison.OrdinalIgnoreCase))
+            {
+                closeIdx = close;
+                return true;
+            }
+            return false;
         }
 
-        private static int CountTag(string s, string tag)
+        /// <summary>
+        /// Zero-jump typewriter: renders the typed prefix visibly and keeps the remaining suffix invisible
+        /// (&lt;color=#00000000&gt;...&lt;/color&gt;) while preserving bold/italic widths so words NEVER jump mid-line while typing!
+        /// </summary>
+        private static string BuildZeroJumpTypewriterText(string full, int visibleLength)
         {
-            int count = 0, idx = 0;
-            while ((idx = s.IndexOf(tag, idx, StringComparison.Ordinal)) >= 0) { count++; idx += tag.Length; }
-            return count;
+            if (string.IsNullOrEmpty(full) || visibleLength >= full.Length)
+                return full ?? "";
+
+            // Track open rich-text tags in strict LIFO order across the visible prefix
+            var openStack = new Stack<string>();
+            int idx = 0;
+            while (idx < visibleLength)
+            {
+                if (full[idx] == '<' && TryReadRichTag(full, idx, out int tagEnd))
+                {
+                    string tag = full.Substring(idx, tagEnd - idx + 1);
+                    if (tag == "<b>") openStack.Push("b");
+                    else if (tag == "<i>") openStack.Push("i");
+                    else if (tag.StartsWith("<color=", StringComparison.OrdinalIgnoreCase)) openStack.Push("color");
+                    else if (tag == "</b>" || tag == "</i>" || tag == "</color>")
+                    {
+                        if (openStack.Count > 0) openStack.Pop();
+                    }
+                    idx = tagEnd + 1;
+                    continue;
+                }
+                idx++;
+            }
+
+            var sb = new StringBuilder(full.Length + 64);
+            sb.Append(full, 0, visibleLength);
+
+            // Close all open visible tags in strict LIFO order, remembering which style tags (b/i) must reopen invisibly
+            var reopenStyles = new List<string>();
+            while (openStack.Count > 0)
+            {
+                string t = openStack.Pop();
+                if (t == "b") { sb.Append("</b>"); reopenStyles.Add("<b>"); }
+                else if (t == "i") { sb.Append("</i>"); reopenStyles.Add("<i>"); }
+                else if (t == "color") { sb.Append("</color>"); }
+            }
+
+            // Append remaining text inside transparent color (stripping inner <color> tags so colored digits never flash early!)
+            sb.Append("<color=#00000000>");
+            for (int r = reopenStyles.Count - 1; r >= 0; r--)
+                sb.Append(reopenStyles[r]);
+
+            int h = visibleLength;
+            while (h < full.Length)
+            {
+                if (full[h] == '<' && TryReadRichTag(full, h, out int tagEnd))
+                {
+                    string tag = full.Substring(h, tagEnd - h + 1);
+                    if (!tag.StartsWith("<color=", StringComparison.OrdinalIgnoreCase) && tag != "</color>")
+                        sb.Append(tag);
+                    h = tagEnd + 1;
+                    continue;
+                }
+                sb.Append(full[h]);
+                h++;
+            }
+            sb.Append("</color>");
+            return sb.ToString();
         }
     }
 }
