@@ -39,7 +39,7 @@ namespace Game4h15.Unity
         private static void EnsureBootstrapped()
         {
             if (_bootstrapped) return;
-            var existing = FindFirstObjectByType<GameBootstrap>();
+            var existing = FindAnyObjectByType<GameBootstrap>();
             if (existing == null)
             {
                 var go = new GameObject("GameBootstrap");
@@ -93,7 +93,7 @@ namespace Game4h15.Unity
                 camGo.AddComponent<AudioListener>();
             }
 
-            var es = FindFirstObjectByType<EventSystem>();
+            var es = FindAnyObjectByType<EventSystem>();
             if (es == null)
             {
                 var esGo = new GameObject("EventSystem");

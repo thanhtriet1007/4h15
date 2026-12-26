@@ -12,18 +12,19 @@ namespace Game4h15.Unity.Security
     /// - Anti-Frida / Anti-Xposed / Anti-Substrate / Anti-Magisk (via native Android JNI &amp; iOS Mach-O/dyld bridge)
     /// - iOS FairPlay LC_ENCRYPTION_INFO_64 cryptid check (detects pirated decrypted IPAs)
     /// - Android PairIP / APK signing certificate verification hook
-    /// - Monotonic Stopwatch vs Unity Time speedhack detector
-    /// Runs quietly in production builds (#if !UNITY_EDITOR &amp;&amp; !DEVELOPMENT_BUILD) with delayed response.
+    /// - Monotonic Stopwatch vs Unity Time / Time.timeScale speedhack detector
+    /// Runs quietly in production release builds (skips Editor and Debug.isDebugBuild).
     /// </summary>
     public class RuntimeIntegrityGuard : MonoBehaviour
     {
-#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+#if !UNITY_EDITOR
         private Stopwatch _monoWatch;
         private float _lastUnityTime;
         private float _lastScaledTime;
         private float _checkTimer;
         private float _nativeRecheckTimer;
         private int _speedDriftStrikes;
+        private bool _active;
 #endif
 
 #if UNITY_IOS && !UNITY_EDITOR
@@ -33,7 +34,9 @@ namespace Game4h15.Unity.Security
 
         public void Initialize()
         {
-#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+#if !UNITY_EDITOR
+            if (UnityEngine.Debug.isDebugBuild) return;
+            _active = true;
             _monoWatch = Stopwatch.StartNew();
             _lastUnityTime = Time.unscaledTime;
             _lastScaledTime = Time.time;
@@ -45,7 +48,8 @@ namespace Game4h15.Unity.Security
 
         private void Update()
         {
-#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+#if !UNITY_EDITOR
+            if (!_active) return;
             _checkTimer -= Time.unscaledDeltaTime;
             if (_checkTimer <= 0f)
             {
@@ -61,7 +65,7 @@ namespace Game4h15.Unity.Security
 #endif
         }
 
-#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+#if !UNITY_EDITOR
         private void RunStartupIntegrityChecks()
         {
             if (Debugger.IsAttached)

@@ -1,4 +1,5 @@
 ﻿<Solution>
-  <Project Path="Assembly-CSharp.csproj" />
-  <Project Path="Assembly-CSharp-Editor.csproj" />
+  <Project Path="Game4h15.Unity.csproj" />
+  <Project Path="Game4h15.Domain.csproj" />
+  <Project Path="Game4h15.Editor.csproj" />
 </Solution>

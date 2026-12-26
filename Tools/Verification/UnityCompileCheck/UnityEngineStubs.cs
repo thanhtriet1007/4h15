@@ -97,6 +97,7 @@ namespace UnityEngine
         public static void Destroy(Object o) { }
         public static void DontDestroyOnLoad(Object o) { }
         public static T FindFirstObjectByType<T>() where T : Object => default;
+        public static T FindAnyObjectByType<T>() where T : Object => default;
     }
 
     public class Component : Object
@@ -235,6 +236,7 @@ namespace UnityEngine
 
     public static class Debug
     {
+        public static bool isDebugBuild => false;
         public static void Log(object m) { }
         public static void LogWarning(object m) { }
         public static void LogError(object m) { }
